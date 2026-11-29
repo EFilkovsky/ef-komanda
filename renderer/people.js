@@ -57,7 +57,7 @@ async function pagePeople() {
   const setBanner = () => { banner.replaceChildren(...(chip === 'archived' ? [h('div', { class: 'note' }, all.length ? 'These people are hidden from your book. Press Restore to bring one back. Nothing here is lost.' : 'Nobody is archived. When you archive a person, they wait here until you restore them.')] : []));
     lv.setAction(chip === 'archived' ? { label: 'Restore', run: async (p) => { await api('personArchive', p.id, false); toast(p.name + ' is back in your book.'); all = await api('peopleAll', { archived: true }); nArch = await api('archivedCount'); drawChips(); setBanner(); upd(); } } : null); };
   const page = h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: () => go('person', 'new') }, '+ Add person')), used,
-    h('div', { class: 'top' }, chips, count, h('span', { style: { flex: 1 } }), h('button', { class: 'ob2 sm', onClick: () => go('dupes') }, 'Find doubles'), lv.custom), banner, lv.el);
+    h('div', { class: 'top' }, chips, count, h('span', { style: { flex: 1 } }), h('button', { class: 'ob2 sm', onClick: () => go('dupes') }, 'Find doubles'), ...peopleCsvButtons(() => go('people')), lv.custom), banner, lv.el);
   drawChips(); setBanner(); upd(); return page;
 }
 

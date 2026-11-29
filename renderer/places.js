@@ -9,7 +9,7 @@ async function pagePlaces() {
   const rows = () => all.filter((l) => !q || q.split(/\s+/).every((t) => l.search.includes(t)));
   const lv = listView({ id: 'places', cols: LCOLS, defs: ['name', 'address', 'city', 'state', 'contact', 'lastUsed'], rows, empty: 'No locations yet. Add the first one.', onDetails: (l) => go('place', l.id) });
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); }));
-  return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: () => go('place', 'new') }, '+ Add location'), lv.custom), lv.el);
+  return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: () => go('place', 'new') }, '+ Add location'), ...csvButtons('locations', () => go('places')), lv.custom), lv.el);
 }
 function suggestBox(inp, onPick) {
   let dd = null, tok = 0; const close = () => { if (dd) { dd.remove(); dd = null; } };

@@ -11,7 +11,7 @@ async function pageProjects() {
   const rows = () => all.filter((p) => !q || q.split(/\s+/).every((t) => p.search.includes(t)));
   const lv = listView({ id: 'projects', cols: PCOLS, defs: ['name', 'type', 'year', 'days', 'people', 'places'], rows, empty: 'No projects yet. Add your first one.', onDetails: (p) => go('project', p.id) });
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); }));
-  return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: newProject }, '+ Add project'), lv.custom), lv.el);
+  return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: newProject }, '+ Add project'), ...csvButtons('projects', () => go('projects')), lv.custom), lv.el);
 }
 async function newProject() {
   const n = await askBox('New project', 'Project name'); if (!n) return; const r = await api('projectSave', { name: n }); if (r.ok) go('project', r.id); else toast(r.error);

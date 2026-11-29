@@ -184,3 +184,16 @@ function dirtyBar({ root, snap, save, btn }) {
   root.addEventListener('input', () => setTimeout(paint, 0)); root.addEventListener('change', () => setTimeout(paint, 0)); root.addEventListener('click', () => setTimeout(paint, 0));
   K.guard = g; paint(); return g;
 }
+
+// Import and export buttons for the Locations and Projects lists (CSV). People use the contacts importer.
+function csvButtons(kind, after) {
+  const word = kind === 'locations' ? 'locations' : 'projects';
+  return [h('button', { class: 'ob2 sm', title: `Bring in ${word} from a CSV file`, onClick: async () => { const r = await api('csvPick', kind); if (!(await need(r))) return; if (!r.total) return toast(`That file has no ${word} in it.`);
+      if (!(await confirmBox(`Bring in ${r.total} ${word}?`, `${r.total - r.same} are new. ${r.same} already ${r.same === 1 ? 'exists' : 'exist'} and will be skipped.`, 'Import', 'Cancel'))) return;
+      const res = await api('csvApply', kind, r.rows); toast(`Added ${res.added}, skipped ${res.skipped}.`); after && after(); } }, 'Import CSV'),
+    h('button', { class: 'ob2 sm', title: `Save all ${word} to a CSV file`, onClick: async () => { const r = await api('csvExport', kind); if (await need(r)) toast(`Saved ${r.count} ${word} to ${r.file}`); } }, 'Export CSV')];
+}
+function peopleCsvButtons(after) {
+  return [h('button', { class: 'ob2 sm', title: 'Bring in people from a CSV, vCard or contacts file', onClick: () => importFlow(after) }, 'Import CSV'),
+    h('button', { class: 'ob2 sm', title: 'Save all people to a CSV file', onClick: async () => { const r = await api('exportFile', 'csv'); if (await need(r)) toast(`Saved ${r.count} people to ${r.file}`); } }, 'Export CSV')];
+}

@@ -5,6 +5,7 @@ const D = require('./data');
 const B = require('./backup');
 const CR = require('./credits');
 const IO = require('./io');
+const CSV = require('./csvio');
 const A = require('./apps');
 const DB = require('./db');
 const { state } = core;
@@ -77,6 +78,10 @@ function build(ui) {
     importPick: async () => { const f = await ui.pickFile({ filters: [{ name: 'Contacts', extensions: ['csv', 'vcf', 'efcontacts', 'json'] }] }); if (!f) return { ok: false, cancelled: true };
       try { return { ok: true, ...IO.importPreview(f) }; } catch (e) { return { ok: false, error: e.message }; } },
     importApply: (rows) => IO.importApply(rows),
+    csvExport: async (kind) => { const f = await ui.saveFile({ defaultPath: `EF Komanda ${kind}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] }); if (!f) return { ok: false, cancelled: true }; try { return { ...(kind === 'locations' ? CSV.locationsExport(f) : CSV.projectsExport(f)), file: f }; } catch (e) { return { ok: false, error: e.message }; } },
+    csvPick: async (kind) => { const f = await ui.pickFile({ filters: [{ name: 'CSV', extensions: ['csv'] }] }); if (!f) return { ok: false, cancelled: true }; try { const rows = kind === 'locations' ? CSV.locationRows(f) : CSV.projectRows(f); return { ok: true, total: rows.length, same: rows.filter((r) => r.same).length, rows }; } catch (e) { return { ok: false, error: e.message }; } },
+    csvApply: (kind, rows) => (kind === 'locations' ? CSV.locationsApply(rows) : CSV.projectsApply(rows)),
+
     exportFile: async (kind) => { const ext = { csv: 'csv', vcard: 'vcf', contacts: 'efcontacts' }[kind];
       const f = await ui.saveFile({ defaultPath: `EF Komanda people.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] }); if (!f) return { ok: false, cancelled: true };
       return { ...(kind === 'csv' ? IO.exportCSV(f) : kind === 'vcard' ? IO.exportVCard(f) : IO.exportContacts(f)), file: f }; },
