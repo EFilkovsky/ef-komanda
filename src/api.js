@@ -1,0 +1,87 @@
+// Every action the screens can ask for. Same list for the app and for tests.
+const fs = require('fs');
+const core = require('./core');
+const D = require('./data');
+const B = require('./backup');
+const CR = require('./credits');
+const IO = require('./io');
+const A = require('./apps');
+const DB = require('./db');
+const { state } = core;
+
+const guard = (fn) => (...a) => { if (!state.dk && fn.needsKey) core.needKey(); return fn(...a); };
+const metaGet = (k, d) => DB.getMeta(state.db, k, d);
+
+function build(ui) {
+  // ui: { pickFile(opts), pickFolder(), saveFile(opts), openPath(p), openUrl(u), exePath, pdf(html,file), quit() }
+  const api = {
+    // lock
+    status: () => core.status(),
+    strength: (pw) => core.strength(pw),
+    setupPassword: (pw) => { const r = core.setupPassword(pw); if (r.ok !== false) { DB.setMeta(state.db, 'setup_done', '1'); core.saveRemember && 0; } return r; },
+    unlock: (pw, remember) => core.unlock(pw, remember),
+    recover: (key, pw) => core.recover(key, pw),
+    changePassword: (o, n, rec) => core.changePassword(o, n, rec),
+    newRecoveryKey: (pw) => core.newRecoveryKeyFor(pw),
+    lock: () => core.lock(),
+    skipPassword: () => { DB.setMeta(state.db, 'setup_done', '1'); return core.skipPassword(); },
+    tryRemember: () => ({ ok: core.tryRemember() }),
+    setTheme: (t) => { DB.setMeta(state.db, 'theme', t); return { ok: true }; },
+    // people
+    peopleAll: (o) => D.peopleAll(o), personGet: (id) => D.personGet(id), personSave: (p, c) => D.personSave(p, c),
+    personArchive: (id, on) => D.personArchive(id, on), personDelete: (id) => D.personDelete(id), personUsage: (id) => D.personUsage(id),
+    photoGet: (k, id) => D.photoGet(k, id), photoSet: (k, id, u) => D.photoSet(k, id, u),
+    historyAdd: (o) => D.historyAdd(o), historyUpdate: (id, p) => D.historyUpdate(id, p), historyRemove: (id) => D.historyRemove(id), historyDays: (id, d) => D.historyDays(id, d),
+    // projects
+    projectsAll: () => D.projectsAll(), projectGet: (id) => D.projectGet(id), projectSave: (p) => D.projectSave(p), projectDelete: (id) => D.projectDelete(id),
+    dayAdd: (p, d, s) => D.dayAdd(p, d, s), dayRemove: (id) => D.dayRemove(id),
+    projectPlaceAdd: (p, l, d) => D.projectPlaceAdd(p, l, d), projectPlaceRemove: (id) => D.projectPlaceRemove(id), projectPlaceDays: (id, d) => D.projectPlaceDays(id, d),
+    projectCosts: (id) => D.projectCosts(id), placeCostSet: (id, c) => D.placeCostSet(id, c),
+    // places
+    locationsAll: () => D.locationsAll(), locationGet: (id) => D.locationGet(id), locationSave: (l) => D.locationSave(l), locationDelete: (id) => D.locationDelete(id),
+    contactAdd: (o) => D.contactAdd(o), contactUpdate: (id, l, n) => D.contactUpdate(id, l, n), contactRemove: (id) => D.contactRemove(id),
+    ask: (t) => D.ask(t),
+    // credits
+    imdbList: (id) => CR.imdbList(id), imdbText: (id) => CR.imdbText(id), rollGet: (id) => CR.rollGet(id), rollSave: (id, d) => CR.rollSave(id, d), rollText: (id) => CR.rollText(id),
+    rollCardText: (id, card) => CR.rollCardText(id, card, CR.rollGet(id).roles),
+    jobMapSet: (d, p, i) => CR.mapSet(d, p, i),
+    imdbTitle: (t) => CR.imdbTitle(t),
+    creditSet: (hid, patch) => D.historyUpdate(hid, patch),
+    saveCredits: async (id, kind, fmt) => {
+      const proj = D.projectGet(id); const base = `${proj.name} ${kind === 'imdb' ? 'full cast and crew' : 'end credits'}`;
+      const ext = { txt: 'txt', pdf: 'pdf', doc: 'doc' }[fmt] || 'txt';
+      const file = await ui.saveFile({ defaultPath: `${base}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] }); if (!file) return { ok: false, cancelled: true };
+      if (ext === 'txt') fs.writeFileSync(file, kind === 'imdb' ? CR.imdbText(id) : CR.rollText(id));
+      else if (ext === 'doc') fs.writeFileSync(file, CR.creditsHtml(id, kind));
+      else await ui.pdf(CR.creditsHtml(id, kind), file);
+      return { ok: true, file };
+    },
+    // backups
+    backupOverview: () => B.overview(), backupNow: () => B.runNow({ force: true }), backupAuto: () => B.runNow({ force: false, reason: 'auto' }),
+    backupPlaceAdd: async () => { const dir = await ui.pickFolder(); if (!dir) return { ok: false, cancelled: true }; const t = B.testPlace(dir); if (!t.ok) return t; return B.placeAdd('', dir); },
+    backupPlaceChange: (id, patch) => B.placeChange(id, patch), backupPlaceRemove: (id) => B.placeRemove(id),
+    backupPlaceFiles: (id) => { const p = B.places().find((x) => x.id === id); return p ? B.listIn(p.path).map(({ full, ...r }) => ({ ...r, full })) : []; },
+    backupSchedule: async (s) => B.scheduleSet(s),
+    backupSaveCopy: async () => { const f = await ui.saveFile({ defaultPath: `Komanda_Backup_${new Date().toISOString().slice(0, 10)}.komanda`, filters: [{ name: 'EF Komanda backup', extensions: ['komanda'] }] }); if (!f) return { ok: false, cancelled: true }; return B.saveCopy(f); },
+    backupPick: async () => { const f = await ui.pickFile({ filters: [{ name: 'EF Komanda backup', extensions: ['komanda'] }] }); return f ? { ok: true, file: f } : { ok: false, cancelled: true }; },
+    restorePreview: (file, secret, rec) => { try { return { ok: true, ...B.restorePreview(file, secret, rec) }; } catch (e) { return { ok: false, error: e.message }; } },
+    restoreApply: (file, secret, rec) => { try { return B.restoreApply(file, secret, rec); } catch (e) { return { ok: false, error: e.message }; } },
+    showFile: (f) => ui.showItem(f),
+    // import and export
+    importPick: async () => { const f = await ui.pickFile({ filters: [{ name: 'Contacts', extensions: ['csv', 'vcf', 'efcontacts', 'json'] }] }); if (!f) return { ok: false, cancelled: true };
+      try { return { ok: true, ...IO.importPreview(f) }; } catch (e) { return { ok: false, error: e.message }; } },
+    importApply: (rows) => IO.importApply(rows),
+    exportFile: async (kind) => { const ext = { csv: 'csv', vcard: 'vcf', contacts: 'efcontacts' }[kind];
+      const f = await ui.saveFile({ defaultPath: `EF Komanda people.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] }); if (!f) return { ok: false, cancelled: true };
+      return { ...(kind === 'csv' ? IO.exportCSV(f) : kind === 'vcard' ? IO.exportVCard(f) : IO.exportContacts(f)), file: f }; },
+    duplicates: () => IO.findDuplicates(), notSame: (a, b) => IO.notSame(a, b), merge: (k, d) => IO.merge(k, d),
+    // apps and about
+    otherApps: () => A.detect(),
+    openApp: (p) => ui.openPath(p), openUrl: (u) => ui.openUrl(u),
+    about: () => ({ version: DB.APP_VERSION, layout: DB.LAYOUT, file: state.file, dataDir: state.dir }),
+    showData: () => ui.showItem(state.file),
+    quit: () => ui.quit(),
+  };
+  return api;
+}
+module.exports = { build };

@@ -1,0 +1,51 @@
+{
+ "name": "ef-komanda",
+ "version": "1.0.0",
+ "main": "main.js",
+ "description": "EF Komanda - a free crew and places book for film and video people",
+ "author": "Eyal Filkovsky",
+ "devDependencies": {
+  "electron": "^33.2.0",
+  "electron-builder": "^25.1.8"
+ },
+ "dependencies": {
+  "better-sqlite3": "^11.7.0"
+ },
+ "build": {
+  "appId": "com.eyalf.komanda",
+  "productName": "EF Komanda",
+  "copyright": "Eyal Filkovsky - eyalf.com",
+  "files": [
+   "main.js",
+   "preload.js",
+   "src/**",
+   "renderer/**",
+   "assets/**",
+   "package.json"
+  ],
+  "win": {
+   "target": [
+    {
+     "target": "nsis",
+     "arch": [
+      "x64"
+     ]
+    }
+   ],
+   "icon": "assets/icon.ico",
+   "artifactName": "EF-Komanda-Setup-${version}.exe"
+  },
+  "nsis": {
+   "oneClick": false,
+   "allowToChangeInstallationDirectory": true,
+   "perMachine": false,
+   "createDesktopShortcut": true,
+   "createStartMenuShortcut": true,
+   "shortcutName": "EF Komanda",
+   "installerIcon": "assets/icon.ico",
+   "uninstallerIcon": "assets/icon.ico",
+   "deleteAppDataOnUninstall": false
+  }
+ },
+ "homepage": "https://www.eyalf.com"
+}

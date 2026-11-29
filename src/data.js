@@ -1,0 +1,333 @@
+// People, projects, locations and history.
+const C = require('./crypto');
+const core = require('./core');
+const { state } = core;
+const db = () => state.db;
+const now = () => new Date().toISOString();
+const uid = C.uuid;
+const q = (sql, ...a) => db().prepare(sql).all(...a);
+const one = (sql, ...a) => db().prepare(sql).get(...a);
+const run = (sql, ...a) => db().prepare(sql).run(...a);
+const tx = (fn) => db().transaction(fn)();
+
+const fmtPhone = (p) => { const d = String(p || '').replace(/\D/g, ''); const t = d.length === 11 && d[0] === '1' ? d.slice(1) : d; return t.length === 10 ? `${t.slice(0, 3)}-${t.slice(3, 6)}-${t.slice(6)}` : String(p || ''); };
+
+const CAST_DEPTS = ['cast'];
+const isCast = (j) => CAST_DEPTS.includes(String(j.dept || '').toLowerCase());
+
+// ---------- people ----------
+function jobsOf(pid) { return q('SELECT id,dept,position FROM jobs WHERE person_id=? ORDER BY sort,rowid', pid); }
+
+function peopleAll({ archived = false } = {}) {
+  const unlocked = !!state.dk;
+  const people = q('SELECT id,name,phone,email,archived,change_no,(photo IS NOT NULL) AS has_photo FROM people WHERE archived=?', archived ? 1 : 0);
+  const jobs = {}; for (const j of q('SELECT id,person_id,dept,position FROM jobs ORDER BY sort,rowid')) (jobs[j.person_id] ||= []).push(j);
+  const hist = q(`SELECT h.person_id, h.production_id, p.name AS pname FROM history h JOIN productions p ON p.id=h.production_id`);
+  const projOf = {}; for (const h of hist) (projOf[h.person_id] ||= new Map()).set(h.production_id, h.pname);
+  const dayRows = q(`SELECT h.person_id AS pid, h.production_id AS prod, d.date AS date FROM history_days d JOIN history h ON h.id=d.history_id`);
+  const daysOf = {}, lastOf = {};
+  for (const r of dayRows) {
+    (daysOf[r.pid] ||= new Set()).add(r.prod + r.date);
+    if (!lastOf[r.pid] || r.date > lastOf[r.pid].date) lastOf[r.pid] = { date: r.date, prod: r.prod };
+  }
+  const lcs = q(`SELECT lc.person_id AS pid, lc.label, l.name AS place, l.id AS lid FROM location_contacts lc JOIN locations l ON l.id=lc.location_id`);
+  const lcOf = {}; for (const r of lcs) (lcOf[r.pid] ||= []).push(r);
+  const pnames = Object.fromEntries(q('SELECT id,name FROM productions').map((p) => [p.id, p.name]));
+  return people.map((p) => {
+    const js = jobs[p.id] || [];
+    const pr = projOf[p.id] ? [...projOf[p.id].values()] : [];
+    const row = {
+      id: p.id, name: p.name, phone: fmtPhone(p.phone), email: p.email, jobs: js, jobsText: js.map((j) => j.position || j.dept).join(', '),
+      projects: pr, lastProject: lastOf[p.id] ? pnames[lastOf[p.id].prod] : (pr[pr.length - 1] || ''),
+      lastDate: lastOf[p.id] ? lastOf[p.id].date : '', days: daysOf[p.id] ? daysOf[p.id].size : 0,
+      isCrew: js.some((j) => !isCast(j)), isCast: js.some(isCast), hasPhoto: !!p.has_photo, change_no: p.change_no,
+      locRoles: (lcOf[p.id] || []).map((x) => ({ label: x.label, place: x.place, lid: x.lid })),
+    };
+    if (unlocked) {
+      const pf = core.getProfile(p.id) || {};
+      const ex = pf.extra || {};
+      row.city = ex.city || ''; row.state = ex.state || ''; row.zip = ex.zip || '';
+      row.tags = pf.tags || [];
+      const un = pf.unions || {};
+      row.union = [...new Set(js.map((j) => (un[j.id] || {}).status).filter(Boolean))].join(', ');
+      const rt = pf.rates || {}; const first = js.find((j) => rt[j.id] && rt[j.id].amount);
+      row.dayRate = first ? (rt[first.id].type === 'hourly' ? rt[first.id].amount * (rt[first.id].dayLen || 10) : rt[first.id].amount) : '';
+      row.avail = (pf.business || {}).blocked || [];
+    }
+    row.search = [row.name, row.phone, row.email, row.jobsText, row.projects.join(' '), row.locRoles.map((x) => x.place + ' ' + x.label).join(' '), row.city, row.state, row.zip, (row.tags || []).join(' ')].join(' ').toLowerCase();
+    return row;
+  });
+}
+
+function personGet(id) {
+  const p = one('SELECT id,name,phone,email,archived,change_no,created,(photo IS NOT NULL) AS has_photo FROM people WHERE id=?', id);
+  if (!p) return null;
+  p.phoneFmt = fmtPhone(p.phone);
+  p.jobs = jobsOf(id);
+  p.locRoles = q(`SELECT lc.id, lc.label, lc.note, l.name AS place, l.id AS lid FROM location_contacts lc JOIN locations l ON l.id=lc.location_id WHERE lc.person_id=?`, id);
+  p.unlocked = !!state.dk;
+  p.profile = state.dk ? (core.getProfile(id) || {}) : null;
+  p.history = historyOfPerson(id);
+  return p;
+}
+
+function photoGet(kind, id) {
+  const r = one(`SELECT photo FROM ${kind === 'location' ? 'locations' : 'people'} WHERE id=?`, id);
+  return r && r.photo ? 'data:image/jpeg;base64,' + Buffer.from(r.photo).toString('base64') : null;
+}
+function photoSet(kind, id, dataUrl) {
+  const buf = dataUrl ? Buffer.from(String(dataUrl).split(',')[1], 'base64') : null;
+  run(`UPDATE ${kind === 'location' ? 'locations' : 'people'} SET photo=?, change_no=change_no+1 WHERE id=?`, buf, id);
+  return { ok: true };
+}
+
+function personSave(p, baseChange) {
+  return tx(() => {
+    let id = p.id; const isNew = !id;
+    if (isNew) {
+      id = uid();
+      run('INSERT INTO people(id,name,phone,email,created) VALUES(?,?,?,?,?)', id, String(p.name || '').trim(), p.phone || '', p.email || '', now());
+    } else {
+      const cur = one('SELECT change_no FROM people WHERE id=?', id);
+      if (baseChange != null && cur && cur.change_no > baseChange) return { conflict: true, theirs: personGet(id) };
+      run('UPDATE people SET name=?, phone=?, email=?, change_no=change_no+1 WHERE id=?', String(p.name || '').trim(), p.phone || '', p.email || '', id);
+    }
+    if (Array.isArray(p.jobs)) {
+      const have = new Set(jobsOf(id).map((j) => j.id)); const keep = new Set();
+      p.jobs.forEach((j, i) => {
+        if (!j.dept && !j.position) return;
+        if (j.id && have.has(j.id)) { run('UPDATE jobs SET dept=?, position=?, sort=? WHERE id=?', j.dept || '', j.position || '', i, j.id); keep.add(j.id); }
+        else { const jid = uid(); run('INSERT INTO jobs(id,person_id,dept,position,sort) VALUES(?,?,?,?,?)', jid, id, j.dept || '', j.position || '', i); keep.add(jid); j.id = jid; }
+      });
+      for (const jid of have) if (!keep.has(jid)) run('DELETE FROM jobs WHERE id=?', jid);
+    }
+    if (p.profile && state.dk) core.setProfile(id, p.profile);
+    return { ok: true, id };
+  });
+}
+
+function personArchive(id, on = true) { run('UPDATE people SET archived=?, change_no=change_no+1 WHERE id=?', on ? 1 : 0, id); return { ok: true }; }
+function personDelete(id) {
+  tx(() => {
+    for (const h of q('SELECT id FROM history WHERE person_id=?', id)) { run('DELETE FROM history_days WHERE history_id=?', h.id); core.delPriv(h.id, 'pay'); }
+    run('DELETE FROM history WHERE person_id=?', id); run('DELETE FROM jobs WHERE person_id=?', id);
+    run('DELETE FROM location_contacts WHERE person_id=?', id); run('DELETE FROM people WHERE id=?', id); core.delPriv(id, 'profile');
+  });
+  return { ok: true };
+}
+function personUsage(id) {
+  return { places: q(`SELECT l.name FROM location_contacts lc JOIN locations l ON l.id=lc.location_id WHERE lc.person_id=?`, id).map((x) => x.name),
+    projects: q(`SELECT DISTINCT p.name FROM history h JOIN productions p ON p.id=h.production_id WHERE h.person_id=?`, id).map((x) => x.name) };
+}
+
+// ---------- history (a person's roles on a project) ----------
+function historyOfPerson(pid) {
+  const rows = q(`SELECT h.*, p.name AS pname, p.type AS ptype, p.apps AS papps FROM history h JOIN productions p ON p.id=h.production_id WHERE h.person_id=?`, pid);
+  return rows.map((h) => decorateHistory(h, true));
+}
+function daysOfHistory(hid) { return q('SELECT id,date,hours FROM history_days WHERE history_id=? ORDER BY date', hid); }
+function pattern(dates) {
+  if (!dates.length) return '';
+  if (dates.length === 1) return '1 day';
+  const ds = dates.map((d) => new Date(d + 'T12:00:00')).sort((a, b) => a - b);
+  let run = true; for (let i = 1; i < ds.length; i++) if ((ds[i] - ds[i - 1]) / 864e5 !== 1) { run = false; break; }
+  if (run) return `${ds.length} days in a row`;
+  const dows = ds.map((d) => d.getDay());
+  if (dows.every((d) => d === 0 || d === 6)) return 'Weekends';
+  if (dows.every((d) => d >= 1 && d <= 5)) return ds.length > 3 ? 'Weekdays' : 'Weeknights';
+  return 'Spread out';
+}
+function decorateHistory(h, withPay) {
+  const days = daysOfHistory(h.id);
+  const out = { id: h.id, personId: h.person_id, productionId: h.production_id, project: h.pname, type: h.ptype, jobId: h.job_id, dept: h.dept, position: h.position,
+    source: h.source, creditTitle: h.credit_title, include: !!h.include_credit, character: h.character, billing: h.billing, days: days.length, dates: days.map((d) => d.date),
+    pattern: pattern(days.map((d) => d.date)), apps: JSON.parse(h.papps || '[]') };
+  if (withPay && state.dk) { out.pay = core.getPriv(h.id, 'pay'); out.cost = costOf(out); }
+  return out;
+}
+
+function payFromRate(h) {
+  // default pay for a history row = the job's usual rate in the person's profile
+  if (!state.dk || !h.jobId) return {};
+  const pf = core.getProfile(h.personId) || {}; return (pf.rates || {})[h.jobId] || {};
+}
+function costOf(h) {
+  const pay = (h.pay && Object.keys(h.pay).length ? h.pay : payFromRate(h)) || {};
+  const days = h.days || 0; const amt = Number(pay.amount) || 0; const len = Number(pay.dayLen) || 10;
+  let base = 0, mathBase = '';
+  switch (pay.type) {
+    case 'hourly': base = amt * len * days; mathBase = `${days} days x ${len} hours x $${amt} = $${base}`; break;
+    case 'weekly': { const w = Math.ceil(days / 5); base = amt * w; mathBase = `${w} weeks x $${amt} = $${base}`; break; }
+    case 'flat': base = amt; mathBase = `flat fee $${amt}`; break;
+    default: base = amt * days; mathBase = `${days} days x $${amt} = $${base}`;
+  }
+  const kit = Number(pay.kit) || 0, food = (Number(pay.food) || 0) * days;
+  const parts = [mathBase]; if (kit) parts.push(`gear $${kit}`); if (food) parts.push(`food ${days} x $${pay.food} = $${food}`);
+  return { base, kit, food, total: base + kit + food, math: parts.join('  ·  '), rate: pay };
+}
+
+function historyAdd({ personId, productionId, jobId, dept, position, copyDays = true, source = 'Entered by hand' }) {
+  return tx(() => {
+    const id = uid();
+    let j = jobId ? one('SELECT * FROM jobs WHERE id=?', jobId) : null;
+    run('INSERT INTO history(id,person_id,production_id,job_id,dept,position,source) VALUES(?,?,?,?,?,?,?)', id, personId, productionId, j ? j.id : null, j ? j.dept : dept || '', j ? j.position : position || '', source);
+    if (copyDays) for (const d of q('SELECT date FROM prod_days WHERE production_id=?', productionId)) run('INSERT INTO history_days(id,history_id,date) VALUES(?,?,?)', uid(), id, d.date);
+    return { ok: true, id };
+  });
+}
+function historyUpdate(id, patch) {
+  const h = one('SELECT * FROM history WHERE id=?', id); if (!h) return { ok: false };
+  const m = { creditTitle: 'credit_title', include: 'include_credit', character: 'character', billing: 'billing', creditGroup: 'credit_group', dept: 'dept', position: 'position' };
+  for (const k of Object.keys(patch)) if (m[k]) run(`UPDATE history SET ${m[k]}=? WHERE id=?`, typeof patch[k] === 'boolean' ? (patch[k] ? 1 : 0) : patch[k], id);
+  if (patch.pay && state.dk) core.setPriv(id, 'pay', patch.pay);
+  return { ok: true };
+}
+function historyRemove(id) { tx(() => { run('DELETE FROM history_days WHERE history_id=?', id); run('DELETE FROM history WHERE id=?', id); core.delPriv(id, 'pay'); }); return { ok: true }; }
+function historyDays(id, dates) {
+  tx(() => { run('DELETE FROM history_days WHERE history_id=?', id); for (const d of dates) run('INSERT INTO history_days(id,history_id,date) VALUES(?,?,?)', uid(), id, d); });
+  return { ok: true };
+}
+
+// ---------- projects ----------
+function projectsAll() {
+  const ps = q('SELECT * FROM productions ORDER BY name');
+  const days = {}; for (const r of q('SELECT production_id, date FROM prod_days')) (days[r.production_id] ||= []).push(r.date);
+  const ppl = {}; for (const r of q('SELECT production_id, COUNT(DISTINCT person_id) AS n, COUNT(*) AS lines FROM history GROUP BY production_id')) ppl[r.production_id] = r;
+  const locs = {}; for (const r of q('SELECT pl.production_id, l.name, l.city, l.state FROM prod_locations pl JOIN locations l ON l.id=pl.location_id')) (locs[r.production_id] ||= []).push(r);
+  const names = {}; for (const r of q(`SELECT h.production_id, p.name FROM history h JOIN people p ON p.id=h.person_id`)) (names[r.production_id] ||= []).push(r.name);
+  return ps.map((p) => {
+    const d = (days[p.id] || []).sort();
+    return { id: p.id, name: p.name, type: p.type, apps: JSON.parse(p.apps || '[]'), wranglerLink: p.wrangler_link, days: d.length, year: d[0] ? d[0].slice(0, 4) : '',
+      people: (ppl[p.id] || {}).n || 0, lines: (ppl[p.id] || {}).lines || 0, places: (locs[p.id] || []).map((x) => x.name),
+      cities: (locs[p.id] || []).map((x) => x.city), search: [p.name, p.type, d[0] ? d[0].slice(0, 4) : '', (locs[p.id] || []).map((x) => x.name).join(' '), (names[p.id] || []).join(' ')].join(' ').toLowerCase() };
+  });
+}
+function projectGet(id) {
+  const p = one('SELECT * FROM productions WHERE id=?', id); if (!p) return null;
+  p.apps = JSON.parse(p.apps || '[]');
+  p.dayRows = q('SELECT id,date,source FROM prod_days WHERE production_id=? ORDER BY date', id);
+  p.lines = q(`SELECT h.id, h.person_id, pe.name, h.dept, h.position, h.include_credit, h.character, h.billing, h.credit_title, h.source FROM history h JOIN people pe ON pe.id=h.person_id WHERE h.production_id=?`, id)
+    .map((h) => ({ ...h, days: q('SELECT COUNT(*) n FROM history_days WHERE history_id=?', h.id)[0].n, phone: fmtPhone((one('SELECT phone FROM people WHERE id=?', h.person_id) || {}).phone) }));
+  p.places = q(`SELECT pl.id, pl.days, l.id AS lid, l.name, l.city, l.state FROM prod_locations pl JOIN locations l ON l.id=pl.location_id WHERE pl.production_id=?`, id)
+    .map((x) => ({ ...x, contacts: q(`SELECT pe.name, lc.label FROM location_contacts lc JOIN people pe ON pe.id=lc.person_id WHERE lc.location_id=? ORDER BY lc.sort`, x.lid) }));
+  return p;
+}
+function projectSave(p) {
+  const id = p.id || uid();
+  if (!p.id) run('INSERT INTO productions(id,name,type,apps,created) VALUES(?,?,?,?,?)', id, p.name, p.type || '', JSON.stringify(p.apps || []), now());
+  else run('UPDATE productions SET name=?, type=?, wrangler_link=COALESCE(?, wrangler_link), change_no=change_no+1 WHERE id=?', p.name, p.type || '', p.wranglerLink ?? null, id);
+  return { ok: true, id };
+}
+function projectDelete(id) {
+  tx(() => { for (const h of q('SELECT id FROM history WHERE production_id=?', id)) historyRemove(h.id); run('DELETE FROM prod_days WHERE production_id=?', id); run('DELETE FROM prod_locations WHERE production_id=?', id); run('DELETE FROM productions WHERE id=?', id); core.delPriv(id, 'credits'); });
+  return { ok: true };
+}
+function dayAdd(pid, date, source = 'By hand') { if (!one('SELECT 1 FROM prod_days WHERE production_id=? AND date=?', pid, date)) run('INSERT INTO prod_days(id,production_id,date,source) VALUES(?,?,?,?)', uid(), pid, date, source); return { ok: true }; }
+function dayRemove(id) { run('DELETE FROM prod_days WHERE id=?', id); return { ok: true }; }
+function projectPlaceAdd(pid, lid, days = 1) { run('INSERT INTO prod_locations(id,production_id,location_id,days) VALUES(?,?,?,?)', uid(), pid, lid, days); return { ok: true }; }
+function projectPlaceRemove(id) { run('DELETE FROM prod_locations WHERE id=?', id); return { ok: true }; }
+function projectPlaceDays(id, days) { run('UPDATE prod_locations SET days=? WHERE id=?', days, id); return { ok: true }; }
+
+// Cost breakdown: department -> job -> person, plus locations. Private.
+function projectCosts(id) {
+  if (!state.dk) return { locked: true };
+  const lines = q(`SELECT h.*, pe.name AS pname, p.name AS prname FROM history h JOIN people pe ON pe.id=h.person_id JOIN productions p ON p.id=h.production_id WHERE h.production_id=?`, id);
+  const depts = new Map(); let people = 0;
+  for (const r of lines) {
+    const h = decorateHistory({ ...r, pname: r.prname }, true);
+    const c = h.cost; people += c.total;
+    const dn = r.dept || 'Other', jn = r.position || 'Other';
+    const d = depts.get(dn) || { name: dn, total: 0, people: new Set(), jobs: new Map() }; depts.set(dn, d);
+    d.total += c.total; d.people.add(r.person_id);
+    const j = d.jobs.get(jn) || { name: jn, total: 0, people: [] }; d.jobs.set(jn, j);
+    j.total += c.total; j.people.push({ historyId: h.id, personId: r.person_id, name: r.pname, days: h.days, total: c.total, math: c.math });
+  }
+  const places = q(`SELECT pl.id, pl.days, l.id AS lid, l.name FROM prod_locations pl JOIN locations l ON l.id=pl.location_id WHERE pl.production_id=?`, id);
+  let loc = 0; const pl = [];
+  for (const x of places) {
+    const cost = core.getPriv(x.id, 'cost') || {};
+    const fee = (Number(cost.fee) || 0) * (cost.perDay === false ? 1 : x.days); const permit = Number(cost.permit) || 0; const total = fee + permit; loc += total;
+    const ct = q(`SELECT pe.id, pe.name, lc.label FROM location_contacts lc JOIN people pe ON pe.id=lc.person_id WHERE lc.location_id=? ORDER BY lc.sort LIMIT 1`, x.lid)[0];
+    pl.push({ id: x.id, lid: x.lid, name: x.name, days: x.days, total, payee: ct ? { id: ct.id, name: ct.name, label: ct.label } : null,
+      math: `Place fee ${cost.perDay === false ? 'flat' : x.days + ' days x'} $${Number(cost.fee) || 0}${cost.perDay === false ? '' : ' = $' + fee}${permit ? '  ·  permit $' + permit : ''}`, cost });
+  }
+  const total = people + loc;
+  const list = [...depts.values()].map((d) => ({ name: d.name, total: d.total, count: d.people.size, pct: total ? Math.round((d.total / total) * 100) : 0, jobs: [...d.jobs.values()].map((j) => ({ ...j, count: j.people.length })).sort((a, b) => b.total - a.total) })).sort((a, b) => b.total - a.total);
+  return { total, peopleTotal: people, locationTotal: loc, depts: list, places: pl, placePct: total ? Math.round((loc / total) * 100) : 0 };
+}
+function placeCostSet(prodPlaceId, cost) { core.setPriv(prodPlaceId, 'cost', cost); return { ok: true }; }
+
+// ---------- locations ----------
+function locationsAll() {
+  const ls = q('SELECT id,name,address,city,state,zip,type,tags,notes FROM locations ORDER BY name');
+  const cs = {}; for (const r of q(`SELECT lc.location_id, pe.name, lc.label FROM location_contacts lc JOIN people pe ON pe.id=lc.person_id ORDER BY lc.sort`)) (cs[r.location_id] ||= []).push(r);
+  const last = {}; for (const r of q(`SELECT pl.location_id, MAX(d.date) AS d FROM prod_locations pl JOIN prod_days d ON d.production_id=pl.production_id GROUP BY pl.location_id`)) last[r.location_id] = r.d;
+  const pr = {}; for (const r of q(`SELECT pl.location_id, p.name FROM prod_locations pl JOIN productions p ON p.id=pl.production_id`)) (pr[r.location_id] ||= []).push(r.name);
+  return ls.map((l) => ({ ...l, contacts: cs[l.id] || [], contactText: (cs[l.id] || []).map((c) => c.name).join(', '), lastUsed: last[l.id] || '', projects: pr[l.id] || [],
+    search: [l.name, l.address, l.city, l.state, l.zip, l.tags, l.type, (cs[l.id] || []).map((c) => c.name + ' ' + c.label).join(' '), (pr[l.id] || []).join(' ')].join(' ').toLowerCase() }));
+}
+function locationGet(id) {
+  const l = one('SELECT id,name,address,city,state,zip,type,tags,notes,change_no,(photo IS NOT NULL) AS has_photo FROM locations WHERE id=?', id); if (!l) return null;
+  l.contacts = q(`SELECT lc.id, lc.person_id, pe.name, pe.phone, lc.label, lc.note FROM location_contacts lc JOIN people pe ON pe.id=lc.person_id WHERE lc.location_id=? ORDER BY lc.sort, lc.rowid`, id).map((c) => ({ ...c, phone: fmtPhone(c.phone) }));
+  l.usedOn = q(`SELECT pl.id, pl.days, p.id AS pid, p.name FROM prod_locations pl JOIN productions p ON p.id=pl.production_id WHERE pl.location_id=?`, id);
+  return l;
+}
+function locationSave(l) {
+  const id = l.id || uid();
+  if (!l.id) run('INSERT INTO locations(id,name,address,city,state,zip,type,tags,notes,created) VALUES(?,?,?,?,?,?,?,?,?,?)', id, l.name, l.address || '', l.city || '', l.state || '', l.zip || '', l.type || '', l.tags || '', l.notes || '', now());
+  else run('UPDATE locations SET name=?, address=?, city=?, state=?, zip=?, type=?, tags=?, notes=?, change_no=change_no+1 WHERE id=?', l.name, l.address || '', l.city || '', l.state || '', l.zip || '', l.type || '', l.tags || '', l.notes || '', id);
+  return { ok: true, id };
+}
+function locationDelete(id) { tx(() => { run('DELETE FROM location_contacts WHERE location_id=?', id); run('DELETE FROM prod_locations WHERE location_id=?', id); run('DELETE FROM locations WHERE id=?', id); }); return { ok: true }; }
+function contactAdd({ locationId, personId, newName, label, note }) {
+  return tx(() => {
+    let pid = personId;
+    if (!pid) { pid = uid(); run('INSERT INTO people(id,name,created) VALUES(?,?,?)', pid, newName, now()); }
+    if (one('SELECT 1 FROM location_contacts WHERE location_id=? AND person_id=?', locationId, pid)) return { ok: false, error: 'That person is already a contact here.' };
+    const n = one('SELECT COUNT(*) c FROM location_contacts WHERE location_id=?', locationId).c;
+    run('INSERT INTO location_contacts(id,location_id,person_id,label,note,sort) VALUES(?,?,?,?,?,?)', uid(), locationId, pid, label || '', note || '', n);
+    return { ok: true, personId: pid };
+  });
+}
+function contactUpdate(id, label, note) { run('UPDATE location_contacts SET label=?, note=? WHERE id=?', label, note, id); return { ok: true }; }
+function contactRemove(id) { run('DELETE FROM location_contacts WHERE id=?', id); return { ok: true }; }
+
+// ---------- plain questions (all offline) ----------
+function ask(text) {
+  const t = String(text || '').trim().toLowerCase().replace(/[?]/g, '');
+  const P = peopleAll(); const used = [];
+  let m;
+  if ((m = t.match(/^(?:who|which people) worked (?:as an? )?(.+?) on (.+)$/))) {
+    const proj = projectsAll().find((p) => t.includes(p.name.toLowerCase()));
+    const role = m[1].replace(/\s+/g, ' ');
+    if (proj) { const ids = new Set(q('SELECT person_id FROM history WHERE production_id=? AND (lower(position) LIKE ? OR lower(dept) LIKE ?)', proj.id, '%' + role + '%', '%' + role + '%').map((r) => r.person_id));
+      return { kind: 'people', ids: [...ids], used: [`Job: ${role}`, `Project: ${proj.name}`] }; }
+  }
+  if ((m = t.match(/^who worked on (.+)$/))) {
+    const proj = projectsAll().find((p) => m[1].includes(p.name.toLowerCase()));
+    if (proj) return { kind: 'people', ids: q('SELECT DISTINCT person_id FROM history WHERE production_id=?', proj.id).map((r) => r.person_id), used: [`Project: ${proj.name}`] };
+  }
+  if ((m = t.match(/^(.+?) (?:i'?ve|i have|we'?ve) (?:used|worked with|hired) (?:more than|over|at least) (\w+) times?$/)) || (m = t.match(/^(.+?) (?:i'?ve|i have) used (?:more than|over) (\w+)$/))) {
+    const words = { once: 1, twice: 2, thrice: 3, one: 1, two: 2, three: 3, four: 4, five: 5 }; const n = Number(m[2]) || words[m[2]] || 2;
+    const role = m[1].replace(/s$/, '').trim();
+    const rows = q('SELECT person_id, COUNT(DISTINCT production_id) c FROM history WHERE lower(position) LIKE ? OR lower(dept) LIKE ? GROUP BY person_id', '%' + role + '%', '%' + role + '%');
+    return { kind: 'people', ids: rows.filter((r) => r.c > n).map((r) => r.person_id), used: [`Job: ${role}`, `Worked with me more than ${n} times`] };
+  }
+  if ((m = t.match(/^which projects did (.+?) work on$/))) {
+    const p = P.find((x) => x.name.toLowerCase() === m[1].trim());
+    if (p) return { kind: 'projects', ids: q('SELECT DISTINCT production_id FROM history WHERE person_id=?', p.id).map((r) => r.production_id), used: [`Person: ${p.name}`] };
+  }
+  if ((m = t.match(/^which (?:places|locations) did we use for (.+)$/))) {
+    const proj = projectsAll().find((p) => m[1].includes(p.name.toLowerCase()));
+    if (proj) return { kind: 'places', ids: q('SELECT location_id FROM prod_locations WHERE production_id=?', proj.id).map((r) => r.location_id), used: [`Project: ${proj.name}`] };
+  }
+  if ((m = t.match(/^who is the contact for (.+)$/))) {
+    const l = locationsAll().find((x) => m[1].includes(x.name.toLowerCase()));
+    if (l) return { kind: 'people', ids: q('SELECT person_id FROM location_contacts WHERE location_id=?', l.id).map((r) => r.person_id), used: [`Place: ${l.name}`] };
+  }
+  return { kind: 'none', used: [], tip: 'Try: "Who worked as a gaffer on Night Train?", "Gaffers I have used more than twice", "Which projects did Maria Alvarez work on?", "Which places did we use for Night Train?", or "Who is the contact for Miller Farm?"' };
+}
+
+module.exports = { fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
+  decorateHistory, costOf, projectsAll, projectGet, projectSave, projectDelete, dayAdd, dayRemove, projectPlaceAdd, projectPlaceRemove, projectPlaceDays, projectCosts, placeCostSet,
+  locationsAll, locationGet, locationSave, locationDelete, contactAdd, contactUpdate, contactRemove, ask, q, one, run, tx, uid, now, isCast, pattern };

@@ -1,0 +1,86 @@
+// The shared database (ef-tools.db). Changes to the layout only ever ADD things.
+const path = require('path');
+const fs = require('fs');
+const Database = require('better-sqlite3');
+
+const LAYOUT = 1;            // this build's layout number
+const NEEDS_AT_LEAST = 1;    // oldest layout this build can safely open
+const APP_VERSION = require('../package.json').version;
+
+function dataDir(override) {
+  if (override) return override;
+  const base = process.env.APPDATA || path.join(process.env.HOME || '.', '.config');
+  return path.join(base, 'EF Tools');
+}
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS people(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, phone TEXT DEFAULT '', email TEXT DEFAULT '',
+  photo BLOB, archived INTEGER DEFAULT 0, change_no INTEGER DEFAULT 1, created TEXT, extra TEXT);
+CREATE TABLE IF NOT EXISTS jobs(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL, dept TEXT DEFAULT '', position TEXT DEFAULT '', sort INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS jobs_p ON jobs(person_id);
+CREATE TABLE IF NOT EXISTS productions(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT DEFAULT '', apps TEXT DEFAULT '[]',
+  wrangler_link TEXT DEFAULT '', change_no INTEGER DEFAULT 1, created TEXT, extra TEXT);
+CREATE TABLE IF NOT EXISTS prod_days(
+  id TEXT PRIMARY KEY, production_id TEXT NOT NULL, date TEXT NOT NULL, source TEXT DEFAULT 'By hand');
+CREATE INDEX IF NOT EXISTS pd_p ON prod_days(production_id);
+CREATE TABLE IF NOT EXISTS locations(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT DEFAULT '', city TEXT DEFAULT '', state TEXT DEFAULT '',
+  zip TEXT DEFAULT '', type TEXT DEFAULT '', tags TEXT DEFAULT '', notes TEXT DEFAULT '', photo BLOB,
+  change_no INTEGER DEFAULT 1, created TEXT, extra TEXT);
+CREATE TABLE IF NOT EXISTS location_contacts(
+  id TEXT PRIMARY KEY, location_id TEXT NOT NULL, person_id TEXT NOT NULL, label TEXT DEFAULT '', note TEXT DEFAULT '', sort INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS lc_l ON location_contacts(location_id);
+CREATE INDEX IF NOT EXISTS lc_p ON location_contacts(person_id);
+CREATE TABLE IF NOT EXISTS prod_locations(
+  id TEXT PRIMARY KEY, production_id TEXT NOT NULL, location_id TEXT NOT NULL, days INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS history(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL, production_id TEXT NOT NULL, job_id TEXT,
+  dept TEXT DEFAULT '', position TEXT DEFAULT '', source TEXT DEFAULT 'Entered by hand',
+  credit_title TEXT DEFAULT '', include_credit INTEGER DEFAULT 1, credit_group TEXT DEFAULT '', character TEXT DEFAULT '',
+  billing INTEGER DEFAULT 0, extra TEXT);
+CREATE INDEX IF NOT EXISTS h_p ON history(person_id);
+CREATE INDEX IF NOT EXISTS h_pr ON history(production_id);
+CREATE TABLE IF NOT EXISTS history_days(
+  id TEXT PRIMARY KEY, history_id TEXT NOT NULL, date TEXT NOT NULL, hours REAL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS hd_h ON history_days(history_id);
+CREATE TABLE IF NOT EXISTS job_map(dept TEXT, position TEXT, imdb TEXT, PRIMARY KEY(dept,position));
+CREATE TABLE IF NOT EXISTS not_same(a TEXT, b TEXT, PRIMARY KEY(a,b));
+CREATE TABLE IF NOT EXISTS name_answers(name TEXT PRIMARY KEY, production_id TEXT);
+-- Private part: only encrypted blobs. Only EF Komanda can open them.
+CREATE TABLE IF NOT EXISTS priv(owner TEXT NOT NULL, kind TEXT NOT NULL, enc BLOB NOT NULL, PRIMARY KEY(owner,kind));
+`;
+
+function open(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'ef-tools.db');
+  const db = new Database(file);
+  db.pragma('journal_mode = WAL');
+  db.pragma('busy_timeout = 5000');
+  db.pragma('foreign_keys = OFF');
+  const has = db.prepare("SELECT name FROM sqlite_master WHERE name='meta'").get();
+  if (has) {
+    const need = db.prepare("SELECT v FROM meta WHERE k='needs_layout'").get();
+    if (need && Number(need.v) > LAYOUT) {
+      db.close();
+      const e = new Error('APP_TOO_OLD'); e.code = 'APP_TOO_OLD'; e.need = Number(need.v); throw e;
+    }
+  }
+  db.exec(SCHEMA);
+  const set = db.prepare('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)');
+  set.run('layout', String(LAYOUT));
+  set.run('needs_layout', String(NEEDS_AT_LEAST));
+  db.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)').run('komanda_version', APP_VERSION);
+  // keep the higher layout numbers if another app wrote them
+  return { db, file, dir };
+}
+
+const getMeta = (db, k, d = null) => { const r = db.prepare('SELECT v FROM meta WHERE k=?').get(k); return r ? r.v : d; };
+const setMeta = (db, k, v) => db.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)').run(k, String(v));
+const getJSON = (db, k, d) => { const v = getMeta(db, k); try { return v ? JSON.parse(v) : d; } catch { return d; } };
+const setJSON = (db, k, v) => setMeta(db, k, JSON.stringify(v));
+
+module.exports = { open, dataDir, getMeta, setMeta, getJSON, setJSON, LAYOUT, APP_VERSION };

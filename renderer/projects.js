@@ -1,0 +1,136 @@
+// Projects: list and detail tabs (Days, People, Places, Pay, Credits).
+const PCOLS = {
+  name: { t: 'Project', w: 220, get: (p) => p.name, b: 1 }, type: { t: 'Kind', w: 110, get: (p) => p.type }, year: { t: 'Year', w: 70, get: (p) => p.year },
+  days: { t: 'Days', w: 60, get: (p) => p.days, num: 1 }, people: { t: 'People', w: 70, get: (p) => p.people, num: 1 }, places: { t: 'Places', w: 220, get: (p) => p.places.join(', ') },
+  cities: { t: 'Cities', w: 140, get: (p) => [...new Set(p.cities)].join(', ') },
+};
+const KINDS = ['', 'Feature film', 'Short film', 'Commercial', 'Music video', 'Event', 'Other'];
+async function pageProjects() {
+  const all = await api('projectsAll'); let q = '';
+  const search = h('input', { placeholder: 'Search projects, years, places, or people' });
+  const rows = () => all.filter((p) => !q || q.split(/\s+/).every((t) => p.search.includes(t)));
+  const lv = listView({ id: 'projects', cols: PCOLS, defs: ['name', 'type', 'year', 'days', 'people', 'places'], rows, empty: 'No projects yet. Add your first one.', onDetails: (p) => go('project', p.id) });
+  search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); }));
+  return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: newProject }, '+ Add project'), lv.custom), lv.el);
+}
+async function newProject() {
+  const n = await askBox('New project', 'Project name'); if (!n) return; const r = await api('projectSave', { name: n }); if (r.ok) go('project', r.id); else toast(r.error);
+}
+async function pageProject(id, tab0) {
+  let tab = tab0 || K.ptab || 'days'; let P = await api('projectGet', id); if (!P) return h('div', { class: 'empty' }, 'Project not found.');
+  const box = h('div', { class: 'scroll' }); const refresh = async () => { P = await api('projectGet', id); draw(); };
+  async function draw() { K.ptab = tab; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === tab)); box.replaceChildren(await ({ days: tDays, people: tPeople, places: tPlaces, pay: tPay, credits: tCredits }[tab])()); }
+  const sumBoxes = () => h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, P.dayRows.length), h('span', {}, 'days')), h('div', { class: 'box' }, h('b', {}, new Set(P.lines.map((l) => l.person_id)).size), h('span', {}, 'people')), h('div', { class: 'box' }, h('b', {}, P.places.length), h('span', {}, 'places')));
+  async function tDays() {
+    const d1 = h('input', { type: 'date' }), d2 = h('input', { type: 'date' });
+    return h('div', {}, sumBoxes(), h('div', { class: 'note' }, 'Not every project is shot on days in a row. Add each day, or add a range.'),
+      h('div', { class: 'row', style: { alignItems: 'end', marginBottom: '10px' } }, h('div', {}, h('label', {}, 'Day or first day'), d1), h('div', {}, h('label', {}, 'Last day (optional)'), d2),
+        h('button', { class: 'go sm', style: { flex: '0 0 auto' }, onClick: async () => { if (!d1.value) return toast('Pick a day first.'); const a = new Date(d1.value + 'T12:00:00'), b = new Date((d2.value || d1.value) + 'T12:00:00'); if (b < a) return toast('The last day is before the first.');
+          for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) await api('dayAdd', id, d.toISOString().slice(0, 10)); refresh(); } }, 'Add')),
+      P.dayRows.length ? P.dayRows.map((d) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, new Date(d.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })), h('span', { class: 'p' }, d.source)),
+        h('button', { class: 'trash', title: 'Remove day', onClick: async () => { await api('dayRemove', d.id); refresh(); } }, '🗑'))) : h('div', { class: 'empty' }, 'No days yet.'));
+  }
+  async function tPeople() {
+    return h('div', {}, sumBoxes(), h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'go sm', onClick: addPerson }, '+ Add person'), h('span', { class: 'hint' }, 'Each line is one role. A person with two jobs has two lines.')),
+      P.lines.length ? P.lines.map((l) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, l.name), h('span', { class: 'p' }, `${l.position || l.dept || 'No job'}  ·  ${plural(l.days, 'day')}  ·  ${l.phone || ''}`)),
+        h('a', { onClick: () => daysModal(l) }, 'Days'), h('a', { onClick: () => go('person', l.person_id) }, 'Open'),
+        h('button', { class: 'trash', title: 'Remove this role', onClick: async () => { if (await confirmBox('Remove this role?', `${l.name} as ${l.position || l.dept || 'this role'} will be taken off ${P.name}. The person stays in your book.`, 'Remove')) { await api('historyRemove', l.id); refresh(); } } }, '🗑'))) : h('div', { class: 'empty' }, 'No one on this project yet.'));
+  }
+  async function daysModal(l) {
+    const det = await api('personGet', l.person_id); const mine = new Set((det.history.find((x) => x.id === l.id) || { dates: [] }).dates); const cbs = P.dayRows.map((d) => h('input', { type: 'checkbox', checked: mine.has(d.date) ? true : null, 'data-d': d.date }));
+    let close; close = modal(`Days for ${l.name}`, h('div', {}, P.dayRows.length ? P.dayRows.map((d, i) => h('label', { class: 'cb', style: { margin: '4px 0' } }, cbs[i], fdate(d.date))) : h('div', { class: 'hint' }, 'Add days to the project first.'),
+      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { await api('historyDays', l.id, cbs.filter((c) => c.checked).map((c) => c.dataset.d)); close(); refresh(); } }, 'Save'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))));
+  }
+  async function addPerson() {
+    const people = await api('peopleAll'); const inp = h('input', { placeholder: 'Type a name' }); const list = h('div', { style: { maxHeight: '220px', overflow: 'auto', marginTop: '6px' } }); const dept = h('input', { placeholder: 'Department' }), pos = h('input', { placeholder: 'Job' });
+    let pick = null; let close;
+    const dr = () => { const t = inp.value.toLowerCase(); list.replaceChildren(...people.filter((p) => !t || p.search.includes(t)).slice(0, 40).map((p) => h('div', { class: 'pl', style: { cursor: 'pointer', outline: pick === p ? '1px solid var(--accent)' : 'none' }, onClick: () => { pick = p; const j = p.jobs[0]; if (j) { dept.value = j.dept; pos.value = j.position; } dr(); } }, h('div', { class: 't' }, h('b', {}, p.name), h('span', { class: 'p' }, p.jobsText))))); };
+    inp.addEventListener('input', dr); dr();
+    close = modal('Add a person', h('div', {}, inp, list, h('div', { class: 'row', style: { marginTop: '8px' } }, h('div', {}, h('label', {}, 'Department'), dept), h('div', {}, h('label', {}, 'Job'), pos)),
+      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { let pid = pick && pick.id; if (!pid) { const n = inp.value.trim(); if (!n) return toast('Pick someone or type a new name.'); const r = await api('personSave', { name: n, jobs: [{ dept: dept.value, position: pos.value }] }); pid = r.id; }
+        const jobId = pick ? (pick.jobs.find((j) => j.dept === dept.value && j.position === pos.value) || {}).id : null; await api('historyAdd', { personId: pid, productionId: id, jobId: jobId || null, dept: dept.value, position: pos.value }); close(); refresh(); } }, 'Add'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))), { wide: true });
+  }
+  async function tPlaces() {
+    const locs = await api('locationsAll'); const costs = K.status.unlocked ? await api('projectCosts', id) : null; const costOf = (pid) => costs && costs.places ? (costs.places.find((x) => x.id === pid) || { cost: {} }).cost : {};
+    return h('div', {}, sumBoxes(), h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'go sm', onClick: () => { const sel = h('select', {}, locs.map((l) => h('option', { value: l.id }, l.name + (l.city ? ', ' + l.city : '')))); if (!locs.length) return toast('Add a place on the Places page first.'); let c;
+        c = modal('Add a place', h('div', {}, sel, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { await api('projectPlaceAdd', id, sel.value, 1); c(); refresh(); } }, 'Add'), h('a', { class: 'lnk', onClick: () => c() }, 'Cancel')))); } }, '+ Add a place')),
+      P.places.length ? P.places.map((x) => { const c = costOf(x.id); return h('div', { class: 'card' }, h('div', { class: 'head', style: { marginBottom: '4px' } }, h('div', { style: { flex: 1 } }, h('b', {}, x.name), h('div', { class: 'hint' }, [x.city, x.state].filter(Boolean).join(', ') + (x.contacts.length ? '  ·  Contact: ' + x.contacts.map((k) => k.name).join(', ') : ''))),
+        h('a', { onClick: () => go('place', x.lid) }, 'Open'), h('button', { class: 'trash', title: 'Remove place', onClick: async () => { if (await confirmBox('Remove this place?', `${x.name} will be taken off ${P.name}. The place stays on your Places page.`, 'Remove')) { await api('projectPlaceRemove', x.id); refresh(); } } }, '🗑')),
+        h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Days used here'), h('input', { type: 'number', min: 1, value: x.days, onChange: async (e) => { await api('projectPlaceDays', x.id, Math.max(1, +e.target.value || 1)); } })),
+          K.status.unlocked ? [h('div', {}, h('label', {}, 'Place fee ($)'), h('input', { type: 'number', value: c.fee || '', onChange: async (e) => { c.fee = +e.target.value; await api('placeCostSet', x.id, c); } })),
+            h('div', {}, h('label', {}, 'Permit ($)'), h('input', { type: 'number', value: c.permit || '', onChange: async (e) => { c.permit = +e.target.value; await api('placeCostSet', x.id, c); } })),
+            h('div', { style: { paddingTop: '20px' } }, h('label', { class: 'cb' }, h('input', { type: 'checkbox', checked: c.perDay === false ? null : true, onChange: async (e) => { c.perDay = e.target.checked; await api('placeCostSet', x.id, c); } }), 'Fee is per day'))] : null)); }) : h('div', { class: 'empty' }, 'No places yet.'));
+  }
+  async function tPay() {
+    if (!K.status.unlocked) return h('div', { class: 'note' }, 'Pay is private. Open Komanda with your password to see it.');
+    const c = await api('projectCosts', id); const open = K.open || (K.open = new Set());
+    const bar = (pct) => h('div', { class: 'pct' }, h('span', {}, h('i', { style: { width: Math.min(100, pct) + '%' } })), h('em', {}, pct + '%'));
+    const pctOf = (v) => (c.total ? Math.round((v / c.total) * 100) : 0);
+    const tree = h('div', { class: 'tree card', style: { padding: 0 } }, h('div', { class: 'l3', style: { padding: '6px 10px', color: 'var(--mute)', fontSize: '11px', textTransform: 'uppercase' } }, h('span', { class: 'nm' }, 'Department  ›  Job  ›  Person'), h('span', { style: { width: '160px' } }, '% of total cost'), h('span', { class: 'amt' }, 'Cost')));
+    for (const d of c.depts) { const dk = id + 'd' + d.name; tree.append(h('div', { class: 'l1', onClick: () => { open.has(dk) ? open.delete(dk) : open.add(dk); draw(); } }, h('span', {}, open.has(dk) ? '▾' : '▸'), h('span', { class: 'nm' }, `${d.name}  `, h('span', { class: 'hint' }, plural(d.count, 'person', 'people'))), bar(d.pct), h('span', { class: 'amt' }, money(d.total))));
+      if (open.has(dk)) for (const j of d.jobs) { const jk = dk + j.name; tree.append(h('div', { class: 'l2', onClick: () => { open.has(jk) ? open.delete(jk) : open.add(jk); draw(); } }, h('span', {}, open.has(jk) ? '▾' : '▸'), h('span', { class: 'nm' }, j.name), bar(pctOf(j.total)), h('span', { class: 'amt' }, money(j.total))));
+        if (open.has(jk)) for (const x of j.people) tree.append(h('div', { class: 'l3' }, h('span', { class: 'nm' }, h('a', { onClick: () => go('person', x.personId) }, x.name), h('div', { class: 'mth' }, x.math)), bar(pctOf(x.total)), h('span', { class: 'amt' }, money(x.total)))); } }
+    if (c.places.length) { const lk = id + 'loc'; tree.append(h('div', { class: 'l1', onClick: () => { open.has(lk) ? open.delete(lk) : open.add(lk); draw(); } }, h('span', {}, open.has(lk) ? '▾' : '▸'), h('span', { class: 'nm' }, 'Locations'), bar(c.placePct), h('span', { class: 'amt' }, money(c.locationTotal))));
+      if (open.has(lk)) for (const x of c.places) tree.append(h('div', { class: 'l3', style: { paddingLeft: '30px' } }, h('span', { class: 'nm' }, h('a', { onClick: () => go('place', x.lid) }, x.name), x.payee ? h('span', { class: 'hint' }, `  ·  Pay to ${x.payee.name}`) : null, h('div', { class: 'mth' }, x.math)), bar(pctOf(x.total)), h('span', { class: 'amt' }, money(x.total)))); }
+    return h('div', {}, h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, money(c.total)), h('span', {}, 'total cost')), h('div', { class: 'box' }, h('b', {}, money(c.peopleTotal)), h('span', {}, 'people')), h('div', { class: 'box' }, h('b', {}, money(c.locationTotal)), h('span', {}, 'places'))),
+      c.depts.length || c.places.length ? tree : h('div', { class: 'empty' }, 'Nothing to add up yet. Add people with pay rates, and places with fees.'), h('div', { class: 'hint' }, 'Click a department or job to open it. This is an estimate from the rates and days you entered.'));
+  }
+  async function tCredits() { return creditsTab(id, P); }
+  const tabs = h('div', { class: 'tabs' }, [['days', 'Days'], ['people', 'People'], ['places', 'Places'], ['pay', 'Pay'], ['credits', 'Credits']].map(([k, t]) => h('button', { class: 'tab', 'data-k': k, onClick: () => { tab = k; draw(); } }, t)));
+  const kind = h('select', { onChange: async (e) => { await api('projectSave', { id, name: P.name, type: e.target.value }); } }, KINDS.map((k) => h('option', { value: k, selected: P.type === k ? true : null }, k || 'Kind not picked')));
+  const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('projects') }, '‹ Projects'),
+    h('div', { class: 'head' }, h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, 'Project'), h('h2', {}, P.name)), h('div', { style: { width: '170px' } }, kind),
+      h('button', { class: 'ob2', onClick: async () => { const n = await askBox('Rename project', 'Project name', P.name); if (n) { await api('projectSave', { id, name: n, type: P.type }); go('project', id); } } }, 'Rename'),
+      h('button', { class: 'trash', title: 'Delete project', onClick: async () => { if (await confirmBox('Delete this project?', `${P.name} will be removed for good with its days, roles, pay and credits. The people stay in your book.`, 'Delete for good')) { await api('projectDelete', id); go('projects'); } } }, '🗑')),
+    tabs, box); draw(); return page;
+}
+
+// ---- credits ----
+async function creditsTab(id, P) {
+  K.ctab ||= 'imdb'; const wrap = h('div', {}); const sub = h('div', { class: 'chips', style: { marginBottom: '10px' } });
+  const body = h('div', {});
+  async function draw() { sub.replaceChildren(...[['imdb', 'Full cast and crew list'], ['roll', 'End credits roll']].map(([k, t]) => h('button', { class: 'c' + (K.ctab === k ? ' on' : ''), onClick: () => { K.ctab = k; draw(); } }, t))); body.replaceChildren(K.ctab === 'imdb' ? await imdbView() : await rollView()); }
+  const exp = (kind) => h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'ob2 sm', onClick: async () => copyText(kind === 'imdb' ? await api('imdbText', id) : await api('rollText', id)) }, 'Copy as text'),
+    ['txt', 'pdf', 'doc'].map((f) => h('button', { class: 'ob2 sm', onClick: async () => { const r = await api('saveCredits', id, kind, f); if (r.ok) toast('Saved.'); else if (!r.cancelled) toast(r.error || 'Could not save.'); } }, { txt: 'Save as text', pdf: 'Save as PDF', doc: 'Save as Word file' }[f])));
+  async function imdbView() {
+    if (!K.status.unlocked) { /* credits work without the password, but names for credit are private */ }
+    const g = await api('imdbList', id);
+    const sel = (hid, cur, cats) => h('select', { style: { width: '190px', padding: '4px 6px', fontSize: '12px' }, onChange: async (e) => { await api('creditSet', hid, { creditGroup: e.target.value }); draw(); } }, cats.map((c) => h('option', { value: c, selected: c === cur ? true : null }, c)));
+    return h('div', {}, h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, g.people), h('span', {}, 'people listed')), h('div', { class: 'box' }, h('b', {}, g.left), h('span', {}, 'left out')), h('div', { class: 'box' }, h('b', {}, g.check), h('span', {}, 'to check'))),
+      h('div', { class: 'note' }, 'This list follows the order and wording IMDb uses. Job titles are written in lowercase. Roles marked with an amber bar are a guess. Pick the right group for them.'), exp('imdb'),
+      g.groups.length ? g.groups.map((grp) => h('div', { class: 'cgrp' }, h('h4', {}, grp.name, h('span', { class: 'hint', style: { textTransform: 'none', letterSpacing: 0 } }, grp.ordered ? '  in billing order' : '  A to Z')),
+        grp.items.map((i) => h('div', { class: 'crow' + (i.check ? ' chk' : '') }, h('label', { class: 'cb', title: 'Include in final credits' }, h('input', { type: 'checkbox', checked: i.include ? true : null, onChange: async (e) => { await api('creditSet', i.historyId, { include: e.target.checked }); draw(); } }), 'Include in final credits'),
+          h('b', { class: 'nm' }, i.name), grp.name === 'Cast' || grp.name === 'Self' ? h('input', { placeholder: 'Character', value: i.character, onChange: (e) => api('creditSet', i.historyId, { character: e.target.value }) }) : h('input', { placeholder: 'Job title in credits', value: i.title, onChange: (e) => api('creditSet', i.historyId, { creditTitle: e.target.value }) }),
+          sel(i.historyId, grp.name, g.categories))))) : h('div', { class: 'empty' }, 'Add people to this project first.'));
+  }
+  async function rollView() {
+    const R = await api('rollGet', id); const save = () => api('rollSave', id, R); let sel = R.cards[0] && R.cards[0].id; let dragId = null;
+    const ratios = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:5': [4, 5] };
+    const prev = h('div', {}); const list = h('div', {});
+    async function drawPrev() {
+      const [rw, rh] = ratios[R.shape]; const maxW = rw >= rh ? 380 : 380 * rw / rh * (rh > rw ? 1 : 1); const w = rw >= rh ? 380 : Math.round(300 * rw / rh), hh = Math.round(w * rh / rw);
+      const mk = async (c) => { const lines = await api('rollCardText', id, c); const inner = h('div', { style: { padding: R.safe ? '10%' : '4%', width: '100%' } }, c.type === 'title' ? null : h('div', { style: { letterSpacing: '.2em', fontSize: '10px', color: '#aaa', marginBottom: '8px', textTransform: 'uppercase' } }, c.title),
+        ...lines.slice(0, 14).map((l) => l.big ? h('div', { style: { fontSize: '24px' } }, l.big) : h('div', { style: { fontSize: '12px', margin: '2px 0' } }, l.line || (l.role && R.roles ? h('span', { style: { color: '#aaa' } }, l.role + '  ') : null), l.line ? null : l.name)), lines.length > 14 ? h('div', { style: { fontSize: '10px', color: '#888' } }, `and ${lines.length - 14} more`) : null); return inner; };
+      if (R.style === 'scroll') { const inc = R.cards.filter((c) => c.include); const col = h('div', { style: { width: '100%', animation: 'rollup 12s linear infinite' } }); for (const c of inc) col.append(await mk(c)); const s = h('div', { class: 'shape', style: { width: w + 'px', height: hh + 'px', alignItems: 'flex-start' } }, col);
+        prev.replaceChildren(h('style', {}, '@keyframes rollup{from{transform:translateY(100%)}to{transform:translateY(-100%)}}'), s, h('div', { class: 'hint', style: { textAlign: 'center', marginTop: '6px' } }, 'Preview of the scrolling roll')); return; }
+      const c = R.cards.find((x) => x.id === sel); prev.replaceChildren(h('div', { class: 'shape', style: { width: w + 'px', height: hh + 'px' } }, c ? await mk(c) : null), h('div', { class: 'hint', style: { textAlign: 'center', marginTop: '6px' } }, c ? c.title : 'Pick a card'));
+    }
+    function drawList() {
+      list.replaceChildren(...R.cards.map((c) => { const row = h('div', { class: 'cardrow', draggable: 'true', style: { outline: sel === c.id ? '1px solid var(--accent)' : 'none' }, onClick: () => { sel = c.id; drawList(); drawPrev(); } },
+        h('label', { class: 'cb', title: 'Include in final credits', onClick: (e) => e.stopPropagation() }, h('input', { type: 'checkbox', checked: c.include ? true : null, onChange: (e) => { c.include = e.target.checked; save(); drawPrev(); } })),
+        h('input', { value: c.title, style: { padding: '4px 8px', width: '150px' }, onClick: (e) => e.stopPropagation(), onChange: (e) => { c.title = e.target.value; save(); drawPrev(); } }), h('span', { class: 'hint', style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, c.sub || ''),
+        c.type === 'custom' || c.type === 'title' ? h('a', { onClick: async (e) => { e.stopPropagation(); const t = await askBox('Card text', 'Text on the card', c.text || ''); if (t != null) { c.text = t; c.sub = t; await save(); drawList(); drawPrev(); } } }, 'Edit text') : null,
+        c.type === 'custom' ? h('button', { class: 'trash', onClick: (e) => { e.stopPropagation(); R.cards = R.cards.filter((x) => x !== c); save(); drawList(); drawPrev(); } }, '🗑') : null);
+        row.addEventListener('dragstart', () => (dragId = c.id)); row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('drop'); }); row.addEventListener('dragleave', () => row.classList.remove('drop'));
+        row.addEventListener('drop', (e) => { e.preventDefault(); const a = R.cards.findIndex((x) => x.id === dragId); if (a < 0 || dragId === c.id) return; const [m] = R.cards.splice(a, 1); R.cards.splice(R.cards.findIndex((x) => x.id === c.id), 0, m); save(); drawList(); drawPrev(); }); return row; }));
+    }
+    const shapeBtns = h('div', { class: 'chips' }, Object.keys(ratios).map((s) => h('button', { class: 'c' + (R.shape === s ? ' on' : ''), onClick: (e) => { R.shape = s; save(); shapeBtns.querySelectorAll('.c').forEach((x) => x.classList.toggle('on', x.textContent === s)); drawPrev(); } }, s)));
+    const styleBtns = h('div', { class: 'chips' }, [['cards', 'One card at a time'], ['scroll', 'Scrolling roll']].map(([k, t]) => h('button', { class: 'c' + (R.style === k ? ' on' : ''), onClick: () => { R.style = k; save(); styleBtns.querySelectorAll('.c').forEach((x) => x.classList.toggle('on', x.textContent === t)); drawPrev(); } }, t)));
+    drawList(); await drawPrev();
+    return h('div', {}, h('div', { class: 'note' }, 'Each card is one screen of the credits. Drag cards to change the order. Untick a card to leave it out.'), exp('roll'),
+      h('div', { class: 'row', style: { alignItems: 'flex-start' } }, h('div', { style: { flex: '1.2' } }, list, h('button', { class: 'ob2 sm', onClick: async () => { const t = await askBox('New card', 'Text on the card'); if (t == null) return; R.cards.push({ id: Math.random().toString(36).slice(2, 8), type: 'custom', title: 'Special thanks', text: t, sub: t, include: true }); await save(); drawList(); drawPrev(); } }, '+ Add a card')),
+        h('div', { style: { flex: '1' } }, h('h3', { class: 'l', style: { marginTop: 0 } }, 'Shape'), shapeBtns, h('h3', { class: 'l' }, 'Style'), styleBtns,
+          h('div', { style: { margin: '8px 0' } }, h('label', { class: 'cb' }, h('input', { type: 'checkbox', checked: R.roles ? true : null, onChange: (e) => { R.roles = e.target.checked; save(); drawPrev(); } }), 'Show job titles'), h('label', { class: 'cb', style: { marginTop: '4px' } }, h('input', { type: 'checkbox', checked: R.safe ? true : null, onChange: (e) => { R.safe = e.target.checked; save(); drawPrev(); } }), 'Keep text inside the safe area')), prev)));
+  }
+  wrap.append(sub, body); await draw(); return wrap;
+}

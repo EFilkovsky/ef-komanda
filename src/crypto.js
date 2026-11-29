@@ -1,0 +1,50 @@
+// Encryption helpers. Plain Node crypto only, so nothing extra to install.
+const c = require('crypto');
+const SCRYPT = { N: 1 << 15, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
+const b64 = (b) => Buffer.from(b).toString('base64');
+const unb64 = (s) => Buffer.from(s, 'base64');
+
+function kdf(secret, salt) { return c.scryptSync(String(secret), salt, 32, SCRYPT); }
+function seal(key, data) {
+  const iv = c.randomBytes(12);
+  const ci = c.createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([ci.update(data), ci.final()]);
+  return Buffer.concat([iv, ci.getAuthTag(), ct]);
+}
+function open(key, blob) {
+  const iv = blob.subarray(0, 12), tag = blob.subarray(12, 28), ct = blob.subarray(28);
+  const d = c.createDecipheriv('aes-256-gcm', key, iv); d.setAuthTag(tag);
+  return Buffer.concat([d.update(ct), d.final()]);
+}
+const sealJSON = (key, obj) => seal(key, Buffer.from(JSON.stringify(obj), 'utf8'));
+const openJSON = (key, blob) => JSON.parse(open(key, blob).toString('utf8'));
+
+// Wrap the data key with a password or a recovery key.
+function wrapKey(dk, secret) {
+  const salt = c.randomBytes(16);
+  return { salt: b64(salt), blob: b64(seal(kdf(secret, salt), dk)) };
+}
+function unwrapKey(w, secret) { return open(kdf(secret, unb64(w.salt)), unb64(w.blob)); }
+
+// Recovery key: 32 random bytes shown as 8 groups of 6 base32 letters/numbers.
+const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function newRecoveryKey() {
+  const raw = c.randomBytes(40); let s = '';
+  for (let i = 0; i < 40; i++) s += A[raw[i] % 32];
+  return s.match(/.{1,5}/g).join('-');
+}
+const cleanKey = (k) => String(k).toUpperCase().replace(/[^A-Z2-9]/g, '');
+
+// Backup key pair. The public half only locks files.
+function newKeyPair() {
+  const { publicKey, privateKey } = c.generateKeyPairSync('rsa', { modulusLength: 3072,
+    publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
+  return { publicKey, privateKey };
+}
+const rsaSeal = (pub, data) => c.publicEncrypt({ key: pub, oaepHash: 'sha256' }, data);
+const rsaOpen = (priv, data) => c.privateDecrypt({ key: priv, oaepHash: 'sha256' }, data);
+const sha256 = (buf) => c.createHash('sha256').update(buf).digest('hex');
+const uuid = () => c.randomUUID();
+
+module.exports = { b64, unb64, seal, open, sealJSON, openJSON, wrapKey, unwrapKey, newRecoveryKey, cleanKey,
+  newKeyPair, rsaSeal, rsaOpen, sha256, uuid, randomKey: () => c.randomBytes(32) };

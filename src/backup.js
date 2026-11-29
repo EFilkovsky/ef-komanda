@@ -1,0 +1,165 @@
+// Backups: locked .komanda files written to folders. Writing needs only the public key.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFile } = require('child_process');
+const Database = require('better-sqlite3');
+const C = require('./crypto');
+const D = require('./db');
+const core = require('./core');
+const { state } = core;
+
+const MAGIC = Buffer.from('EFKOMANDA1\n');
+const NAME_RE = /^Komanda_Backup_(\d{4})-(\d{2})-(\d{2})_(\d{4})\.komanda$/;
+const places = () => D.getJSON(state.db, 'backup_places', []);
+const savePlaces = (p) => D.setJSON(state.db, 'backup_places', p);
+const schedule = () => D.getJSON(state.db, 'backup_schedule', { freq: 'daily', time: '21:00', onClose: true });
+const statusMap = () => D.getJSON(state.db, 'backup_status', {});
+
+function fingerprint() {
+  const db = state.db; const parts = [];
+  for (const t of ['people', 'productions', 'locations', 'jobs', 'history', 'history_days', 'prod_days', 'location_contacts', 'prod_locations', 'priv', 'job_map'])
+    parts.push(t + ':' + db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c);
+  for (const t of ['people', 'productions', 'locations']) parts.push(t + 'c:' + (db.prepare(`SELECT COALESCE(SUM(change_no),0) s FROM ${t}`).get().s));
+  parts.push('priv:' + db.prepare('SELECT COALESCE(SUM(length(enc)),0) s FROM priv').get().s);
+  return C.sha256(Buffer.from(parts.join('|')));
+}
+
+async function snapshot() {
+  const tmp = path.join(os.tmpdir(), 'komanda-snap-' + process.pid + '-' + Date.now() + '.db');
+  await state.db.backup(tmp);
+  const buf = fs.readFileSync(tmp); fs.unlinkSync(tmp); return buf;
+}
+
+function buildFile(plain) {
+  const pub = D.getMeta(state.db, 'backup_pub');
+  if (!pub) throw new Error('Make a password first so backups can be locked.');
+  const fileKey = C.randomKey();
+  const header = { v: 1, created: new Date().toISOString(), layout: D.LAYOUT, app: D.APP_VERSION,
+    wrap_pw: D.getJSON(state.db, 'wrap_pw'), wrap_rk: D.getJSON(state.db, 'wrap_rk'), backup_priv: D.getMeta(state.db, 'backup_priv'),
+    key: C.b64(C.rsaSeal(pub, fileKey)), sha: C.sha256(plain) };
+  const hb = Buffer.from(JSON.stringify(header)); const len = Buffer.alloc(4); len.writeUInt32BE(hb.length);
+  return { buf: Buffer.concat([MAGIC, len, hb, C.seal(fileKey, plain)]), header };
+}
+function parseFile(buf) {
+  if (!buf.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('This is not an EF Komanda backup.');
+  const n = buf.readUInt32BE(MAGIC.length); const hb = buf.subarray(MAGIC.length + 4, MAGIC.length + 4 + n);
+  return { header: JSON.parse(hb.toString()), body: buf.subarray(MAGIC.length + 4 + n) };
+}
+function openFile(buf, secret, isRecovery) {
+  const { header, body } = parseFile(buf);
+  let dk;
+  try { dk = isRecovery ? C.unwrapKey(header.wrap_rk, C.cleanKey(secret)) : C.unwrapKey(header.wrap_pw, secret); }
+  catch { const e = new Error(isRecovery ? 'That recovery key does not open this backup.' : 'That password does not open this backup.'); e.code = 'BAD_SECRET'; throw e; }
+  const priv = C.open(dk, C.unb64(header.backup_priv)).toString();
+  const fileKey = C.rsaOpen(priv, C.unb64(header.key));
+  const plain = C.open(fileKey, body);
+  if (C.sha256(plain) !== header.sha) throw new Error('This backup is damaged.');
+  return { plain, header, dk };
+}
+
+function stamp(d = new Date()) { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; }
+
+function listIn(dir) {
+  try {
+    return fs.readdirSync(dir).filter((f) => NAME_RE.test(f)).map((f) => { const m = f.match(NAME_RE); const st = fs.statSync(path.join(dir, f));
+      return { file: f, full: path.join(dir, f), size: st.size, date: new Date(+m[1], +m[2] - 1, +m[3], +m[4].slice(0, 2), +m[4].slice(2)).toISOString() }; })
+      .sort((a, b) => b.date.localeCompare(a.date));
+  } catch { return []; }
+}
+function prune(dir) {
+  const all = listIn(dir); const keep = new Set(all.slice(0, 10).map((x) => x.file)); const months = new Set();
+  const cutoff = new Date(); cutoff.setMonth(cutoff.getMonth() - 12);
+  for (const f of [...all].reverse()) { const m = f.date.slice(0, 7); if (!months.has(m) && new Date(f.date) >= cutoff) { months.add(m); keep.add(f.file); } }
+  for (const f of all) if (!keep.has(f.file)) { try { fs.unlinkSync(f.full); } catch { /* skip */ } }
+}
+
+function testPlace(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, 'Komanda_test_' + Date.now() + '.tmp'); fs.writeFileSync(f, 'ok'); fs.unlinkSync(f);
+    return { ok: true };
+  } catch (e) { return { ok: false, error: 'Komanda cannot save there. ' + (e.code === 'ENOENT' ? 'The folder is not reachable.' : e.message) }; }
+}
+
+async function runNow({ force = true, reason = 'now' } = {}) {
+  const pl = places(); const st = statusMap();
+  if (!pl.length) return { ok: false, error: 'Add a backup place first.' };
+  const fp = fingerprint();
+  if (!force && D.getMeta(state.db, 'last_backup_fp') === fp && pl.every((p) => (st[p.id] || {}).ok)) return { ok: true, skipped: true, message: 'Nothing changed.' };
+  const plain = await snapshot(); const { buf, header } = buildFile(plain);
+  const name = `Komanda_Backup_${stamp()}.komanda`; const results = [];
+  for (const p of pl) {
+    try {
+      fs.mkdirSync(p.path, { recursive: true });
+      const tmp = path.join(p.path, name + '.part'); fs.writeFileSync(tmp, buf);
+      const back = fs.readFileSync(tmp); if (C.sha256(back) !== C.sha256(buf)) throw new Error('The copy did not match.');
+      fs.renameSync(tmp, path.join(p.path, name)); prune(p.path);
+      st[p.id] = { ok: true, ts: new Date().toISOString(), file: name, misses: 0 }; results.push({ id: p.id, ok: true });
+    } catch (e) {
+      const prev = st[p.id] || {}; st[p.id] = { ...prev, ok: false, error: e.message, lastTry: new Date().toISOString(), misses: (prev.misses || 0) + 1 };
+      results.push({ id: p.id, ok: false, error: e.message });
+    }
+  }
+  D.setJSON(state.db, 'backup_status', st);
+  if (results.some((r) => r.ok)) D.setMeta(state.db, 'last_backup_fp', fp);
+  return { ok: results.some((r) => r.ok), results, reason };
+}
+
+function overview() {
+  const st = statusMap(); const now = Date.now();
+  return { places: places().map((p) => {
+    const s = st[p.id] || {}; const last = listIn(p.path)[0]; const ts = s.ts || (last && last.date);
+    const age = ts ? (now - new Date(ts).getTime()) / 864e5 : null;
+    const reach = testPlace(p.path).ok; // note: creates and removes a tiny file
+    let color = 'green', text = ts ? 'Saved in the folder ' + new Date(ts).toLocaleString() : 'No backup yet';
+    if (!reach) { color = age != null && age > 30 ? 'red' : 'amber'; text = 'Not reachable.' + (ts ? ' Last good copy ' + Math.floor(age) + ' days ago.' : ''); }
+    else if (age != null && age > 30) color = 'red'; else if (age != null && age > 7) color = 'amber';
+    if (s.misses >= 2) text += ' Two or more backups were missed.';
+    return { ...p, color, text, reachable: reach, last: ts, count: listIn(p.path).length };
+  }), schedule: schedule(), hasKey: !!D.getMeta(state.db, 'backup_pub'), lastAny: Object.values(st).map((x) => x.ts).filter(Boolean).sort().pop() || null };
+}
+function placeAdd(name, dir) { const pl = places(); const id = C.uuid(); pl.push({ id, name: name || path.basename(dir) || 'Backup place', path: dir }); savePlaces(pl); return { ok: true, id }; }
+function placeChange(id, patch) { savePlaces(places().map((p) => (p.id === id ? { ...p, ...patch } : p))); return { ok: true }; }
+function placeRemove(id) { savePlaces(places().filter((p) => p.id !== id)); return { ok: true }; }
+function scheduleSet(s) { D.setJSON(state.db, 'backup_schedule', s); return { ok: true, ...registerTask(s) }; }
+
+// Windows Task Scheduler task so backups run with Komanda closed. Runs as the user, no admin.
+function registerTask(s) {
+  const sch = s || schedule();
+  if (process.platform !== 'win32' || !state.platform.exePath) return { task: 'skipped' };
+  const args = ['/Create', '/F', '/TN', 'EF Komanda Backup', '/TR', `"${state.platform.exePath}" --backup`, '/SC', sch.freq === 'weekly' ? 'WEEKLY' : 'DAILY', '/ST', sch.time || '21:00'];
+  if (sch.freq === 'weekly') args.push('/D', 'SUN');
+  args.push('/RL', 'LIMITED');
+  return new Promise((res) => execFile('schtasks', args, { windowsHide: true }, (err) => {
+    // StartWhenAvailable: run at next sign-in if missed
+    if (!err) execFile('powershell', ['-NoProfile', '-Command', "$t=Get-ScheduledTask -TaskName 'EF Komanda Backup'; $t.Settings.StartWhenAvailable=$true; Set-ScheduledTask -InputObject $t | Out-Null"], { windowsHide: true }, () => res({ task: 'ok' }));
+    else res({ task: 'error', taskError: String(err.message).slice(0, 200) });
+  }));
+}
+
+function restorePreview(file, secret, isRecovery) {
+  const buf = fs.readFileSync(file); const { plain, header } = openFile(buf, secret, isRecovery);
+  const tmp = path.join(os.tmpdir(), 'komanda-prev-' + Date.now() + '.db'); fs.writeFileSync(tmp, plain);
+  const db = new Database(tmp, { readonly: true });
+  const n = (t) => db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c;
+  const out = { people: n('people'), projects: n('productions'), locations: n('locations'), created: header.created, layout: header.layout };
+  out.credits = db.prepare("SELECT COUNT(*) c FROM priv WHERE kind='credits'").get().c;
+  db.close(); fs.unlinkSync(tmp); return out;
+}
+function restoreApply(file, secret, isRecovery) {
+  const buf = fs.readFileSync(file); const { plain, dk } = openFile(buf, secret, isRecovery);
+  const safeDir = path.join(state.dir, 'safety copies'); fs.mkdirSync(safeDir, { recursive: true });
+  const safe = path.join(safeDir, 'before-restore-' + stamp() + '.db');
+  state.db.pragma('wal_checkpoint(TRUNCATE)'); fs.copyFileSync(state.file, safe);
+  state.db.close();
+  for (const ext of ['', '-wal', '-shm']) { try { fs.unlinkSync(state.file + ext); } catch { /* none */ } }
+  fs.writeFileSync(state.file, plain);
+  const o = D.open(state.dir); state.db = o.db; state.dk = dk; state.locked = false; core.loadCache();
+  return { ok: true, safety: safe };
+}
+
+function saveCopy(dest) { return snapshot().then((plain) => { fs.writeFileSync(dest, buildFile(plain).buf); return { ok: true }; }); }
+function isKomandaFile(file) { try { const fd = fs.openSync(file, 'r'); const b = Buffer.alloc(MAGIC.length); fs.readSync(fd, b, 0, b.length, 0); fs.closeSync(fd); return b.equals(MAGIC); } catch { return false; } }
+
+module.exports = { places, runNow, overview, placeAdd, placeChange, placeRemove, schedule, scheduleSet, registerTask, testPlace, listIn, restorePreview, restoreApply, saveCopy, isKomandaFile, buildFile, openFile, fingerprint };

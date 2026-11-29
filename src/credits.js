@@ -1,0 +1,137 @@
+// Credits: IMDb-style list and end-credits roll.
+const core = require('./core');
+const D = require('./data');
+const { state } = core;
+
+const ORDER = ['Directors','Writers','Cast','Self','Producers','Composers','Cinematographers','Editors','Casting Directors','Production Designers','Art Directors','Set Decorators','Costume Designers','Makeup Department','Production Managers','Assistant Directors','Art Department','Sound Department','Special Effects','Visual Effects Department','Stunts','Camera and Electrical Department','Casting Department','Costume and Wardrobe Department','Editorial Department','Location Managers','Music Department','Script and Continuity Department','Transportation Department',
+  'Accessibility','Animation Department','Choreography','Color Department','Craft Services','Dancers','Health and Safety Department','Intimacy Coordination','Legal Department','Performance and Motion Capture','Production Department','Production Finance and Accounting','Property Department','Publicity','Puppetry','Additional Crew','Thanks'];
+const RULES = [
+  [/director of photography|cinematograph|\bdp\b|\bdop\b/, 'Cinematographers'], [/\bdirector\b(?!.*(art|photo))/, 'Directors'], [/writer|screenplay/, 'Writers'], [/producer/, 'Producers'],
+  [/composer/, 'Composers'], [/editor/, 'Editors'], [/art director/, 'Art Directors'], [/production designer/, 'Production Designers'], [/set decorator/, 'Set Decorators'],
+  [/assistant director|\b[12]st ad\b|\b2nd ad\b|\bad\b|second unit/, 'Assistant Directors'], [/casting director/, 'Casting Directors'], [/casting/, 'Casting Department'],
+  [/camera|\bac\b|1st ac|2nd ac|dit|digital imaging|gaffer|electric|grip|best boy|steadicam|lighting|dolly/, 'Camera and Electrical Department'],
+  [/costume designer/, 'Costume Designers'], [/costume|wardrobe/, 'Costume and Wardrobe Department'], [/craft|catering/, 'Craft Services'], [/makeup|hair/, 'Makeup Department'],
+  [/sound|boom|mixer|foley/, 'Sound Department'], [/script|continuity/, 'Script and Continuity Department'], [/prop/, 'Property Department'], [/art department|art\b|set dress|scenic/, 'Art Department'],
+  [/special effects|sfx|pyro/, 'Special Effects'], [/visual effects|vfx/, 'Visual Effects Department'], [/stunt/, 'Stunts'], [/location manager/, 'Location Managers'],
+  [/production manager|line producer|upm/, 'Production Managers'], [/accountant|finance/, 'Production Finance and Accounting'], [/driver|transport|teamster/, 'Transportation Department'],
+  [/production assistant|\bpa\b|production coordinator|production secretary|production$/, 'Production Department'], [/publicity|\bunit publicist|still/, 'Publicity'],
+  [/colorist|color/, 'Color Department'], [/safety|medic/, 'Health and Safety Department'], [/music/, 'Music Department'], [/legal|clearance/, 'Legal Department'],
+];
+function mapJob(dept, position) {
+  const user = D.one('SELECT imdb FROM job_map WHERE dept=? AND position=?', dept || '', position || '');
+  if (user) return { cat: user.imdb, check: false };
+  if (D.isCast({ dept })) return { cat: 'Cast', check: false };
+  const s = `${position || ''} ${dept || ''}`.toLowerCase();
+  for (const [re, cat] of RULES) if (re.test(s)) return { cat, check: false };
+  return { cat: 'Additional Crew', check: true };
+}
+function mapSet(dept, position, imdb) { D.run('INSERT OR REPLACE INTO job_map(dept,position,imdb) VALUES(?,?,?)', dept || '', position || '', imdb); return { ok: true }; }
+
+// IMDb writes job titles in lowercase with words spelled out.
+function imdbTitle(t) {
+  let s = String(t || '').trim().toLowerCase();
+  const map = [[/\b1st ac\b/g, '1st assistant camera'], [/\b2nd ac\b/g, '2nd assistant camera'], [/\b1st ad\b/g, 'first assistant director'], [/\b2nd ad\b/g, 'second assistant director'], [/\bdit\b/g, 'd.i.t (digital imaging technician)'],
+    [/\bdp\b|\bdop\b/g, 'director of photography'], [/\basst\.?/g, 'assistant'], [/\bco producer\b/g, 'co-producer'], [/\bpa\b/g, 'production assistant'], [/\bsfx\b/g, 'special effects'], [/\bvfx\b/g, 'visual effects']];
+  for (const [a, b] of map) s = s.replace(a, b);
+  return s;
+}
+
+function lines(prodId) {
+  const rows = D.q(`SELECT h.*, pe.name AS pname FROM history h JOIN people pe ON pe.id=h.person_id WHERE h.production_id=? AND pe.archived=0`, prodId);
+  return rows.map((h) => {
+    const pf = state.dk ? (core.getProfile(h.person_id) || {}) : {};
+    const credit = (pf.credit || {}).name || h.pname;
+    const m = mapJob(h.dept, h.position);
+    const grp = h.credit_group || m.cat;
+    const title = h.credit_title || (grp === 'Cast' ? '' : imdbTitle(h.position));
+    return { historyId: h.id, personId: h.person_id, name: credit, role: h.position, dept: h.dept, group: grp, title, include: !!h.include_credit, check: m.check && !h.credit_group,
+      character: h.character || '', billing: h.billing || 0, uncredited: false };
+  });
+}
+
+function imdbList(prodId) {
+  const L = lines(prodId); const groups = [];
+  for (const cat of ORDER) {
+    let items = L.filter((x) => x.group === cat);
+    if (!items.length) continue;
+    if (cat === 'Cast' || cat === 'Self') items = items.sort((a, b) => (a.billing || 999) - (b.billing || 999) || a.name.localeCompare(b.name));
+    else items = items.sort((a, b) => a.name.localeCompare(b.name) || a.title.localeCompare(b.title));
+    groups.push({ name: cat, ordered: cat === 'Cast' || cat === 'Self' || cat === 'Writers', items });
+  }
+  const left = L.filter((x) => !x.include).length; const check = L.filter((x) => x.check && x.include).length;
+  const people = new Set(L.filter((x) => x.include).map((x) => x.personId)).size;
+  return { groups, people, left, check, categories: ORDER };
+}
+function imdbText(prodId) {
+  const proj = D.projectGet(prodId); const g = imdbList(prodId);
+  let out = `${proj.name}\nFull cast and crew (draft)\n\n`;
+  for (const grp of g.groups) {
+    const items = grp.items.filter((i) => i.include); if (!items.length) continue;
+    out += grp.name + '\n';
+    for (const i of items) out += grp.name === 'Cast' || grp.name === 'Self' ? `${i.name}${i.character ? ' ... ' + i.character : ''}\n` : `${i.name}${i.title ? ' ... ' + i.title : ''}\n`;
+    out += '\n';
+  }
+  return out.trim() + '\n';
+}
+
+// ---- end-credits roll ----
+const uidc = () => Math.random().toString(36).slice(2, 9);
+function defaultCards(prodId) {
+  const proj = D.projectGet(prodId); const g = imdbList(prodId); const by = (n) => (g.groups.find((x) => x.name === n) || { items: [] }).items;
+  const cards = [{ id: uidc(), type: 'title', title: 'Title card', text: proj.name, include: true }];
+  const cast = by('Cast'); if (cast.length) cards.push({ id: uidc(), type: 'cast', title: 'Cast', include: true });
+  const dir = by('Directors'); if (dir.length) cards.push({ id: uidc(), type: 'group', group: 'Directors', title: 'Directed by', include: true });
+  const camera = by('Camera and Electrical Department'); if (camera.length) cards.push({ id: uidc(), type: 'group', group: 'Camera and Electrical Department', title: 'Camera team', include: true });
+  for (const grp of g.groups) if (!['Cast', 'Self', 'Directors', 'Camera and Electrical Department'].includes(grp.name)) cards.push({ id: uidc(), type: 'group', group: grp.name, title: grp.name, include: true });
+  const places = D.projectGet(prodId).places; if (places.length) cards.push({ id: uidc(), type: 'places', title: 'Place thanks', include: true });
+  return cards;
+}
+function rollGet(prodId) {
+  const saved = state.dk ? core.getPriv(prodId, 'credits') : {};
+  const cards = (saved.cards && saved.cards.length) ? saved.cards : defaultCards(prodId);
+  const g = imdbList(prodId);
+  const proj = D.projectGet(prodId);
+  const full = cards.map((c) => {
+    let sub = '';
+    if (c.type === 'title') sub = c.text || proj.name;
+    else if (c.type === 'cast') { const it = (g.groups.find((x) => x.name === 'Cast') || { items: [] }).items.filter((i) => i.include); sub = it.slice(0, 3).map((i) => i.name).join(', ') + (it.length > 3 ? ` and ${it.length - 3} more` : ''); }
+    else if (c.type === 'group') { const it = (g.groups.find((x) => x.name === c.group) || { items: [] }).items.filter((i) => i.include); sub = it.length + (it.length === 1 ? ' person' : ' people'); }
+    else if (c.type === 'places') sub = proj.places.map((p) => p.name).join(', ');
+    else if (c.type === 'custom') sub = c.text || '';
+    return { ...c, sub };
+  });
+  return { cards: full, shape: saved.shape || '16:9', style: saved.style || 'cards', roles: saved.roles !== false, safe: saved.safe !== false, project: proj.name };
+}
+function rollSave(prodId, data) { core.setPriv(prodId, 'credits', { cards: data.cards.map(({ sub, ...c }) => c), shape: data.shape, style: data.style, roles: data.roles, safe: data.safe }); return { ok: true }; }
+function rollCardText(prodId, card, roles = true) {
+  const g = imdbList(prodId); const proj = D.projectGet(prodId);
+  if (card.type === 'title') return [{ big: card.text || proj.name }];
+  if (card.type === 'custom') return [{ line: card.text || '' }];
+  if (card.type === 'places') return proj.places.map((p) => ({ line: p.name }));
+  const name = card.type === 'cast' ? 'Cast' : card.group;
+  const it = (g.groups.find((x) => x.name === name) || { items: [] }).items.filter((i) => i.include);
+  return it.map((i) => (name === 'Cast' ? { role: i.character, name: i.name } : { role: roles ? i.title : '', name: i.name }));
+}
+function rollText(prodId) {
+  const r = rollGet(prodId); let out = '';
+  for (const c of r.cards) {
+    if (!c.include) continue;
+    out += `[${c.title}]\n`;
+    for (const l of rollCardText(prodId, c, r.roles)) out += (l.big || l.line || ((l.role ? l.role + '  ' : '') + l.name)) + '\n';
+    out += '\n';
+  }
+  return out.trim() + '\n';
+}
+function creditsHtml(prodId, kind) {
+  const esc = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const proj = D.projectGet(prodId);
+  if (kind === 'imdb') {
+    const g = imdbList(prodId);
+    return `<html><head><meta charset="utf-8"><style>body{font:12pt Georgia,serif;padding:24px}h1{font-size:20pt}h2{font-size:13pt;margin:16px 0 4px;border-bottom:1px solid #999}p{margin:2px 0}</style></head><body><h1>${esc(proj.name)}</h1><p>Full cast and crew (draft)</p>${g.groups.map((grp) => `<h2>${esc(grp.name)}</h2>` + grp.items.filter((i) => i.include).map((i) => `<p>${esc(i.name)}${(grp.name === 'Cast' ? i.character : i.title) ? ' ... ' + esc(grp.name === 'Cast' ? i.character : i.title) : ''}</p>`).join('')).join('')}</body></html>`;
+  }
+  const r = rollGet(prodId);
+  return `<html><head><meta charset="utf-8"><style>body{background:#000;color:#fff;font:14pt Georgia,serif;text-align:center;padding:30px}.c{page-break-inside:avoid;margin:28px 0}h2{font-size:12pt;letter-spacing:.2em;text-transform:uppercase;color:#bbb}h1{font-size:30pt}p{margin:3px 0}</style></head><body>${r.cards.filter((c) => c.include).map((c) => `<div class="c">${c.type === 'title' ? '' : `<h2>${esc(c.title)}</h2>`}${rollCardText(prodId, c, r.roles).map((l) => l.big ? `<h1>${esc(l.big)}</h1>` : `<p>${esc(l.line || ((l.role ? l.role + '  ' : '') + l.name))}</p>`).join('')}</div>`).join('')}</body></html>`;
+}
+function creditsAdd(prodId, { personId, historyId, group, title }) { return { ok: true }; }
+
+module.exports = { ORDER, mapJob, mapSet, imdbTitle, imdbList, imdbText, rollGet, rollSave, rollText, rollCardText, creditsHtml, defaultCards };
