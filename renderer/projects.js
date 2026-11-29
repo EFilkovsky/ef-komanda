@@ -21,26 +21,30 @@ async function pageProject(id, tab0) {
   const box = h('div', { class: 'scroll' }); const refresh = async () => { P = await api('projectGet', id); draw(); };
   async function draw() { K.ptab = tab; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === tab)); box.replaceChildren(await ({ days: tDays, people: tPeople, places: tPlaces, pay: tPay, credits: tCredits }[tab])()); }
   const sumBoxes = () => h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, P.dayRows.length), h('span', {}, 'days')), h('div', { class: 'box' }, h('b', {}, new Set(P.lines.map((l) => l.person_id)).size), h('span', {}, 'people')), h('div', { class: 'box' }, h('b', {}, P.places.length), h('span', {}, 'locations')));
-  let calMonth = null, rangeStart = null, synced = false;
+  let calMonth = null, calAnchor = null, synced = false;
   async function tDays() {
     if (!synced) { synced = true; const r = await api('dateSync', id, P.name); if (r.added) { P = await api('projectGet', id); toast(`Added ${r.added} day${r.added === 1 ? '' : 's'} from Call Sheet Studio.`); } }
     const byDate = {}; P.dayRows.forEach((d) => { byDate[d.date] = d; });
     if (!calMonth) { const f = P.dayRows[0] ? new Date(P.dayRows[0].date + 'T12:00:00') : new Date(); calMonth = new Date(f.getFullYear(), f.getMonth(), 1); }
     const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    const toggle = async (date, shift) => {
-      if (shift && rangeStart && rangeStart !== date) { const a = new Date(Math.min(+new Date(rangeStart + 'T12:00:00'), +new Date(date + 'T12:00:00'))), z = new Date(Math.max(+new Date(rangeStart + 'T12:00:00'), +new Date(date + 'T12:00:00')));
-        for (const d = new Date(a); d <= z; d.setDate(d.getDate() + 1)) await api('dayAdd', id, iso(d)); rangeStart = null; }
-      else if (byDate[date]) { await api('dayRemove', byDate[date].id); rangeStart = null; } else { await api('dayAdd', id, date); rangeStart = date; }
-      P = await api('projectGet', id); draw(); };
+    const span = (x, y) => { const A = new Date(Math.min(+new Date(x + 'T12:00:00'), +new Date(y + 'T12:00:00'))), Z = new Date(Math.max(+new Date(x + 'T12:00:00'), +new Date(y + 'T12:00:00'))); const out = []; for (const d = new Date(A); d <= Z; d.setDate(d.getDate() + 1)) out.push(iso(d)); return out; };
+    const apply = async (dates, mode) => { for (const d of dates) { if (mode === 'add') await api('dayAdd', id, d); else if (byDate[d]) await api('dayRemove', byDate[d].id); } P = await api('projectGet', id); draw(); };
+    let drag = null; const mark = () => { const set = new Set(drag ? span(drag.start, drag.end) : []); cal.querySelectorAll('.cd[data-d]').forEach((c) => { c.classList.toggle('pre', set.has(c.dataset.d)); c.classList.toggle('prerm', set.has(c.dataset.d) && drag.mode === 'remove'); }); };
+    const down = (date, e) => { e.preventDefault();
+      if (e.shiftKey && calAnchor) { apply(span(calAnchor, date), e.altKey ? 'remove' : 'add'); calAnchor = date; return; }
+      drag = { start: date, end: date, mode: byDate[date] ? 'remove' : 'add' }; calAnchor = date; mark(); };
+    const over = (date) => { if (drag) { drag.end = date; mark(); } };
+    const up = () => { if (!drag) return; const d = drag; drag = null; document.removeEventListener('mouseup', up); apply(span(d.start, d.end), d.mode); };
+    document.addEventListener('mouseup', up);
     const cal = h('div', { class: 'cal' }); const wrap = h('div', {});
     const drawCal = () => { const y = calMonth.getFullYear(), m = calMonth.getMonth(); const first = new Date(y, m, 1).getDay(); const n = new Date(y, m + 1, 0).getDate(); const today = iso(new Date());
       const cells = []; for (let i = 0; i < first; i++) cells.push(h('span', { class: 'cd blank' })); for (let d = 1; d <= n; d++) { const date = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'); const on = !!byDate[date];
-        cells.push(h('button', { class: 'cd' + (on ? ' on' : '') + (date === today ? ' today' : ''), title: on ? (byDate[date].source + '. Click to remove.') : 'Click to add this day. Shift-click another day to add a range.', onClick: (e) => toggle(date, e.shiftKey) }, String(d))); }
+        cells.push(h('button', { class: 'cd' + (on ? ' on' : '') + (date === today ? ' today' : ''), 'data-d': date, title: on ? (byDate[date].source + '. Click to remove.') : 'Click to add. Drag to add several.', onMousedown: (e) => down(date, e), onMouseenter: () => over(date) }, String(d))); }
       cal.replaceChildren(h('div', { class: 'ch' }, h('button', { class: 'ob2 sm', onClick: () => { calMonth = new Date(y, m - 1, 1); drawCal(); } }, '‹'), h('b', {}, calMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })), h('button', { class: 'ob2 sm', onClick: () => { calMonth = new Date(y, m + 1, 1); drawCal(); } }, '›')),
         h('div', { class: 'cg' }, ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((x) => h('span', { class: 'cw' }, x)), ...cells)); };
     drawCal();
     const list = h('div', { class: 'tags' }, P.dayRows.map((d) => h('span', { class: 'tag', title: d.source }, fdate(d.date), h('b', { class: 'x', title: 'Remove day', onClick: async () => { await api('dayRemove', d.id); P = await api('projectGet', id); draw(); } }, '×'))));
-    wrap.append(sumBoxes(), h('div', { class: 'note' }, 'Click a day to add it. Click it again to remove it. Hold Shift and click a second day to add a whole range. Days from Call Sheet Studio come in on their own when the project name matches.'),
+    wrap.append(sumBoxes(), h('div', { class: 'note' }, 'Click a day to add it, or click it again to remove it. Drag across days to pick many at once. Shift and click picks every day since your last click. Shift and Alt and click removes those days. Days from Call Sheet Studio come in on their own when the project name matches.'),
       h('div', { class: 'daysrow' }, cal, h('div', { class: 'dlist' }, h('h3', { class: 'l' }, `${P.dayRows.length} day${P.dayRows.length === 1 ? '' : 's'} picked`), P.dayRows.length ? list : h('div', { class: 'hint' }, 'No days yet.'),
         h('div', { class: 'btns' }, h('button', { class: 'ob2 sm', onClick: async () => { const r = await api('dateSync', id, P.name); toast(!r.found ? 'No project with this name was found in Call Sheet Studio.' : r.added ? `Added ${r.added} day${r.added === 1 ? '' : 's'}.` : 'Already up to date.'); P = await api('projectGet', id); draw(); } }, 'Get days from Call Sheet Studio')),
         h('div', { class: 'hint' }, 'Sending days back to Call Sheet Studio and Wrangler comes when those apps read the shared EF Tools database.')))); return wrap;
