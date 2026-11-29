@@ -123,6 +123,9 @@ function personUsage(id) {
   const places = q(`SELECT l.name, lc.label FROM location_contacts lc JOIN locations l ON l.id=lc.location_id WHERE lc.person_id=?`, id);
   return { places: places.map((x) => x.name), placeRoles: places, projects: [...new Set(roles.map((x) => x.project))], roles };
 }
+function projectArchive(id, on = true) { run('UPDATE productions SET archived=?, change_no=change_no+1 WHERE id=?', on ? 1 : 0, id); return { ok: true }; }
+function locationArchive(id, on = true) { run('UPDATE locations SET archived=?, change_no=change_no+1 WHERE id=?', on ? 1 : 0, id); return { ok: true }; }
+function archiveCounts() { return { people: one('SELECT COUNT(*) c FROM people WHERE archived=1').c, projects: one('SELECT COUNT(*) c FROM productions WHERE archived=1').c, locations: one('SELECT COUNT(*) c FROM locations WHERE archived=1').c }; }
 function archivedCount() { return one('SELECT COUNT(*) c FROM people WHERE archived=1').c; }
 // lists the user can add to
 function listsGet() {
@@ -207,8 +210,8 @@ function historyDays(id, dates) {
 }
 
 // ---------- projects ----------
-function projectsAll() {
-  const ps = q('SELECT * FROM productions ORDER BY name');
+function projectsAll({ archived = false } = {}) {
+  const ps = q('SELECT * FROM productions WHERE COALESCE(archived,0)=? ORDER BY name', archived ? 1 : 0);
   const days = {}; for (const r of q('SELECT production_id, date FROM prod_days')) (days[r.production_id] ||= []).push(r.date);
   const ppl = {}; for (const r of q('SELECT production_id, COUNT(DISTINCT person_id) AS n, COUNT(*) AS lines FROM history GROUP BY production_id')) ppl[r.production_id] = r;
   const locs = {}; for (const r of q('SELECT pl.production_id, l.name, l.city, l.state FROM prod_locations pl JOIN locations l ON l.id=pl.location_id')) (locs[r.production_id] ||= []).push(r);
@@ -276,8 +279,8 @@ function projectCosts(id) {
 function placeCostSet(prodPlaceId, cost) { core.setPriv(prodPlaceId, 'cost', cost); return { ok: true }; }
 
 // ---------- locations ----------
-function locationsAll() {
-  const ls = q('SELECT id,name,address,city,state,zip,type,tags,notes FROM locations ORDER BY name');
+function locationsAll({ archived = false } = {}) {
+  const ls = q('SELECT id,name,address,city,state,zip,type,tags,notes FROM locations WHERE COALESCE(archived,0)=? ORDER BY name', archived ? 1 : 0);
   const cs = {}; for (const r of q(`SELECT lc.location_id, pe.name, lc.label FROM location_contacts lc JOIN people pe ON pe.id=lc.person_id ORDER BY lc.sort`)) (cs[r.location_id] ||= []).push(r);
   const last = {}; for (const r of q(`SELECT pl.location_id, MAX(d.date) AS d FROM prod_locations pl JOIN prod_days d ON d.production_id=pl.production_id GROUP BY pl.location_id`)) last[r.location_id] = r.d;
   const pr = {}; for (const r of q(`SELECT pl.location_id, p.name FROM prod_locations pl JOIN productions p ON p.id=pl.production_id`)) (pr[r.location_id] ||= []).push(r.name);
@@ -285,7 +288,7 @@ function locationsAll() {
     search: [l.name, l.address, l.city, l.state, l.zip, l.tags, l.type, (cs[l.id] || []).map((c) => c.name + ' ' + c.label).join(' '), (pr[l.id] || []).join(' ')].join(' ').toLowerCase() }));
 }
 function locationGet(id) {
-  const l = one('SELECT id,name,address,city,state,zip,type,tags,notes,change_no,(photo IS NOT NULL) AS has_photo FROM locations WHERE id=?', id); if (!l) return null;
+  const l = one('SELECT id,name,address,city,state,zip,type,tags,notes,archived,change_no,(photo IS NOT NULL) AS has_photo FROM locations WHERE id=?', id); if (!l) return null;
   l.contacts = q(`SELECT lc.id, lc.person_id, pe.name, pe.phone, lc.label, lc.note FROM location_contacts lc JOIN people pe ON pe.id=lc.person_id WHERE lc.location_id=? ORDER BY lc.sort, lc.rowid`, id).map((c) => ({ ...c, phone: fmtPhone(c.phone) }));
   l.usedOn = q(`SELECT pl.id, pl.days, p.id AS pid, p.name FROM prod_locations pl JOIN productions p ON p.id=pl.production_id WHERE pl.location_id=?`, id);
   return l;
@@ -348,4 +351,4 @@ function ask(text) {
 
 module.exports = { fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
   decorateHistory, costOf, projectsAll, projectGet, projectSave, projectDelete, dayAdd, dayRemove, projectPlaceAdd, projectPlaceRemove, projectPlaceDays, projectCosts, placeCostSet,
-  archivedCount, listsGet, listAdd, listRemove, locationsAll, locationGet, locationSave, locationDelete, contactAdd, contactUpdate, contactRemove, ask, q, one, run, tx, uid, now, isCast, pattern };
+  projectArchive, locationArchive, archiveCounts, archivedCount, listsGet, listAdd, listRemove, locationsAll, locationGet, locationSave, locationDelete, contactAdd, contactUpdate, contactRemove, ask, q, one, run, tx, uid, now, isCast, pattern };

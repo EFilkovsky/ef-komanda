@@ -5,11 +5,12 @@ const LCOLS = {
   projects: { t: 'Projects', w: 200, get: (l) => l.projects.join(', ') }, tags: { t: 'Tags', w: 120, get: (l) => l.tags },
 };
 async function pagePlaces() {
-  const all = await api('locationsAll'); let q = ''; const search = h('input', { placeholder: 'Search locations by name, address, city, state, ZIP, or contact' });
+  let all = await api('locationsAll'); let q = ''; const search = h('input', { placeholder: 'Search locations by name, address, city, state, ZIP, or contact' });
   const rows = () => all.filter((l) => !q || q.split(/\s+/).every((t) => l.search.includes(t)));
   const lv = listView({ id: 'places', cols: LCOLS, defs: ['name', 'address', 'city', 'state', 'contact', 'lastUsed'], rows, empty: 'No locations yet. Add the first one.', onDetails: (l) => go('place', l.id) });
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); }));
-  return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: () => go('place', 'new') }, '+ Add location'), ...csvButtons('locations', () => go('places')), lv.custom), lv.el);
+  const av = archiveView({ word: 'locations', listCall: 'locationsAll', archiveCall: 'locationArchive', countKey: 'locations', lv, setAll: (x) => { all = x; lv.redraw(); } });
+  return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: () => go('place', 'new') }, '+ Add location'), ...csvButtons('locations', () => go('places')), lv.custom), h('div', { class: 'top' }, av.chips), av.banner, lv.el);
 }
 function suggestBox(inp, onPick) {
   let dd = null, tok = 0; const close = () => { if (dd) { dd.remove(); dd = null; } };
@@ -62,6 +63,7 @@ async function pagePlace(id) {
   const head = h('div', { class: 'head' }, isNew ? h('div', { class: 'avatar', title: 'Click to add a picture', onClick: async () => { const u = await pickImage(); if (u) { pendingPhoto = u; head.querySelector('.avatar').replaceChildren(h('img', { src: u })); dirtyNow(); } } }, '+')
       : avatar('location', id, L.name, async () => { const u = await pickImage(); if (u) { await api('photoSet', 'location', id, u); head.querySelector('.avatar').replaceChildren(h('img', { src: u })); toast('Picture saved.'); } }),
     h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, isNew ? 'New location' : 'Location'), h('h2', {}, isNew ? 'Add a location' : L.name), h('div', { class: 'hint' }, 'Click the picture to ' + (isNew ? 'add one.' : 'change it.'))),
+    isNew ? null : h('button', { class: 'ob2', title: 'Hide this location. You can restore it later.', onClick: async () => { await api('locationArchive', id, !L.archived); K.guard = null; toast(L.archived ? 'Location is back.' : 'Archived. Find it under Archived on the Locations page.'); go('places'); } }, L.archived ? 'Restore' : 'Archive'),
     isNew ? null : iconBtn('trash', 'Delete location', async () => { if (await confirmBox('Delete this location?', `${L.name} will be removed for good${L.usedOn.length ? ' and taken off ' + plural(L.usedOn.length, 'project') + ': ' + L.usedOn.map((u) => u.name).join(', ') : ''}. The contacts stay in your book.`, 'Delete for good')) { await api('locationDelete', id); K.guard = null; go('places'); } }));
   const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('places') }, '‹ Locations'), head,
     h('div', { class: 'scroll' }, F('Name', 'name', { suggest: true, ph: 'Start typing a location or an address' }), F('Street address', 'address', { suggest: true }), h('div', { class: 'row' }, F('City', 'city', { kind: 'city' }), F('State', 'state', { kind: 'state', ph: 'PA' }), F('ZIP', 'zip', { kind: 'zip', ph: '18503' })),

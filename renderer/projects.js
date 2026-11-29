@@ -6,12 +6,13 @@ const PCOLS = {
 };
 const KINDS = ['', 'Feature film', 'Short film', 'Commercial', 'Music video', 'Event', 'Other'];
 async function pageProjects() {
-  const all = await api('projectsAll'); let q = '';
+  let all = await api('projectsAll'); let q = '';
   const search = h('input', { placeholder: 'Search projects, years, places, or people' });
   const rows = () => all.filter((p) => !q || q.split(/\s+/).every((t) => p.search.includes(t)));
   const lv = listView({ id: 'projects', cols: PCOLS, defs: ['name', 'type', 'year', 'days', 'people', 'places'], rows, empty: 'No projects yet. Add your first one.', onDetails: (p) => go('project', p.id) });
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); }));
-  return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: newProject }, '+ Add project'), ...csvButtons('projects', () => go('projects')), lv.custom), lv.el);
+  const av = archiveView({ word: 'projects', listCall: 'projectsAll', archiveCall: 'projectArchive', countKey: 'projects', lv, setAll: (x) => { all = x; lv.redraw(); } });
+  return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: newProject }, '+ Add project'), ...csvButtons('projects', () => go('projects')), lv.custom), h('div', { class: 'top' }, av.chips), av.banner, lv.el);
 }
 async function newProject() {
   const n = await askBox('New project', 'Project name'); if (!n) return; const r = await api('projectSave', { name: n }); if (r.ok) go('project', r.id); else toast(r.error);
@@ -103,6 +104,7 @@ async function pageProject(id, tab0) {
   const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('projects') }, '‹ Projects'),
     h('div', { class: 'head' }, h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, 'Project'), h('h2', {}, P.name)), h('div', { style: { width: '170px' } }, kind),
       h('button', { class: 'ob2', onClick: async () => { const n = await askBox('Rename project', 'Project name', P.name); if (n) { await api('projectSave', { id, name: n, type: P.type }); go('project', id); } } }, 'Rename'),
+      h('button', { class: 'ob2', title: 'Hide this project. You can restore it later.', onClick: async () => { await api('projectArchive', id, !P.archived); toast(P.archived ? 'Project is back.' : 'Archived. Find it under Archived on the Projects page.'); go('projects'); } }, P.archived ? 'Restore' : 'Archive'),
       h('button', { class: 'trash', title: 'Delete project', onClick: async () => { if (await confirmBox('Delete this project?', `${P.name} will be removed for good with its days, roles, pay and credits. The people stay in your book.`, 'Delete for good')) { await api('projectDelete', id); go('projects'); } } }, trashSvg())),
     tabs, box); draw(); return page;
 }

@@ -197,3 +197,13 @@ function peopleCsvButtons(after) {
   return [h('button', { class: 'ob2 sm', title: 'Bring in people from a CSV, vCard or contacts file', onClick: () => importFlow(after) }, 'Import CSV'),
     h('button', { class: 'ob2 sm', title: 'Save all people to a CSV file', onClick: async () => { const r = await api('exportFile', 'csv'); if (await need(r)) toast(`Saved ${r.count} people to ${r.file}`); } }, 'Export CSV')];
 }
+
+// Active / Archived switch for a list page. Used by Projects and Locations.
+function archiveView({ word, listCall, archiveCall, countKey, lv, setAll }) {
+  let chip = 'active', n = 0; const chips = h('div', { class: 'chips' }); const banner = h('div', {});
+  async function load() { const all = await api(listCall, { archived: chip === 'archived' }); setAll(all); n = (await api('archiveCounts'))[countKey];
+    chips.replaceChildren(...[['active', 'Active'], ['archived', 'Archived' + (n ? ` (${n})` : '')]].map(([k, t]) => h('button', { class: 'c' + (k === chip ? ' on' : '') + (k === 'archived' && n ? ' hot' : ''), onClick: () => { chip = k; load(); } }, t)));
+    banner.replaceChildren(...(chip === 'archived' ? [h('div', { class: 'note' }, all.length ? `These ${word} are hidden. Press Restore to bring one back. Nothing here is lost.` : `Nothing is archived. When you archive one, it waits here until you restore it.`)] : []));
+    lv.setAction(chip === 'archived' ? { label: 'Restore', run: async (r) => { await api(archiveCall, r.id, false); toast(r.name + ' is back.'); load(); } } : null); }
+  load(); return { chips, banner };
+}

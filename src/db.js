@@ -70,6 +70,7 @@ function open(dir) {
     }
   }
   db.exec(SCHEMA);
+  for (const t of ['productions', 'locations']) { if (!db.prepare(`PRAGMA table_info(${t})`).all().some((c) => c.name === 'archived')) db.exec(`ALTER TABLE ${t} ADD COLUMN archived INTEGER DEFAULT 0`); }
   const set = db.prepare('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)');
   set.run('layout', String(LAYOUT));
   set.run('needs_layout', String(NEEDS_AT_LEAST));

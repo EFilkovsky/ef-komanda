@@ -34,12 +34,12 @@ function build(ui) {
     photoGet: (k, id) => D.photoGet(k, id), photoSet: (k, id, u) => D.photoSet(k, id, u),
     historyAdd: (o) => D.historyAdd(o), historyUpdate: (id, p) => D.historyUpdate(id, p), historyRemove: (id) => D.historyRemove(id), historyDays: (id, d) => D.historyDays(id, d),
     // projects
-    projectsAll: () => D.projectsAll(), projectGet: (id) => D.projectGet(id), projectSave: (p) => D.projectSave(p), projectDelete: (id) => D.projectDelete(id),
+    projectsAll: (o) => D.projectsAll(o), projectArchive: (id, on) => D.projectArchive(id, on), locationArchive: (id, on) => D.locationArchive(id, on), archiveCounts: () => D.archiveCounts(), projectGet: (id) => D.projectGet(id), projectSave: (p) => D.projectSave(p), projectDelete: (id) => D.projectDelete(id),
     dayAdd: (p, d, s) => D.dayAdd(p, d, s), dateSync: (pid, name) => { const r = require('./sync').callSheetDays(name); let added = 0; const have = new Set(D.projectGet(pid).dayRows.map((x) => x.date)); for (const d of r.dates) if (!have.has(d)) { D.dayAdd(pid, d, 'Call Sheet Studio'); added++; } return { found: r.found, added, total: r.dates.length }; }, dayRemove: (id) => D.dayRemove(id),
     projectPlaceAdd: (p, l, d) => D.projectPlaceAdd(p, l, d), projectPlaceRemove: (id) => D.projectPlaceRemove(id), projectPlaceDays: (id, d) => D.projectPlaceDays(id, d),
     projectCosts: (id) => D.projectCosts(id), placeCostSet: (id, c) => D.placeCostSet(id, c),
     // locations
-    locationsAll: () => D.locationsAll(), locationGet: (id) => D.locationGet(id), locationSave: (l) => D.locationSave(l), locationDelete: (id) => D.locationDelete(id),
+    locationsAll: (o) => D.locationsAll(o), locationGet: (id) => D.locationGet(id), locationSave: (l) => D.locationSave(l), locationDelete: (id) => D.locationDelete(id),
     contactAdd: (o) => D.contactAdd(o), contactUpdate: (id, l, n) => D.contactUpdate(id, l, n), contactRemove: (id) => D.contactRemove(id),
     ask: (t) => D.ask(t),
     archivedCount: () => D.archivedCount(), listsGet: () => D.listsGet(), listAdd: (n, v) => D.listAdd(n, v), listRemove: (n, v) => D.listRemove(n, v),

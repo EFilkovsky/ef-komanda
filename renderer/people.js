@@ -18,7 +18,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction }) {
   const avail = Object.keys(cols).filter((k) => unlocked || !cols[k].priv);
   P.order = P.order.filter((k) => avail.includes(k)); if (!P.order.length) P.order = defs.filter((k) => avail.includes(k));
   const wrap = h('div', { class: 'tbl' }); const inner = h('div', { class: 'tin' }); const hd = h('div', { class: 'hd' }); const body = h('div', { class: 'body' });
-  const w = (k) => P.widths[k] || cols[k].w; const actW = () => (RA ? 170 : 80);
+  const w = (k) => P.widths[k] || cols[k].w; const actW = () => (RA ? 110 : 0);
   function draw() {
     hd.replaceChildren(...P.order.map((k) => {
       const c = cols[k]; const rs = h('span', { class: 'rs' }); const d = h('div', { draggable: 'true', style: { width: w(k) + 'px', flex: 'none' } }, c.t, P.sort.k === k ? h('span', { style: { color: 'var(--red)', marginLeft: 'auto' } }, P.sort.d > 0 ? '▲' : '▼') : null, rs);
@@ -27,15 +27,15 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction }) {
       d.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.getData('col'); if (!f || f === k) return; P.order.splice(P.order.indexOf(f), 1); P.order.splice(P.order.indexOf(k), 0, f); saveCols(id, P); draw(); });
       rs.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); const sx = e.clientX, sw = w(k); const mv = (m) => { P.widths[k] = Math.max(50, sw + m.clientX - sx); d.style.width = P.widths[k] + 'px'; body.querySelectorAll('.r').forEach((r) => { const cell = r.children[P.order.indexOf(k)]; if (cell) cell.style.width = P.widths[k] + 'px'; }); };
         const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); saveCols(id, P); }; document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
-      return d; }), h('div', { class: 'act', style: { width: actW() + 'px', flex: 'none', cursor: 'default' } }, ''));
+      return d; }), RA ? h('div', { class: 'act', style: { width: actW() + 'px', flex: 'none', cursor: 'default' } }, '') : null);
     const sc = cols[P.sort.k] || cols[P.order[0]]; const kf = sc.key || sc.get;
     const list = rows().slice().sort((a, b) => { const x = kf(a), y = kf(b); const r = sc.num ? (Number(x) || 0) - (Number(y) || 0) : String(x || '').localeCompare(String(y || ''), undefined, { numeric: true, sensitivity: 'base' }); return r * P.sort.d; });
-    body.replaceChildren(...(list.length ? list.map((p) => h('div', { class: 'r' }, ...P.order.map((k) => { const v = cols[k].get(p); return h('div', { style: { width: w(k) + 'px', flex: 'none' }, title: String(v) }, cols[k].b ? h('b', {}, v) : v); }),
-      h('div', { class: 'act', style: { width: actW() + 'px', flex: 'none' } }, h('span', { class: 'det', onClick: () => onDetails(p) }, 'Details'), RA ? h('button', { class: 'ob2 sm', style: { marginLeft: '8px' }, onClick: () => RA.run(p) }, RA.label) : null))) : [h('div', { class: 'empty' }, empty || 'Nothing here yet.')]));
+    body.replaceChildren(...(list.length ? list.map((p) => h('div', { class: 'r', title: 'Double-click to open details', onDblclick: () => onDetails(p) }, ...P.order.map((k) => { const v = cols[k].get(p); return h('div', { style: { width: w(k) + 'px', flex: 'none' }, title: String(v) }, cols[k].b ? h('b', {}, v) : v); }),
+      RA ? h('div', { class: 'act', style: { width: actW() + 'px', flex: 'none' } }, h('button', { class: 'ob2 sm', onClick: (e) => { e.stopPropagation(); RA.run(p); }, onDblclick: (e) => e.stopPropagation() }, RA.label)) : null)) : [h('div', { class: 'empty' }, empty || 'Nothing here yet.')]));
   }
   const custom = h('button', { class: 'ob2 sm', onClick: (e) => menu(e.currentTarget, [...avail.map((k) => ({ label: cols[k].t, check: P.order.includes(k), keep: true, run: () => { if (P.order.includes(k)) { if (P.order.length > 1) P.order = P.order.filter((x) => x !== k); } else P.order.push(k); saveCols(id, P); draw(); } })),
     { label: 'Reset columns', run: () => { P.order = defs.filter((k) => avail.includes(k)); P.widths = {}; saveCols(id, P); draw(); } }]) }, 'Customise columns');
-  inner.append(hd, body); wrap.append(inner); draw(); return { el: wrap, redraw: draw, custom, setAction: (a) => { RA = a; draw(); } };
+  inner.append(hd, body); wrap.append(inner); draw(); const outer = h('div', { class: 'lvwrap' }, wrap, h('div', { class: 'tip' }, 'Tip: double-click a row to open its details.')); return { el: outer, redraw: draw, custom, setAction: (a) => { RA = a; draw(); } };
 }
 
 async function pagePeople() {
