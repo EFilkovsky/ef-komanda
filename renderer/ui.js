@@ -1,4 +1,6 @@
 // Small helpers shared by every screen.
+// One donate link, everywhere. It goes to the donation area on the eyalf.com page for this tool.
+const DONATE_URL = 'https://www.eyalf.com/efkomanda.html#donate';
 const K = { status: null, page: 'people', param: null, theme: 'eyal', apps: [] };
 const api = (name, ...a) => window.komanda.call(name, ...a);
 function h(tag, props, ...kids) {

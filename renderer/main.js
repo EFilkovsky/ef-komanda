@@ -1,7 +1,7 @@
 // Starts the app and moves between screens.
 function applyTheme() { document.body.classList.toggle('light', K.theme === 'light'); document.body.classList.toggle('dark', K.theme === 'dark'); }
 const PAGES = { people: pagePeople, projects: pageProjects, places: pagePlaces, backups: pageBackups, settings: pageSettings, dupes: pageDupes };
-const NAVS = [['people', 'People'], ['projects', 'Projects'], ['places', 'Places'], ['backups', 'Backups'], ['settings', 'Settings']];
+const NAVS = [['people', 'People'], ['projects', 'Projects'], ['places', 'Locations'], ['backups', 'Backups'], ['settings', 'Settings']];
 let navToken = 0;
 async function go(page, param) {
   if (!(await leaveOk())) return;
@@ -14,9 +14,9 @@ async function go(page, param) {
 const APP_ICON = { callsheet: 'EF_Call_Sheet_Studio_512.png', wrangler: 'EF_Wrangler_512.png', imagetool: 'EF_Image_Tool_512.png' };
 async function sideBits() {
   const apps = await api('otherApps'); const bo = await api('backupOverview'); const worst = bo.places.find((p) => p.color === 'red') || bo.places.find((p) => p.color === 'amber');
-  return [h('h4', {}, 'Open'), apps.map((a) => h('button', { class: 'ob' + (a.found ? '' : ' off'), title: a.found ? 'Open ' + a.name + ' (or bring it to the front)' : a.name + ' is not on this PC. Click to get it.', onClick: () => (a.found ? api('openApp', a.path) : api('openUrl', a.page)) },
+  return [h('h4', {}, 'Open'), ...apps.map((a) => h('button', { class: 'ob' + (a.found ? '' : ' off'), title: a.found ? 'Open ' + a.name + ' (or bring it to the front)' : a.name + ' is not on this PC. Click to get it.', onClick: () => (a.found ? api('openApp', a.path) : api('openUrl', a.page)) },
       h('img', { src: 'appicons/' + APP_ICON[a.id], alt: '' }), h('span', {}, a.name.replace('EF ', '')))),
-    h('div', { class: 'stat' }, K.status.unlocked ? h('b', {}, 'Unlocked') : h('b', { class: 'amber' }, K.status.hasPassword ? 'Locked view' : 'No password'), h('br'), bo.places.length ? (worst ? h('b', { class: worst.color }, 'Backup needs a look') : h('b', {}, 'Backups are fine')) : h('b', { class: 'amber' }, 'No backup place yet'))];
+    h('div', { class: 'stat' }, K.status.unlocked ? h('b', {}, 'Unlocked') : h('b', { class: 'amber' }, K.status.hasPassword ? 'Locked view' : 'No password'), h('br'), bo.places.length ? (worst ? h('b', { class: worst.color }, 'Backup needs a look') : h('b', {}, 'Backups are fine')) : h('b', { class: 'amber' }, 'No backup location yet'))];
 }
 async function refreshSide() { const o = $('.open'); if (o) o.replaceChildren(...(await sideBits())); }
 async function lockNow(forget) { if (!(await leaveOk())) return; await api('lockNow', forget); K.status = await api('status'); K.skipRemember = true; start(); }
@@ -27,8 +27,7 @@ async function shell() {
   const top = h('div', { class: 'topbar' }, h('span', { class: 'sp' }), K.status.unlocked ? h('span', { class: 'pill ok' }, 'Unlocked') : null,
     hasPw ? h('button', { class: 'ob2 sm', title: 'Lock now. Your sign in stays remembered for next time.', onClick: () => lockNow(false) }, 'Lock') : h('button', { class: 'ob2 sm', onClick: () => go('settings') }, 'Make a password'),
     hasPw ? h('button', { class: 'ob2 sm', title: 'Lock and forget my saved sign in', onClick: () => lockNow(true) }, 'Log out') : null);
-  const foot = h('div', { class: 'foot' }, h('span', {}, 'EF Komanda is free. Made by Eyal Filkovsky.'), link('https://www.eyalf.com', 'eyalf.com'), h('span', { class: 'sp' }), h('span', {}, 'If it helps you, you can give a little:'),
-    link('https://paypal.me/filkove', 'PayPal'), h('a', { onClick: () => go('settings') }, 'Venmo, Cash App and codes'));
+  const foot = h('div', { class: 'foot' }, h('span', {}, 'EF Komanda is free. Made by Eyal Filkovsky.'), link('https://www.eyalf.com', 'eyalf.com'), h('span', { class: 'sp' }), link(DONATE_URL, 'Donate'));
   mount(h('div', { style: { display: 'flex', width: '100%', height: '100%' } }, side, h('div', { class: 'col' }, top, h('div', { class: 'main' }), foot)));
 }
 async function start() {

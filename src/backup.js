@@ -84,7 +84,7 @@ function testPlace(dir) {
 
 async function runNow({ force = true, reason = 'now' } = {}) {
   const pl = places(); const st = statusMap();
-  if (!pl.length) return { ok: false, error: 'Add a backup place first.' };
+  if (!pl.length) return { ok: false, error: 'Add a backup location first.' };
   const fp = fingerprint();
   if (!force && D.getMeta(state.db, 'last_backup_fp') === fp && pl.every((p) => (st[p.id] || {}).ok)) return { ok: true, skipped: true, message: 'Nothing changed.' };
   const plain = await snapshot(); const { buf, header } = buildFile(plain);
@@ -119,7 +119,7 @@ function overview() {
     return { ...p, color, text, reachable: reach, last: ts, count: listIn(p.path).length };
   }), schedule: schedule(), hasKey: !!D.getMeta(state.db, 'backup_pub'), lastAny: Object.values(st).map((x) => x.ts).filter(Boolean).sort().pop() || null };
 }
-function placeAdd(name, dir) { const pl = places(); const id = C.uuid(); pl.push({ id, name: name || path.basename(dir) || 'Backup place', path: dir }); savePlaces(pl); return { ok: true, id }; }
+function placeAdd(name, dir) { const pl = places(); const id = C.uuid(); pl.push({ id, name: name || path.basename(dir) || 'Backup location', path: dir }); savePlaces(pl); return { ok: true, id }; }
 function placeChange(id, patch) { savePlaces(places().map((p) => (p.id === id ? { ...p, ...patch } : p))); return { ok: true }; }
 const defaultDir = () => path.join(process.env.USERPROFILE || os.homedir(), 'Documents', 'EF Tools Backups');
 function placeDefault() {

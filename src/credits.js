@@ -83,7 +83,7 @@ function defaultCards(prodId) {
   const dir = by('Directors'); if (dir.length) cards.push({ id: uidc(), type: 'group', group: 'Directors', title: 'Directed by', include: true });
   const camera = by('Camera and Electrical Department'); if (camera.length) cards.push({ id: uidc(), type: 'group', group: 'Camera and Electrical Department', title: 'Camera team', include: true });
   for (const grp of g.groups) if (!['Cast', 'Self', 'Directors', 'Camera and Electrical Department'].includes(grp.name)) cards.push({ id: uidc(), type: 'group', group: grp.name, title: grp.name, include: true });
-  const places = D.projectGet(prodId).places; if (places.length) cards.push({ id: uidc(), type: 'places', title: 'Place thanks', include: true });
+  const places = D.projectGet(prodId).places; if (places.length) cards.push({ id: uidc(), type: 'places', title: 'Location thanks', include: true });
   return cards;
 }
 function rollGet(prodId) {

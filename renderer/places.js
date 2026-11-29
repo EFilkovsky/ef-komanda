@@ -1,15 +1,15 @@
 // Places (locations).
 const LCOLS = {
-  name: { t: 'Place', w: 200, get: (l) => l.name, b: 1 }, address: { t: 'Address', w: 200, get: (l) => l.address }, city: { t: 'City', w: 110, get: (l) => l.city }, state: { t: 'State', w: 60, get: (l) => l.state }, zip: { t: 'ZIP', w: 70, get: (l) => l.zip },
+  name: { t: 'Location', w: 200, get: (l) => l.name, b: 1 }, address: { t: 'Address', w: 200, get: (l) => l.address }, city: { t: 'City', w: 110, get: (l) => l.city }, state: { t: 'State', w: 60, get: (l) => l.state }, zip: { t: 'ZIP', w: 70, get: (l) => l.zip },
   type: { t: 'Kind', w: 100, get: (l) => l.type }, contact: { t: 'Contacts', w: 180, get: (l) => l.contactText }, lastUsed: { t: 'Last used', w: 110, get: (l) => fdate(l.lastUsed), key: (l) => l.lastUsed },
   projects: { t: 'Projects', w: 200, get: (l) => l.projects.join(', ') }, tags: { t: 'Tags', w: 120, get: (l) => l.tags },
 };
 async function pagePlaces() {
-  const all = await api('locationsAll'); let q = ''; const search = h('input', { placeholder: 'Search places by name, address, city, state, ZIP, or contact' });
+  const all = await api('locationsAll'); let q = ''; const search = h('input', { placeholder: 'Search locations by name, address, city, state, ZIP, or contact' });
   const rows = () => all.filter((l) => !q || q.split(/\s+/).every((t) => l.search.includes(t)));
-  const lv = listView({ id: 'places', cols: LCOLS, defs: ['name', 'address', 'city', 'state', 'contact', 'lastUsed'], rows, empty: 'No places yet. Add the first one.', onDetails: (l) => go('place', l.id) });
+  const lv = listView({ id: 'places', cols: LCOLS, defs: ['name', 'address', 'city', 'state', 'contact', 'lastUsed'], rows, empty: 'No locations yet. Add the first one.', onDetails: (l) => go('place', l.id) });
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); }));
-  return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: () => go('place', 'new') }, '+ Add place'), lv.custom), lv.el);
+  return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: () => go('place', 'new') }, '+ Add location'), lv.custom), lv.el);
 }
 function suggestBox(inp, onPick) {
   let dd = null, tok = 0; const close = () => { if (dd) { dd.remove(); dd = null; } };
@@ -21,7 +21,7 @@ function suggestBox(inp, onPick) {
 }
 async function pagePlace(id) {
   const isNew = id === 'new'; const L = isNew ? { name: '', address: '', city: '', state: '', zip: '', type: '', tags: '', notes: '', contacts: [], usedOn: [] } : await api('locationGet', id);
-  if (!L) return h('div', { class: 'empty' }, 'Place not found.');
+  if (!L) return h('div', { class: 'empty' }, 'Location not found.');
   let pendingPhoto = null; const inputs = {};
   const F = (label, key, o = {}) => { const inp = o.area ? h('textarea', { value: L[key] || '' }) : h('input', { value: L[key] || '', placeholder: o.ph || '' }); inputs[key] = inp; if (o.kind) bindKind(inp, o.kind); inp.addEventListener('input', () => { L[key] = inp.value; });
     if (o.suggest) suggestBox(inp, (it) => fill(it, key)); return h('div', { class: 'f' }, h('label', {}, label), inp); };
@@ -31,7 +31,7 @@ async function pagePlace(id) {
   const reload = async () => { const d = await api('locationGet', id); L.contacts = d.contacts; drawContacts(); };
   function drawContacts() {
     contacts.replaceChildren(...(L.contacts.length ? L.contacts.map((c) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, c.name), h('span', { class: 'p' }, `${c.label || 'Contact'}  ·  ${c.phone || ''}${c.note ? '  ·  ' + c.note : ''}`)),
-      h('a', { onClick: () => go('person', c.person_id) }, 'Open'), h('a', { onClick: async () => { const lb = await askBox('Role at this place', 'Role (owner, manager, neighbor)', c.label); if (lb != null) { await api('contactUpdate', c.id, lb, c.note); await reload(); } } }, 'Change'),
+      h('a', { onClick: () => go('person', c.person_id) }, 'Open'), h('a', { onClick: async () => { const lb = await askBox('Role at this location', 'Role (owner, manager, neighbor)', c.label); if (lb != null) { await api('contactUpdate', c.id, lb, c.note); await reload(); } } }, 'Change'),
       h('button', { class: 'trash', title: 'Remove contact', onClick: async () => { await api('contactRemove', c.id); await reload(); } }, trashSvg()))) : [h('div', { class: 'hint' }, 'No contacts yet.')]));
   }
   async function addContact() {
@@ -46,7 +46,7 @@ async function pagePlace(id) {
   const dirtyNow = () => K.guard && K.guard.paint && K.guard.paint();
   const tagsBox = tagPicker({ tags: String(L.tags || '').split(',').map((x) => x.trim()).filter(Boolean), options: () => listOf('tagsPlaces'), onChange: (t) => { L.tags = t.join(', '); dirtyNow(); }, onAddNew: (t) => listAdd('tagsPlaces', t) });
   function problem() {
-    if (!L.name.trim()) return 'Type a name for the place.'; const st = stateAbbr(L.state);
+    if (!L.name.trim()) return 'Type a name for the location.'; const st = stateAbbr(L.state);
     if (L.state && !STATES[st]) return 'State: ' + CHECK.state(st); if (L.zip && CHECK.zip(L.zip)) return 'ZIP: ' + CHECK.zip(L.zip); return '';
   }
   async function save(quiet) {
@@ -61,14 +61,14 @@ async function pagePlace(id) {
   const saveBtn = h('button', { class: 'go mute', disabled: true, onClick: () => K.guard.save() }, 'Save');
   const head = h('div', { class: 'head' }, isNew ? h('div', { class: 'avatar', title: 'Click to add a picture', onClick: async () => { const u = await pickImage(); if (u) { pendingPhoto = u; head.querySelector('.avatar').replaceChildren(h('img', { src: u })); dirtyNow(); } } }, '+')
       : avatar('location', id, L.name, async () => { const u = await pickImage(); if (u) { await api('photoSet', 'location', id, u); head.querySelector('.avatar').replaceChildren(h('img', { src: u })); toast('Picture saved.'); } }),
-    h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, isNew ? 'New place' : 'Place'), h('h2', {}, isNew ? 'Add a place' : L.name), h('div', { class: 'hint' }, 'Click the picture to ' + (isNew ? 'add one.' : 'change it.'))),
-    isNew ? null : iconBtn('trash', 'Delete place', async () => { if (await confirmBox('Delete this place?', `${L.name} will be removed for good${L.usedOn.length ? ' and taken off ' + plural(L.usedOn.length, 'project') + ': ' + L.usedOn.map((u) => u.name).join(', ') : ''}. The contacts stay in your book.`, 'Delete for good')) { await api('locationDelete', id); K.guard = null; go('places'); } }));
-  const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('places') }, '‹ Places'), head,
-    h('div', { class: 'scroll' }, F('Name', 'name', { suggest: true, ph: 'Start typing a place or an address' }), F('Street address', 'address', { suggest: true }), h('div', { class: 'row' }, F('City', 'city', { kind: 'city' }), F('State', 'state', { kind: 'state', ph: 'PA' }), F('ZIP', 'zip', { kind: 'zip', ph: '18503' })),
+    h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, isNew ? 'New location' : 'Location'), h('h2', {}, isNew ? 'Add a location' : L.name), h('div', { class: 'hint' }, 'Click the picture to ' + (isNew ? 'add one.' : 'change it.'))),
+    isNew ? null : iconBtn('trash', 'Delete location', async () => { if (await confirmBox('Delete this location?', `${L.name} will be removed for good${L.usedOn.length ? ' and taken off ' + plural(L.usedOn.length, 'project') + ': ' + L.usedOn.map((u) => u.name).join(', ') : ''}. The contacts stay in your book.`, 'Delete for good')) { await api('locationDelete', id); K.guard = null; go('places'); } }));
+  const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('places') }, '‹ Locations'), head,
+    h('div', { class: 'scroll' }, F('Name', 'name', { suggest: true, ph: 'Start typing a location or an address' }), F('Street address', 'address', { suggest: true }), h('div', { class: 'row' }, F('City', 'city', { kind: 'city' }), F('State', 'state', { kind: 'state', ph: 'PA' }), F('ZIP', 'zip', { kind: 'zip', ph: '18503' })),
       h('div', { class: 'row' }, h('div', { class: 'f' }, h('label', {}, 'Kind (house, store, park)'), kindBox.el), h('div', { class: 'f' }, h('label', {}, 'Tags'), tagsBox)), F('Notes (parking, power, rules)', 'notes', { area: true }),
       isNew ? h('div', { class: 'hint' }, 'Save first. Then you can add contacts.') : h('div', {}, h('h3', { class: 'l' }, 'Contacts'), contacts, h('button', { class: 'ob2 sm', onClick: addContact }, '+ Add a contact'),
         h('h3', { class: 'l' }, 'Used on'), L.usedOn.length ? L.usedOn.map((u) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, u.name), h('span', { class: 'p' }, plural(u.days, 'day'))), h('a', { onClick: () => go('project', u.pid) }, 'Open project'))) : h('div', { class: 'hint' }, 'Not used on a project yet.'))),
-    err, h('div', { class: 'btns' }, saveBtn, h('a', { class: 'lnk', onClick: () => go('places') }, 'Back to places')));
+    err, h('div', { class: 'btns' }, saveBtn, h('a', { class: 'lnk', onClick: () => go('places') }, 'Back to locations')));
   page.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!saveBtn.disabled) K.guard.save(); } });
   dirtyBar({ root: page, btn: saveBtn, save, snap: () => JSON.stringify(norm({ n: L.name, a: L.address, c: L.city, s: L.state, z: L.zip, t: L.type, g: L.tags, o: L.notes, p: !!pendingPhoto })) });
   return page;

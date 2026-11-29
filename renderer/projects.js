@@ -1,7 +1,7 @@
 // Projects: list and detail tabs (Days, People, Places, Pay, Credits).
 const PCOLS = {
   name: { t: 'Project', w: 220, get: (p) => p.name, b: 1 }, type: { t: 'Kind', w: 110, get: (p) => p.type }, year: { t: 'Year', w: 70, get: (p) => p.year },
-  days: { t: 'Days', w: 60, get: (p) => p.days, num: 1 }, people: { t: 'People', w: 70, get: (p) => p.people, num: 1 }, places: { t: 'Places', w: 220, get: (p) => p.places.join(', ') },
+  days: { t: 'Days', w: 60, get: (p) => p.days, num: 1 }, people: { t: 'People', w: 70, get: (p) => p.people, num: 1 }, places: { t: 'Locations', w: 220, get: (p) => p.places.join(', ') },
   cities: { t: 'Cities', w: 140, get: (p) => [...new Set(p.cities)].join(', ') },
 };
 const KINDS = ['', 'Feature film', 'Short film', 'Commercial', 'Music video', 'Event', 'Other'];
@@ -20,15 +20,30 @@ async function pageProject(id, tab0) {
   let tab = tab0 || K.ptab || 'days'; let P = await api('projectGet', id); if (!P) return h('div', { class: 'empty' }, 'Project not found.');
   const box = h('div', { class: 'scroll' }); const refresh = async () => { P = await api('projectGet', id); draw(); };
   async function draw() { K.ptab = tab; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === tab)); box.replaceChildren(await ({ days: tDays, people: tPeople, places: tPlaces, pay: tPay, credits: tCredits }[tab])()); }
-  const sumBoxes = () => h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, P.dayRows.length), h('span', {}, 'days')), h('div', { class: 'box' }, h('b', {}, new Set(P.lines.map((l) => l.person_id)).size), h('span', {}, 'people')), h('div', { class: 'box' }, h('b', {}, P.places.length), h('span', {}, 'places')));
+  const sumBoxes = () => h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, P.dayRows.length), h('span', {}, 'days')), h('div', { class: 'box' }, h('b', {}, new Set(P.lines.map((l) => l.person_id)).size), h('span', {}, 'people')), h('div', { class: 'box' }, h('b', {}, P.places.length), h('span', {}, 'locations')));
+  let calMonth = null, rangeStart = null, synced = false;
   async function tDays() {
-    const d1 = h('input', { type: 'date' }), d2 = h('input', { type: 'date' });
-    return h('div', {}, sumBoxes(), h('div', { class: 'note' }, 'Not every project is shot on days in a row. Add each day, or add a range.'),
-      h('div', { class: 'row', style: { alignItems: 'end', marginBottom: '10px' } }, h('div', {}, h('label', {}, 'Day or first day'), d1), h('div', {}, h('label', {}, 'Last day (optional)'), d2),
-        h('button', { class: 'go sm', style: { flex: '0 0 auto' }, onClick: async () => { if (!d1.value) return toast('Pick a day first.'); const a = new Date(d1.value + 'T12:00:00'), b = new Date((d2.value || d1.value) + 'T12:00:00'); if (b < a) return toast('The last day is before the first.');
-          for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) await api('dayAdd', id, d.toISOString().slice(0, 10)); refresh(); } }, 'Add')),
-      P.dayRows.length ? P.dayRows.map((d) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, new Date(d.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })), h('span', { class: 'p' }, d.source)),
-        h('button', { class: 'trash', title: 'Remove day', onClick: async () => { await api('dayRemove', d.id); refresh(); } }, trashSvg()))) : h('div', { class: 'empty' }, 'No days yet.'));
+    if (!synced) { synced = true; const r = await api('dateSync', id, P.name); if (r.added) { P = await api('projectGet', id); toast(`Added ${r.added} day${r.added === 1 ? '' : 's'} from Call Sheet Studio.`); } }
+    const byDate = {}; P.dayRows.forEach((d) => { byDate[d.date] = d; });
+    if (!calMonth) { const f = P.dayRows[0] ? new Date(P.dayRows[0].date + 'T12:00:00') : new Date(); calMonth = new Date(f.getFullYear(), f.getMonth(), 1); }
+    const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const toggle = async (date, shift) => {
+      if (shift && rangeStart && rangeStart !== date) { const a = new Date(Math.min(+new Date(rangeStart + 'T12:00:00'), +new Date(date + 'T12:00:00'))), z = new Date(Math.max(+new Date(rangeStart + 'T12:00:00'), +new Date(date + 'T12:00:00')));
+        for (const d = new Date(a); d <= z; d.setDate(d.getDate() + 1)) await api('dayAdd', id, iso(d)); rangeStart = null; }
+      else if (byDate[date]) { await api('dayRemove', byDate[date].id); rangeStart = null; } else { await api('dayAdd', id, date); rangeStart = date; }
+      P = await api('projectGet', id); draw(); };
+    const cal = h('div', { class: 'cal' }); const wrap = h('div', {});
+    const drawCal = () => { const y = calMonth.getFullYear(), m = calMonth.getMonth(); const first = new Date(y, m, 1).getDay(); const n = new Date(y, m + 1, 0).getDate(); const today = iso(new Date());
+      const cells = []; for (let i = 0; i < first; i++) cells.push(h('span', { class: 'cd blank' })); for (let d = 1; d <= n; d++) { const date = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'); const on = !!byDate[date];
+        cells.push(h('button', { class: 'cd' + (on ? ' on' : '') + (date === today ? ' today' : ''), title: on ? (byDate[date].source + '. Click to remove.') : 'Click to add this day. Shift-click another day to add a range.', onClick: (e) => toggle(date, e.shiftKey) }, String(d))); }
+      cal.replaceChildren(h('div', { class: 'ch' }, h('button', { class: 'ob2 sm', onClick: () => { calMonth = new Date(y, m - 1, 1); drawCal(); } }, '‹'), h('b', {}, calMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })), h('button', { class: 'ob2 sm', onClick: () => { calMonth = new Date(y, m + 1, 1); drawCal(); } }, '›')),
+        h('div', { class: 'cg' }, ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((x) => h('span', { class: 'cw' }, x)), ...cells)); };
+    drawCal();
+    const list = h('div', { class: 'tags' }, P.dayRows.map((d) => h('span', { class: 'tag', title: d.source }, fdate(d.date), h('b', { class: 'x', title: 'Remove day', onClick: async () => { await api('dayRemove', d.id); P = await api('projectGet', id); draw(); } }, '×'))));
+    wrap.append(sumBoxes(), h('div', { class: 'note' }, 'Click a day to add it. Click it again to remove it. Hold Shift and click a second day to add a whole range. Days from Call Sheet Studio come in on their own when the project name matches.'),
+      h('div', { class: 'daysrow' }, cal, h('div', { class: 'dlist' }, h('h3', { class: 'l' }, `${P.dayRows.length} day${P.dayRows.length === 1 ? '' : 's'} picked`), P.dayRows.length ? list : h('div', { class: 'hint' }, 'No days yet.'),
+        h('div', { class: 'btns' }, h('button', { class: 'ob2 sm', onClick: async () => { const r = await api('dateSync', id, P.name); toast(!r.found ? 'No project with this name was found in Call Sheet Studio.' : r.added ? `Added ${r.added} day${r.added === 1 ? '' : 's'}.` : 'Already up to date.'); P = await api('projectGet', id); draw(); } }, 'Get days from Call Sheet Studio')),
+        h('div', { class: 'hint' }, 'Sending days back to Call Sheet Studio and Wrangler comes when those apps read the shared EF Tools database.')))); return wrap;
   }
   async function tPeople() {
     return h('div', {}, sumBoxes(), h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'go sm', onClick: addPerson }, '+ Add person'), h('span', { class: 'hint' }, 'Each line is one role. A person with two jobs has two lines.')),
@@ -52,14 +67,14 @@ async function pageProject(id, tab0) {
   }
   async function tPlaces() {
     const locs = await api('locationsAll'); const costs = K.status.unlocked ? await api('projectCosts', id) : null; const costOf = (pid) => costs && costs.places ? (costs.places.find((x) => x.id === pid) || { cost: {} }).cost : {};
-    return h('div', {}, sumBoxes(), h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'go sm', onClick: () => { const sel = h('select', {}, locs.map((l) => h('option', { value: l.id }, l.name + (l.city ? ', ' + l.city : '')))); if (!locs.length) return toast('Add a place on the Places page first.'); let c;
-        c = modal('Add a place', h('div', {}, sel, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { await api('projectPlaceAdd', id, sel.value, 1); c(); refresh(); } }, 'Add'), h('a', { class: 'lnk', onClick: () => c() }, 'Cancel')))); } }, '+ Add a place')),
+    return h('div', {}, sumBoxes(), h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'go sm', onClick: () => { const sel = h('select', {}, locs.map((l) => h('option', { value: l.id }, l.name + (l.city ? ', ' + l.city : '')))); if (!locs.length) return toast('Add a location on the Locations page first.'); let c;
+        c = modal('Add a location', h('div', {}, sel, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { await api('projectPlaceAdd', id, sel.value, 1); c(); refresh(); } }, 'Add'), h('a', { class: 'lnk', onClick: () => c() }, 'Cancel')))); } }, '+ Add a location')),
       P.places.length ? P.places.map((x) => { const c = costOf(x.id); return h('div', { class: 'card' }, h('div', { class: 'head', style: { marginBottom: '4px' } }, h('div', { style: { flex: 1 } }, h('b', {}, x.name), h('div', { class: 'hint' }, [x.city, x.state].filter(Boolean).join(', ') + (x.contacts.length ? '  ·  Contact: ' + x.contacts.map((k) => k.name).join(', ') : ''))),
-        h('a', { onClick: () => go('place', x.lid) }, 'Open'), h('button', { class: 'trash', title: 'Remove place', onClick: async () => { if (await confirmBox('Remove this place?', `${x.name} will be taken off ${P.name}. The place stays on your Places page.`, 'Remove')) { await api('projectPlaceRemove', x.id); refresh(); } } }, trashSvg())),
+        h('a', { onClick: () => go('place', x.lid) }, 'Open'), h('button', { class: 'trash', title: 'Remove location', onClick: async () => { if (await confirmBox('Remove this location?', `${x.name} will be taken off ${P.name}. The location stays on your Locations page.`, 'Remove')) { await api('projectPlaceRemove', x.id); refresh(); } } }, trashSvg())),
         h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Days used here'), h('input', { type: 'number', min: 1, value: x.days, onChange: async (e) => { await api('projectPlaceDays', x.id, Math.max(1, +e.target.value || 1)); } })),
           K.status.unlocked ? [h('div', {}, h('label', {}, 'Place fee ($)'), h('input', { type: 'number', value: c.fee || '', onChange: async (e) => { c.fee = +e.target.value; await api('placeCostSet', x.id, c); } })),
             h('div', {}, h('label', {}, 'Permit ($)'), h('input', { type: 'number', value: c.permit || '', onChange: async (e) => { c.permit = +e.target.value; await api('placeCostSet', x.id, c); } })),
-            h('div', { style: { paddingTop: '20px' } }, h('label', { class: 'cb' }, h('input', { type: 'checkbox', checked: c.perDay === false ? null : true, onChange: async (e) => { c.perDay = e.target.checked; await api('placeCostSet', x.id, c); } }), 'Fee is per day'))] : null)); }) : h('div', { class: 'empty' }, 'No places yet.'));
+            h('div', { style: { paddingTop: '20px' } }, h('label', { class: 'cb' }, h('input', { type: 'checkbox', checked: c.perDay === false ? null : true, onChange: async (e) => { c.perDay = e.target.checked; await api('placeCostSet', x.id, c); } }), 'Fee is per day'))] : null)); }) : h('div', { class: 'empty' }, 'No locations yet.'));
   }
   async function tPay() {
     if (!K.status.unlocked) return h('div', { class: 'note' }, 'Pay is private. Open Komanda with your password to see it.');
@@ -72,11 +87,11 @@ async function pageProject(id, tab0) {
         if (open.has(jk)) for (const x of j.people) tree.append(h('div', { class: 'l3' }, h('span', { class: 'nm' }, h('a', { onClick: () => go('person', x.personId) }, x.name), h('div', { class: 'mth' }, x.math)), bar(pctOf(x.total)), h('span', { class: 'amt' }, money(x.total)))); } }
     if (c.places.length) { const lk = id + 'loc'; tree.append(h('div', { class: 'l1', onClick: () => { open.has(lk) ? open.delete(lk) : open.add(lk); draw(); } }, h('span', {}, open.has(lk) ? '▾' : '▸'), h('span', { class: 'nm' }, 'Locations'), bar(c.placePct), h('span', { class: 'amt' }, money(c.locationTotal))));
       if (open.has(lk)) for (const x of c.places) tree.append(h('div', { class: 'l3', style: { paddingLeft: '30px' } }, h('span', { class: 'nm' }, h('a', { onClick: () => go('place', x.lid) }, x.name), x.payee ? h('span', { class: 'hint' }, `  ·  Pay to ${x.payee.name}`) : null, h('div', { class: 'mth' }, x.math)), bar(pctOf(x.total)), h('span', { class: 'amt' }, money(x.total)))); }
-    return h('div', {}, h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, money(c.total)), h('span', {}, 'total cost')), h('div', { class: 'box' }, h('b', {}, money(c.peopleTotal)), h('span', {}, 'people')), h('div', { class: 'box' }, h('b', {}, money(c.locationTotal)), h('span', {}, 'places'))),
-      c.depts.length || c.places.length ? tree : h('div', { class: 'empty' }, 'Nothing to add up yet. Add people with pay rates, and places with fees.'), h('div', { class: 'hint' }, 'Click a department or job to open it. This is an estimate from the rates and days you entered.'));
+    return h('div', {}, h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, money(c.total)), h('span', {}, 'total cost')), h('div', { class: 'box' }, h('b', {}, money(c.peopleTotal)), h('span', {}, 'people')), h('div', { class: 'box' }, h('b', {}, money(c.locationTotal)), h('span', {}, 'locations'))),
+      c.depts.length || c.places.length ? tree : h('div', { class: 'empty' }, 'Nothing to add up yet. Add people with pay rates, and locations with fees.'), h('div', { class: 'hint' }, 'Click a department or job to open it. This is an estimate from the rates and days you entered.'));
   }
   async function tCredits() { return creditsTab(id, P); }
-  const tabs = h('div', { class: 'tabs' }, [['days', 'Days'], ['people', 'People'], ['places', 'Places'], ['pay', 'Pay'], ['credits', 'Credits']].map(([k, t]) => h('button', { class: 'tab', 'data-k': k, onClick: () => { tab = k; draw(); } }, t)));
+  const tabs = h('div', { class: 'tabs' }, [['days', 'Days'], ['people', 'People'], ['places', 'Locations'], ['pay', 'Pay'], ['credits', 'Credits']].map(([k, t]) => h('button', { class: 'tab', 'data-k': k, onClick: () => { tab = k; draw(); } }, t)));
   const kind = h('select', { onChange: async (e) => { await api('projectSave', { id, name: P.name, type: e.target.value }); } }, KINDS.map((k) => h('option', { value: k, selected: P.type === k ? true : null }, k || 'Kind not picked')));
   const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('projects') }, '‹ Projects'),
     h('div', { class: 'head' }, h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, 'Project'), h('h2', {}, P.name)), h('div', { style: { width: '170px' } }, kind),

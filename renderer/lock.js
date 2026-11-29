@@ -33,10 +33,10 @@ function showSetup(step = 0, ctx = {}) {
         h('button', { class: 'ob2', onClick: () => printKey(ctx.rk) }, 'Print')),
       h('div', { class: 'note', style: { marginTop: '12px' } }, RK_WORDS), h('label', { class: 'cb' }, ck, 'I saved my recovery key.'), h('div', { class: 'btns' }, go));
   } else if (step === 2) {
-    const list = h('div', {}); const draw = async () => { const o = await api('backupOverview'); list.replaceChildren(...(o.places.length ? o.places.map((p) => placeRow(p, draw, { compact: true })) : [h('div', { class: 'hint' }, 'No backup place yet.')])); };
-    pane = h('div', { class: 'pane' }, h('div', { class: 'eye' }, 'Step 3 of 4'), h('h2', {}, 'Pick a backup place'),
+    const list = h('div', {}); const draw = async () => { const o = await api('backupOverview'); list.replaceChildren(...(o.places.length ? o.places.map((p) => placeRow(p, draw, { compact: true })) : [h('div', { class: 'hint' }, 'No backup location yet.')])); };
+    pane = h('div', { class: 'pane' }, h('div', { class: 'eye' }, 'Step 3 of 4'), h('h2', {}, 'Pick a backup location'),
       h('p', { class: 'sub' }, 'Backups are locked files. We picked a folder in your Documents. You can change it, remove it, or add more, like a USB stick or a cloud folder such as OneDrive.'), list,
-      h('button', { class: 'ob2', onClick: async () => { await need(await api('backupPlaceAdd')); draw(); } }, '+ Add a backup place'),
+      h('button', { class: 'ob2', onClick: async () => { await need(await api('backupPlaceAdd')); draw(); } }, '+ Add a backup location'),
       h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => showSetup(3) }, 'Next'), h('a', { class: 'lnk', onClick: () => showSetup(3) }, 'Do this later')));
     (async () => { const o = await api('backupOverview'); if (!o.places.length && !ctx.noDefault) await api('backupPlaceDefault'); draw(); })();
   } else {

@@ -84,7 +84,7 @@ async function pagePerson(id) {
     return h('div', {}, h('div', { class: 'row' }, F('Full name', p, 'name'), F('Phone', p, 'phone', { ph: '570-555-0100', kind: 'phone' }), F('Email', p, 'email', { ph: 'name@site.com', kind: 'email' })),
       p.unlocked ? h('div', {}, h('div', { class: 'row' }, F('City', pf.extra, 'city', { kind: 'city' }), F('State', pf.extra, 'state', { ph: 'PA', kind: 'state' }), F('ZIP', pf.extra, 'zip', { ph: '18503', kind: 'zip' })),
         h('div', { class: 'f' }, h('label', {}, 'Tags'), tagPicker({ tags: pf.tags, options: () => listOf('tagsPeople'), onChange: (t) => { pf.tags = t; dirtyNow(); }, onAddNew: (t) => listAdd('tagsPeople', t) }))) : h('div', { class: 'hint' }, 'City, state, ZIP and tags are private. They show when you open Komanda with your password.'),
-      p.locRoles && p.locRoles.length ? h('div', {}, h('h3', { class: 'l' }, 'Place roles'), p.locRoles.map((x) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, x.label || 'Contact'), h('span', { class: 'p' }, x.place)), h('a', { onClick: () => go('place', x.lid) }, 'Open place')))) : null);
+      p.locRoles && p.locRoles.length ? h('div', {}, h('h3', { class: 'l' }, 'Location roles'), p.locRoles.map((x) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, x.label || 'Contact'), h('span', { class: 'p' }, x.place)), h('a', { onClick: () => go('place', x.lid) }, 'Open location')))) : null);
   }
   function work() {
     const rows = jobs.map((j, i) => {
@@ -145,7 +145,7 @@ async function pagePerson(id) {
     const body = h('div', {}, h('p', { class: 'sub' }, `${p.name} will be taken out of everything listed here. This cannot be undone.`),
       ...sec(`Projects: cast and crew lists, pay and credits (${u.roles.length})`, u.roles.map((r) => `${r.project}  -  ${r.position || r.dept || 'no job'}`)),
       ...sec(`Places: listed as a contact (${u.placeRoles.length})`, u.placeRoles.map((x) => `${x.name}${x.label ? '  -  ' + x.label : ''}`)),
-      !u.roles.length && !u.placeRoles.length ? h('p', { class: 'hint' }, 'They are not on any project or place yet.') : null,
+      !u.roles.length && !u.placeRoles.length ? h('p', { class: 'hint' }, 'They are not on any project or location yet.') : null,
       h('p', { class: 'hint' }, 'Their picture, jobs, and private notes and pay go too. Archive hides them and keeps all of it.'),
       h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { await api('personDelete', id); close(); K.guard = null; toast('Deleted.'); go('people'); } }, 'Delete for good'),
         h('button', { class: 'ob2', onClick: async () => { await api('personArchive', id, true); close(); K.guard = null; toast('Archived. Find them under Archived.'); go('people'); } }, 'Archive instead'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')));

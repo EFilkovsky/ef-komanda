@@ -343,7 +343,7 @@ function ask(text) {
     const l = locationsAll().find((x) => m[1].includes(x.name.toLowerCase()));
     if (l) return { kind: 'people', ids: q('SELECT person_id FROM location_contacts WHERE location_id=?', l.id).map((r) => r.person_id), used: [`Place: ${l.name}`] };
   }
-  return { kind: 'none', used: [], tip: 'Try: "Who worked as a gaffer on Night Train?", "Gaffers I have used more than twice", "Which projects did Maria Alvarez work on?", "Which places did we use for Night Train?", or "Who is the contact for Miller Farm?"' };
+  return { kind: 'none', used: [], tip: 'Try: "Who worked as a gaffer on Night Train?", "Gaffers I have used more than twice", "Which projects did Maria Alvarez work on?", "Which locations did we use for Night Train?", or "Who is the contact for Miller Farm?"' };
 }
 
 module.exports = { fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
