@@ -22,8 +22,10 @@ const plural = (n, a, b) => `${n} ${n === 1 ? a : b || a + 's'}`;
 function modal(title, body, { wide, onClose } = {}) {
   const shade = h('div', { class: 'shade' }); const box = h('div', { class: 'modal' + (wide ? ' wide' : '') }, h('h3', {}, title), body);
   shade.append(box); document.body.append(shade);
-  const close = () => { shade.remove(); onClose && onClose(); };
-  shade.addEventListener('mousedown', (e) => { if (e.target === shade) close(); });
+  let done = false; const close = () => { if (done) return; done = true; shade.remove(); document.removeEventListener('keydown', esc); };
+  const dismiss = () => { if (done) return; close(); onClose && onClose(); };
+  const esc = (e) => { if (e.key === 'Escape') dismiss(); }; document.addEventListener('keydown', esc);
+  shade.addEventListener('mousedown', (e) => { if (e.target === shade) dismiss(); });
   return close;
 }
 function confirmBox(title, text, yes = 'Yes', no = 'Cancel') {
@@ -49,9 +51,134 @@ function avatar(kind, id, name, onClick) {
   api('photoGet', kind, id).then((u) => { if (u) a.replaceChildren(h('img', { src: u })); }); return a;
 }
 function pickImage() {
-  return new Promise((res) => { const i = h('input', { type: 'file', accept: 'image/*' }); i.onchange = () => { const f = i.files[0]; if (!f) return res(null);
-    const img = new Image(); img.onload = () => { const s = 256 / Math.min(img.width, img.height), w = img.width * s, hh = img.height * s; const c = document.createElement('canvas'); c.width = c.height = 256;
-      c.getContext('2d').drawImage(img, (256 - w) / 2, (256 - hh) / 2, w, hh); res(c.toDataURL('image/jpeg', .85)); }; img.src = URL.createObjectURL(f); }; i.click(); });
+  return new Promise((res) => { const i = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' } }); document.body.append(i);
+    i.addEventListener('change', () => { const f = i.files[0]; i.remove(); if (!f) return res(null);
+      const img = new Image(); img.onload = () => { const s = 256 / Math.min(img.width, img.height), w = img.width * s, hh = img.height * s; const c = document.createElement('canvas'); c.width = c.height = 256;
+        c.getContext('2d').drawImage(img, (256 - w) / 2, (256 - hh) / 2, w, hh); res(c.toDataURL('image/jpeg', .85)); }; img.onerror = () => res(null); img.src = URL.createObjectURL(f); });
+    i.click(); });
 }
 const debounce = (fn, ms = 120) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 function copyText(t) { navigator.clipboard.writeText(t).then(() => toast('Copied.')); }
+
+// ---------- icons ----------
+const SV = (d, w = 15) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('viewBox', '0 0 24 24'); e.setAttribute('width', w); e.setAttribute('height', w); e.setAttribute('fill', 'none'); e.setAttribute('stroke', 'currentColor'); e.setAttribute('stroke-width', '2'); e.setAttribute('stroke-linecap', 'round'); e.setAttribute('stroke-linejoin', 'round'); e.innerHTML = d; return e; };
+const trashSvg = () => SV('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/>');
+const editSvg = () => SV('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>');
+const eyeSvg = () => SV('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>', 16);
+const eyeOffSvg = () => SV('<path d="M17.9 17.9A10.9 10.9 0 0112 20C5 20 1 12 1 12a18.5 18.5 0 015.1-5.9M9.9 4.2A9.9 9.9 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/>', 16);
+const iconBtn = (kind, title, onClick) => h('button', { class: 'trash ' + (kind === 'edit' ? 'edit' : ''), title, onClick }, kind === 'edit' ? editSvg() : trashSvg());
+
+// ---------- show / hide password eyeball on every password box ----------
+function wrapEye(inp) {
+  if (inp.dataset.eye) return; inp.dataset.eye = '1'; const wrap = h('div', { class: 'pw' }); inp.replaceWith(wrap); wrap.append(inp);
+  const b = h('button', { class: 'eyeb', type: 'button', title: 'Show or hide', tabindex: '-1' }, eyeSvg());
+  b.addEventListener('mousedown', (e) => e.preventDefault());
+  b.addEventListener('click', () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.replaceChildren(show ? eyeOffSvg() : eyeSvg()); inp.focus(); });
+  wrap.append(b);
+}
+new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; if (n.matches && n.matches('input[type=password]')) wrapEye(n); n.querySelectorAll && n.querySelectorAll('input[type=password]').forEach(wrapEye); } }).observe(document.documentElement, { childList: true, subtree: true });
+
+// ---------- field formats ----------
+const STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', PR: 'Puerto Rico', GU: 'Guam', VI: 'U.S. Virgin Islands' };
+const STATE_BY_NAME = Object.fromEntries(Object.entries(STATES).map(([k, v]) => [v.toLowerCase(), k]));
+const stateAbbr = (v) => { const t = String(v || '').trim(); if (/^[a-z]{2}$/i.test(t)) return t.toUpperCase(); return STATE_BY_NAME[t.toLowerCase()] || t.toUpperCase(); };
+function phoneFmt(v) { let d = String(v || '').replace(/\D/g, ''); while (d[0] === '1') d = d.slice(1); d = d.slice(0, 10); if (d.length > 6) return d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6); if (d.length > 3) return d.slice(0, 3) + '-' + d.slice(3); return d; }
+const FMT = {
+  phone: phoneFmt, zip: (v) => String(v).replace(/\D/g, '').slice(0, 5),
+  state: (v) => { const t = String(v).replace(/[^a-zA-Z ]/g, '').slice(0, 20); return STATE_BY_NAME[t.trim().toLowerCase()] || (t.length <= 2 ? t.toUpperCase() : t); },
+  email: (v) => String(v).replace(/\s/g, '').toLowerCase(), city: (v) => String(v).replace(/[^a-zA-Z .'\-]/g, ''),
+  money: (v) => { const t = String(v).replace(/[^0-9.]/g, ''); const i = t.indexOf('.'); return i < 0 ? t.slice(0, 7) : t.slice(0, i + 1).slice(0, 8) + t.slice(i + 1).replace(/\./g, '').slice(0, 2); },
+  hours: (v) => { const t = FMT.money(v); return Number(t) > 24 ? '24' : t; },
+};
+const CHECK = {
+  phone: (v) => (/^\d{3}-\d{3}-\d{4}$/.test(v) ? '' : 'Phone must be 10 numbers, like 570-555-0100.'),
+  zip: (v) => (/^\d{5}$/.test(v) ? '' : 'ZIP must be 5 numbers.'),
+  state: (v) => (STATES[v] ? '' : 'State must be a 2 letter code, like PA.'),
+  email: (v) => (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v) ? '' : 'That email does not look right. Use a form like name@site.com.'),
+};
+function bindKind(inp, kind) {
+  if (!FMT[kind]) return; inp.dataset.kind = kind; inp.spellcheck = false;
+  if (kind === 'phone') { inp.inputMode = 'tel'; } if (kind === 'zip') { inp.inputMode = 'numeric'; }
+  inp.addEventListener('input', () => { const v = FMT[kind](inp.value); if (v !== inp.value) inp.value = v; });
+  inp.addEventListener('blur', () => { if (kind === 'state') { const v = stateAbbr(inp.value); if (v !== inp.value && STATES[v]) { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); } }
+    const bad = inp.value && CHECK[kind] && CHECK[kind](inp.value); inp.classList.toggle('bad', !!bad); inp.title = bad || ''; });
+}
+
+// ---------- pick-from-a-list box that also lets you add ----------
+function combo({ value = '', options, placeholder = '', onPick, onType, allowAdd = true, addWord = 'Add', cls = '', kind, onAddNew }) {
+  const inp = h('input', { value, placeholder, autocomplete: 'off', class: cls }); const wrap = h('div', { class: 'combo' }, inp); let dd = null, idx = -1, items = [];
+  const close = () => { if (dd) { dd.remove(); dd = null; } idx = -1; };
+  const choose = (it) => { close(); if (it.add) { inp.value = it.text; onAddNew && onAddNew(it.text); onPick && onPick(it.text, null, true); } else { inp.value = it.text; onPick && onPick(it.text, it.data, false); } };
+  const open = () => {
+    const t = inp.value.trim().toLowerCase(); let list = options().map((o) => (typeof o === 'string' ? { text: o } : o));
+    const seen = new Set(); list = list.filter((o) => { const k = o.text.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+    items = list.filter((o) => !t || (o.text + ' ' + (o.sub || '')).toLowerCase().includes(t)).sort((a, b) => { const ap = a.text.toLowerCase().startsWith(t) ? 0 : 1, bp = b.text.toLowerCase().startsWith(t) ? 0 : 1; return ap - bp || a.text.localeCompare(b.text); }).slice(0, 60);
+    if (allowAdd && t && !list.some((o) => o.text.toLowerCase() === t)) items.push({ add: true, text: inp.value.trim() });
+    if (!items.length) return close(); if (!dd) { dd = h('div', { class: 'dd' }); document.body.append(dd); }
+    const r = inp.getBoundingClientRect(); Object.assign(dd.style, { left: r.left + 'px', top: r.bottom + 2 + 'px', width: Math.max(r.width, 200) + 'px' });
+    dd.replaceChildren(...items.map((it, i) => h('div', { class: 'di' + (i === idx ? ' on' : '') + (it.add ? ' add' : ''), onMousedown: (e) => { e.preventDefault(); choose(it); } }, it.add ? `${addWord} "${it.text}"` : it.text, it.sub ? h('span', { class: 'hint' }, '  ' + it.sub) : null)));
+  };
+  inp.addEventListener('input', () => { idx = -1; open(); onType && onType(inp.value); });
+  inp.addEventListener('focus', open);
+  inp.addEventListener('blur', () => setTimeout(close, 120));
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!dd) open(); idx = (idx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % Math.max(items.length, 1); [...dd.children].forEach((c, i) => c.classList.toggle('on', i === idx)); e.preventDefault(); }
+    else if (e.key === 'Enter' && dd && idx >= 0) { e.preventDefault(); choose(items[idx]); } else if (e.key === 'Escape') close(); });
+  return { el: wrap, input: inp };
+}
+
+// ---------- tags: chips + list + add ----------
+function tagPicker({ tags, options, onChange, onAddNew }) {
+  const box = h('div', { class: 'tagbox' }); let cur = [...tags];
+  const draw = () => { box.replaceChildren(...cur.map((t) => h('span', { class: 'tag' }, t, h('b', { class: 'x', title: 'Remove', onClick: () => { cur = cur.filter((x) => x !== t); onChange(cur); draw(); } }, '×'))), c.el); };
+  const add = (t) => { t = t.trim(); if (!t || cur.some((x) => x.toLowerCase() === t.toLowerCase())) return; cur.push(t); onChange(cur); c.input.value = ''; draw(); c.input.focus(); };
+  const c = combo({ placeholder: 'Add a tag', options: () => options().filter((o) => !cur.some((x) => x.toLowerCase() === o.toLowerCase())), onPick: (t, _d, isNew) => { add(t); }, onAddNew: (t) => onAddNew && onAddNew(t), addWord: 'Add tag' });
+  c.input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && c.input.value.trim()) { e.preventDefault(); const t = c.input.value.trim(); const known = options().some((o) => o.toLowerCase() === t.toLowerCase()); if (!known) onAddNew && onAddNew(t); add(t); } });
+  draw(); return box;
+}
+
+// ---------- lists the user can add to (kinds, tags, jobs) ----------
+K.lists = { custom: {}, used: {} };
+async function loadLists() { K.lists = await api('listsGet'); }
+const DEF = {
+  kinds: ['House', 'Apartment', 'Store', 'Restaurant', 'Bar', 'Cafe', 'Park', 'Street', 'Warehouse', 'Office', 'School', 'Hospital', 'Church', 'Studio', 'Farm', 'Parking lot', 'Beach', 'Hotel', 'Gym', 'Factory', 'Garage', 'Rooftop', 'Forest', 'Lake', 'Bridge', 'Cemetery', 'Theater', 'Library', 'Train station', 'Airport', 'Gas station', 'Basement', 'Barn'],
+  tagsPlaces: ['Free', 'Paid', 'Permit needed', 'Parking', 'Power', 'Restrooms', 'Quiet', 'Indoor', 'Outdoor', 'Night shoot ok', 'Pet friendly', 'Wheelchair access', 'Cell service', 'Crew parking'],
+  tagsPeople: ['Reliable', 'Has truck', 'Has own gear', 'Local', 'Will travel', 'Bilingual', 'Preferred', 'Student', 'Intern', 'Do not rehire'],
+};
+const listOf = (name) => { const base = DEF[name] || []; return [...new Set([...base, ...((K.lists.custom || {})[name] || []), ...((K.lists.used || {})[name] || [])].filter(Boolean))].sort((a, b) => a.localeCompare(b)); };
+async function listAdd(name, value) { await api('listAdd', name, value); await loadLists(); }
+const jobOptions = () => { const extra = ((K.lists.custom || {}).jobs || []).concat((K.lists.used || {}).jobs || []).map((x) => { const [dept, job] = x.split('|'); return { dept, job }; });
+  return [...JOBS, ...extra].filter((x) => x.job); };
+const deptOptions = () => [...new Set([...DEPTS, ...((K.lists.custom || {}).depts || []), ...((K.lists.used || {}).depts || [])].filter(Boolean))].sort();
+function jobFields(j, onChange) {
+  const dept = combo({ value: j.dept || '', options: deptOptions, placeholder: 'Department', addWord: 'Add department', onType: (v) => { j.dept = v; j.deptManual = true; onChange(); }, onPick: (v) => { j.dept = v; j.deptManual = true; onChange(); }, onAddNew: (v) => listAdd('depts', v) });
+  const job = combo({ value: j.position || '', options: () => jobOptions().map((x) => ({ text: x.job, sub: x.dept, data: x })), placeholder: 'Type a job, like 1st AC', addWord: 'Add job',
+    onType: (v) => { j.position = v; const m = jobOptions().find((x) => x.job.toLowerCase() === v.trim().toLowerCase()); if (m && !j.deptManual) { j.dept = m.dept; dept.input.value = m.dept; } onChange(); },
+    onPick: (v, data) => { j.position = v; if (data && (!j.deptManual || !j.dept)) { j.dept = data.dept; dept.input.value = data.dept; } onChange(); },
+    onAddNew: (v) => { listAdd('jobs', (j.dept || '') + '|' + v); } });
+  job.input.addEventListener('blur', () => { const v = job.input.value.trim(); if (v && !jobOptions().some((x) => x.job.toLowerCase() === v.toLowerCase())) listAdd('jobs', (j.dept || '') + '|' + v); });
+  return { job: job.el, dept: dept.el };
+}
+
+// ---------- unsaved changes ----------
+K.guard = null;
+const alwaysSave = () => localStorage.getItem('always_save') === '1';
+async function leaveOk() {
+  const g = K.guard; if (!g || !g.dirty()) { K.guard = null; return true; }
+  if (alwaysSave()) { const ok = await g.save(); if (ok) K.guard = null; return ok; }
+  return new Promise((res) => { let close; const done = (v) => { close(); res(v); };
+    close = modal('Save your changes?', h('div', {}, h('p', { class: 'sub' }, 'You changed something and have not saved it yet.'),
+      h('div', { class: 'btns', style: { flexWrap: 'wrap' } }, h('button', { class: 'go', onClick: async () => { const ok = await g.save(); if (ok) { K.guard = null; done(true); } else done(false); } }, 'Yes, save'),
+        h('button', { class: 'ob2', onClick: () => { localStorage.setItem('always_save', '1'); g.save().then((ok) => { if (ok) { K.guard = null; done(true); } else done(false); }); } }, 'Yes, always'),
+        h('button', { class: 'ob2', onClick: () => { K.guard = null; done(true); } }, 'No, leave without saving'), h('a', { class: 'lnk', onClick: () => done(false) }, 'Stay here')),
+      h('div', { class: 'hint' }, '"Yes, always" saves for you each time. You can turn that off in Settings.')), { onClose: () => res(false) }); });
+}
+setInterval(async () => { const g = K.guard; if (g && g.dirty() && document.body.contains(g.root)) { const ok = await g.save(true); if (ok) toast('Saved automatically.'); } }, 15 * 60 * 1000);
+// dim save button until something changes
+function dirtyBar({ root, snap, save, btn }) {
+  let base = snap(); const dirty = () => snap() !== base;
+  const paint = () => { const d = dirty(); btn.disabled = !d; btn.classList.toggle('mute', !d); };
+  const g = { root, dirty, save: async (quiet) => { const ok = await save(quiet); if (ok) { base = snap(); paint(); } return ok; }, paint };
+  root.addEventListener('input', () => setTimeout(paint, 0)); root.addEventListener('change', () => setTimeout(paint, 0)); root.addEventListener('click', () => setTimeout(paint, 0));
+  K.guard = g; paint(); return g;
+}

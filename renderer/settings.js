@@ -17,10 +17,21 @@ async function pageSettings() {
     const o = h('input', { type: 'password', placeholder: 'Current password' }), n = h('input', { type: 'password', placeholder: 'New password' }); const m = strengthMeter(); const e = h('div', { class: 'err' }); n.addEventListener('input', () => m.set(n.value));
     pwBox.append(h('div', { class: 'row' }, o, n), m.el, e, h('div', { class: 'btns', style: { marginTop: 0 } }, h('button', { class: 'go sm', onClick: async () => { const r = await api('changePassword', o.value, n.value, false); if (!r.ok) { e.textContent = r.error; return; } showKey(r.recoveryKey, 'Password changed. Here is your new recovery key.'); } }, 'Change password'),
       h('button', { class: 'ob2 sm', onClick: async () => { const pw = await askBox('New recovery key', 'Type your password to make a new key', ''); if (!pw) return; const r = await api('newRecoveryKey', pw); if (!r.ok) return toast(r.error); showKey(r.recoveryKey, 'Here is your new recovery key. The old one no longer works.'); } }, 'Make a new recovery key'),
-      h('button', { class: 'ob2 sm', onClick: async () => { await api('lock'); K.status = await api('status'); start(); } }, 'Lock now')), h('div', { class: 'hint', style: { marginTop: '8px' } }, RK_WORDS));
+      h('button', { class: 'ob2 sm', onClick: () => lockNow(false) }, 'Lock now'), h('button', { class: 'ob2 sm', onClick: () => lockNow(true) }, 'Log out')), h('div', { class: 'hint', style: { marginTop: '8px' } }, RK_WORDS));
   }
+  const lists = h('div', {}); const lq = h('input', { placeholder: 'Search my lists' });
+  const LN = [['kinds', 'Place kinds'], ['tagsPlaces', 'Place tags'], ['tagsPeople', 'People tags'], ['jobs', 'Jobs I added'], ['depts', 'Departments I added']];
+  const drawLists = () => { const t = lq.value.toLowerCase(); lists.replaceChildren(...LN.map(([k, title]) => { const items = ((K.lists.custom || {})[k] || []).slice().sort((a, b) => a.localeCompare(b)).filter((x) => !t || x.toLowerCase().includes(t)); const add = h('input', { placeholder: 'Add to this list', style: { maxWidth: '260px' } });
+    const doAdd = async () => { const v = add.value.trim(); if (v) { await listAdd(k, k === 'jobs' ? '|' + v : v); drawLists(); } };
+    add.addEventListener('keydown', (e) => e.key === 'Enter' && doAdd());
+    return h('div', { class: 'card' }, h('b', {}, title), h('div', { class: 'tags' }, items.length ? items.map((x) => h('span', { class: 'tag' }, x.replace(/^\|/, '').replace('|', '  ·  '), h('b', { class: 'x', title: 'Remove', onClick: async () => { await api('listRemove', k, x); await loadLists(); drawLists(); } }, '×'))) : h('span', { class: 'hint' }, 'Nothing added yet. The standard list is always there.')),
+      h('div', { class: 'btns', style: { marginTop: 4 } }, add, h('button', { class: 'ob2 sm', onClick: doAdd }, 'Add'))); })); };
+  lq.addEventListener('input', drawLists); drawLists();
+  const alw = h('input', { type: 'checkbox', checked: alwaysSave() ? true : null, onChange: (e) => localStorage.setItem('always_save', e.target.checked ? '1' : '0') });
   return h('div', { class: 'page' }, h('div', { class: 'eye' }, 'Settings'), h('h2', {}, 'Settings and About'), h('div', { class: 'scroll' },
     h('h3', { class: 'l' }, 'Look'), look, h('h3', { class: 'l' }, 'Password and key'), pwBox,
+    h('h3', { class: 'l' }, 'Saving'), h('label', { class: 'cb' }, alw, 'Always save my changes when I leave a page, without asking'), h('div', { class: 'hint' }, 'Komanda also saves open changes by itself every 15 minutes.'),
+    h('h3', { class: 'l' }, 'My lists'), h('div', { class: 'hint', style: { marginBottom: '6px' } }, 'Kinds, tags, jobs and departments you added. Remove one here if you typed it by mistake.'), lq, lists,
     h('h3', { class: 'l' }, 'Your other apps'), apps.map((a) => h('div', { class: 'pl' }, h('span', { class: 'dot ' + (a.found ? '' : 'amber') }), h('div', { class: 't' }, h('b', {}, a.name), h('span', { class: 'p' }, a.found ? 'Found on this PC' : 'Not found on this PC')), a.found ? h('a', { onClick: () => api('openApp', a.path) }, 'Open') : h('a', { onClick: () => api('openUrl', a.page) }, 'Get it'))),
     h('div', { class: 'hint' }, 'All EF apps share one people book, so a person you add in one shows up in the others.'),
     h('h3', { class: 'l' }, 'About'), h('div', { class: 'card' }, h('div', { class: 'head' }, h('img', { src: 'logo.png', style: { height: '54px' } }), h('div', {}, h('h3', {}, 'EF Komanda'), h('div', { class: 'hint' }, `Version ${about.version}  ·  Made by Eyal Filkovsky`))),

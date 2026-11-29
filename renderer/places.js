@@ -11,33 +11,65 @@ async function pagePlaces() {
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); }));
   return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: () => go('place', 'new') }, '+ Add place'), lv.custom), lv.el);
 }
+function suggestBox(inp, onPick) {
+  let dd = null, tok = 0; const close = () => { if (dd) { dd.remove(); dd = null; } };
+  const show = (items, msg) => { if (!dd) { dd = h('div', { class: 'dd' }); document.body.append(dd); } const r = inp.getBoundingClientRect(); Object.assign(dd.style, { left: r.left + 'px', top: r.bottom + 2 + 'px', width: Math.max(r.width, 320) + 'px' });
+    dd.replaceChildren(...(msg ? [h('div', { class: 'di hint' }, msg)] : items.map((it) => h('div', { class: 'di', onMousedown: (e) => { e.preventDefault(); close(); onPick(it); } }, [it.name, it.street, it.city, [stateAbbr(it.state), it.zip.slice(0, 5)].filter(Boolean).join(' ')].filter(Boolean).join(', '))))); };
+  const run = debounce(async () => { const t = inp.value.trim(); if (t.length < 4 || document.activeElement !== inp) return close(); const my = ++tok; const r = await api('addressSuggest', t); if (my !== tok) return;
+    if (r === null) return show([], 'Suggestions need an internet connection. You can still type the address.'); if (!r.length) return close(); show(r); }, 350);
+  inp.addEventListener('input', run); inp.addEventListener('blur', () => setTimeout(close, 150)); inp.addEventListener('keydown', (e) => e.key === 'Escape' && close());
+}
 async function pagePlace(id) {
   const isNew = id === 'new'; const L = isNew ? { name: '', address: '', city: '', state: '', zip: '', type: '', tags: '', notes: '', contacts: [], usedOn: [] } : await api('locationGet', id);
   if (!L) return h('div', { class: 'empty' }, 'Place not found.');
-  const F = (label, key, o = {}) => h('div', { class: 'f' }, h('label', {}, label), o.area ? h('textarea', { value: L[key] || '', onInput: (e) => (L[key] = e.target.value) }) : h('input', { value: L[key] || '', onInput: (e) => (L[key] = e.target.value) }));
-  const err = h('div', { class: 'err' });
-  const contacts = h('div', {});
+  let pendingPhoto = null; const inputs = {};
+  const F = (label, key, o = {}) => { const inp = o.area ? h('textarea', { value: L[key] || '' }) : h('input', { value: L[key] || '', placeholder: o.ph || '' }); inputs[key] = inp; if (o.kind) bindKind(inp, o.kind); inp.addEventListener('input', () => { L[key] = inp.value; });
+    if (o.suggest) suggestBox(inp, (it) => fill(it, key)); return h('div', { class: 'f' }, h('label', {}, label), inp); };
+  const setField = (key, v) => { L[key] = v; if (inputs[key]) { inputs[key].value = v; inputs[key].dispatchEvent(new Event('input', { bubbles: true })); } };
+  function fill(it, from) { if (it.name && (from === 'name' || !L.name)) setField('name', it.name); if (it.street) setField('address', it.street); setField('city', it.city); setField('state', stateAbbr(it.state)); setField('zip', String(it.zip || '').replace(/\D/g, '').slice(0, 5)); if (!it.name && !L.name) setField('name', it.street); }
+  const err = h('div', { class: 'err' }); const contacts = h('div', {});
+  const reload = async () => { const d = await api('locationGet', id); L.contacts = d.contacts; drawContacts(); };
   function drawContacts() {
     contacts.replaceChildren(...(L.contacts.length ? L.contacts.map((c) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, c.name), h('span', { class: 'p' }, `${c.label || 'Contact'}  ·  ${c.phone || ''}${c.note ? '  ·  ' + c.note : ''}`)),
-      h('a', { onClick: () => go('person', c.person_id) }, 'Open'), h('a', { onClick: async () => { const lb = await askBox('Role at this place', 'Role (owner, manager, neighbor)', c.label); if (lb != null) { await api('contactUpdate', c.id, lb, c.note); go('place', id); } } }, 'Change'),
-      h('button', { class: 'trash', title: 'Remove contact', onClick: async () => { await api('contactRemove', c.id); go('place', id); } }, '🗑'))) : [h('div', { class: 'hint' }, 'No contacts yet.')]));
+      h('a', { onClick: () => go('person', c.person_id) }, 'Open'), h('a', { onClick: async () => { const lb = await askBox('Role at this place', 'Role (owner, manager, neighbor)', c.label); if (lb != null) { await api('contactUpdate', c.id, lb, c.note); await reload(); } } }, 'Change'),
+      h('button', { class: 'trash', title: 'Remove contact', onClick: async () => { await api('contactRemove', c.id); await reload(); } }, trashSvg()))) : [h('div', { class: 'hint' }, 'No contacts yet.')]));
   }
   async function addContact() {
     const people = await api('peopleAll'); const inp = h('input', { placeholder: 'Type a name' }); const lb = h('input', { placeholder: 'Role: owner, manager, neighbor' }); const list = h('div', { style: { maxHeight: '200px', overflow: 'auto', marginTop: '6px' } }); let pick = null, close;
     const dr = () => { const t = inp.value.toLowerCase(); list.replaceChildren(...people.filter((p) => !t || p.search.includes(t)).slice(0, 30).map((p) => h('div', { class: 'pl', style: { cursor: 'pointer', outline: pick === p ? '1px solid var(--accent)' : 'none' }, onClick: () => { pick = p; dr(); } }, h('div', { class: 't' }, h('b', {}, p.name), h('span', { class: 'p' }, p.phone))))); };
     inp.addEventListener('input', () => { pick = null; dr(); }); dr();
     close = modal('Add a contact', h('div', {}, inp, list, h('div', { class: 'f', style: { marginTop: '8px' } }, h('label', {}, 'Role'), lb), h('div', { class: 'hint' }, 'Not in the list? Type the name and press Add. A new person is made for you.'),
-      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { const r = await api('contactAdd', { locationId: id, personId: pick && pick.id, newName: inp.value.trim(), label: lb.value }); if (r.ok === false) return toast(r.error); close(); go('place', id); } }, 'Add'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))));
+      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { const r = await api('contactAdd', { locationId: id, personId: pick && pick.id, newName: inp.value.trim(), label: lb.value }); if (r.ok === false) return toast(r.error); close(); await reload(); } }, 'Add'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))));
   }
   drawContacts();
-  async function save() { err.textContent = ''; if (!L.name.trim()) { err.textContent = 'Type a name for the place.'; return; } const r = await api('locationSave', { id: L.id || undefined, name: L.name.trim(), address: L.address, city: L.city, state: L.state, zip: L.zip, type: L.type, tags: L.tags, notes: L.notes });
-    if (!r.ok) { err.textContent = r.error; return; } toast('Saved.'); go('place', r.id); }
-  return h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('places') }, '‹ Places'),
-    h('div', { class: 'head' }, isNew ? h('div', { class: 'avatar' }, '+') : avatar('location', id, L.name, async () => { const u = await pickImage(); if (u) { await api('photoSet', 'location', id, u); go('place', id); } }),
-      h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, isNew ? 'New place' : 'Place'), h('h2', {}, isNew ? 'Add a place' : L.name)),
-      isNew ? null : h('button', { class: 'trash', title: 'Delete place', onClick: async () => { if (await confirmBox('Delete this place?', `${L.name} will be removed for good${L.usedOn.length ? ' and taken off ' + plural(L.usedOn.length, 'project') : ''}. The contacts stay in your book.`, 'Delete for good')) { await api('locationDelete', id); go('places'); } } }, '🗑')),
-    h('div', { class: 'scroll' }, F('Name', 'name'), F('Street address', 'address'), h('div', { class: 'row' }, F('City', 'city'), F('State', 'state'), F('ZIP', 'zip')), h('div', { class: 'row' }, F('Kind (house, store, park)', 'type'), F('Tags (commas)', 'tags')), F('Notes (parking, power, rules)', 'notes', { area: true }),
-      isNew ? null : h('div', {}, h('h3', { class: 'l' }, 'Contacts'), contacts, h('button', { class: 'ob2 sm', onClick: addContact }, '+ Add a contact'),
+  const kindBox = combo({ value: L.type || '', options: () => listOf('kinds'), placeholder: 'Pick or type a kind', addWord: 'Add kind', onType: (v) => { L.type = v; }, onPick: (v) => { L.type = v; dirtyNow(); }, onAddNew: (v) => listAdd('kinds', v) });
+  const dirtyNow = () => K.guard && K.guard.paint && K.guard.paint();
+  const tagsBox = tagPicker({ tags: String(L.tags || '').split(',').map((x) => x.trim()).filter(Boolean), options: () => listOf('tagsPlaces'), onChange: (t) => { L.tags = t.join(', '); dirtyNow(); }, onAddNew: (t) => listAdd('tagsPlaces', t) });
+  function problem() {
+    if (!L.name.trim()) return 'Type a name for the place.'; const st = stateAbbr(L.state);
+    if (L.state && !STATES[st]) return 'State: ' + CHECK.state(st); if (L.zip && CHECK.zip(L.zip)) return 'ZIP: ' + CHECK.zip(L.zip); return '';
+  }
+  async function save(quiet) {
+    err.textContent = ''; L.state = stateAbbr(L.state); const bad = problem(); if (bad) { err.textContent = bad; return false; }
+    if (L.type && !listOf('kinds').some((k) => k.toLowerCase() === L.type.toLowerCase())) await listAdd('kinds', L.type);
+    const r = await api('locationSave', { id: L.id || (isNew ? undefined : id), name: L.name.trim(), address: L.address, city: L.city, state: L.state, zip: L.zip, type: L.type, tags: L.tags, notes: L.notes });
+    if (!r.ok) { err.textContent = r.error; return false; }
+    if (pendingPhoto) { await api('photoSet', 'location', r.id, pendingPhoto); pendingPhoto = null; }
+    if (isNew) { K.guard = null; toast('Saved.'); go('place', r.id); return true; }
+    if (!quiet) toast('Saved.'); loadLists(); return true;
+  }
+  const saveBtn = h('button', { class: 'go mute', disabled: true, onClick: () => K.guard.save() }, 'Save');
+  const head = h('div', { class: 'head' }, isNew ? h('div', { class: 'avatar', title: 'Click to add a picture', onClick: async () => { const u = await pickImage(); if (u) { pendingPhoto = u; head.querySelector('.avatar').replaceChildren(h('img', { src: u })); dirtyNow(); } } }, '+')
+      : avatar('location', id, L.name, async () => { const u = await pickImage(); if (u) { await api('photoSet', 'location', id, u); head.querySelector('.avatar').replaceChildren(h('img', { src: u })); toast('Picture saved.'); } }),
+    h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, isNew ? 'New place' : 'Place'), h('h2', {}, isNew ? 'Add a place' : L.name), h('div', { class: 'hint' }, 'Click the picture to ' + (isNew ? 'add one.' : 'change it.'))),
+    isNew ? null : iconBtn('trash', 'Delete place', async () => { if (await confirmBox('Delete this place?', `${L.name} will be removed for good${L.usedOn.length ? ' and taken off ' + plural(L.usedOn.length, 'project') + ': ' + L.usedOn.map((u) => u.name).join(', ') : ''}. The contacts stay in your book.`, 'Delete for good')) { await api('locationDelete', id); K.guard = null; go('places'); } }));
+  const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('places') }, '‹ Places'), head,
+    h('div', { class: 'scroll' }, F('Name', 'name', { suggest: true, ph: 'Start typing a place or an address' }), F('Street address', 'address', { suggest: true }), h('div', { class: 'row' }, F('City', 'city', { kind: 'city' }), F('State', 'state', { kind: 'state', ph: 'PA' }), F('ZIP', 'zip', { kind: 'zip', ph: '18503' })),
+      h('div', { class: 'row' }, h('div', { class: 'f' }, h('label', {}, 'Kind (house, store, park)'), kindBox.el), h('div', { class: 'f' }, h('label', {}, 'Tags'), tagsBox)), F('Notes (parking, power, rules)', 'notes', { area: true }),
+      isNew ? h('div', { class: 'hint' }, 'Save first. Then you can add contacts.') : h('div', {}, h('h3', { class: 'l' }, 'Contacts'), contacts, h('button', { class: 'ob2 sm', onClick: addContact }, '+ Add a contact'),
         h('h3', { class: 'l' }, 'Used on'), L.usedOn.length ? L.usedOn.map((u) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, u.name), h('span', { class: 'p' }, plural(u.days, 'day'))), h('a', { onClick: () => go('project', u.pid) }, 'Open project'))) : h('div', { class: 'hint' }, 'Not used on a project yet.'))),
-    err, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: save }, 'Save'), h('a', { class: 'lnk', onClick: () => go('places') }, 'Cancel')));
+    err, h('div', { class: 'btns' }, saveBtn, h('a', { class: 'lnk', onClick: () => go('places') }, 'Back to places')));
+  page.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!saveBtn.disabled) K.guard.save(); } });
+  dirtyBar({ root: page, btn: saveBtn, save, snap: () => JSON.stringify(norm({ n: L.name, a: L.address, c: L.city, s: L.state, z: L.zip, t: L.type, g: L.tags, o: L.notes, p: !!pendingPhoto })) });
+  return page;
 }

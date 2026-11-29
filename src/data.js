@@ -1,5 +1,6 @@
 // People, projects, locations and history.
 const C = require('./crypto');
+const DBm = require('./db');
 const core = require('./core');
 const { state } = core;
 const db = () => state.db;
@@ -52,7 +53,6 @@ function peopleAll({ archived = false } = {}) {
       row.union = [...new Set(js.map((j) => (un[j.id] || {}).status).filter(Boolean))].join(', ');
       const rt = pf.rates || {}; const first = js.find((j) => rt[j.id] && rt[j.id].amount);
       row.dayRate = first ? (rt[first.id].type === 'hourly' ? rt[first.id].amount * (rt[first.id].dayLen || 10) : rt[first.id].amount) : '';
-      row.avail = (pf.business || {}).blocked || [];
     }
     row.search = [row.name, row.phone, row.email, row.jobsText, row.projects.join(' '), row.locRoles.map((x) => x.place + ' ' + x.label).join(' '), row.city, row.state, row.zip, (row.tags || []).join(' ')].join(' ').toLowerCase();
     return row;
@@ -101,8 +101,11 @@ function personSave(p, baseChange) {
       });
       for (const jid of have) if (!keep.has(jid)) run('DELETE FROM jobs WHERE id=?', jid);
     }
-    if (p.profile && state.dk) core.setProfile(id, p.profile);
-    return { ok: true, id };
+    if (p.profile && state.dk) {
+      for (const j of p.jobs || []) if (j.tk && j.id) for (const m of ['unions', 'rates']) if (p.profile[m] && p.profile[m][j.tk]) { p.profile[m][j.id] = p.profile[m][j.tk]; delete p.profile[m][j.tk]; }
+      core.setProfile(id, p.profile);
+    }
+    return { ok: true, id, jobs: (p.jobs || []).map((j) => j.id || null), change_no: one('SELECT change_no FROM people WHERE id=?', id).change_no };
   });
 }
 
@@ -116,9 +119,24 @@ function personDelete(id) {
   return { ok: true };
 }
 function personUsage(id) {
-  return { places: q(`SELECT l.name FROM location_contacts lc JOIN locations l ON l.id=lc.location_id WHERE lc.person_id=?`, id).map((x) => x.name),
-    projects: q(`SELECT DISTINCT p.name FROM history h JOIN productions p ON p.id=h.production_id WHERE h.person_id=?`, id).map((x) => x.name) };
+  const roles = q(`SELECT p.name AS project, h.position, h.dept FROM history h JOIN productions p ON p.id=h.production_id WHERE h.person_id=? ORDER BY p.name`, id);
+  const places = q(`SELECT l.name, lc.label FROM location_contacts lc JOIN locations l ON l.id=lc.location_id WHERE lc.person_id=?`, id);
+  return { places: places.map((x) => x.name), placeRoles: places, projects: [...new Set(roles.map((x) => x.project))], roles };
 }
+function archivedCount() { return one('SELECT COUNT(*) c FROM people WHERE archived=1').c; }
+// lists the user can add to
+function listsGet() {
+  const custom = DBm.getJSON(state.db, 'user_lists', {});
+  const used = { kinds: [], tagsPlaces: [], jobs: [], depts: [], tagsPeople: [] };
+  used.kinds = [...new Set(q("SELECT DISTINCT type FROM locations WHERE type<>''").map((r) => r.type))];
+  used.tagsPlaces = [...new Set(q("SELECT tags FROM locations WHERE tags<>''").flatMap((r) => r.tags.split(',').map((x) => x.trim()).filter(Boolean)))];
+  used.jobs = q("SELECT DISTINCT dept, position FROM jobs WHERE position<>''").map((r) => (r.dept || '') + '|' + r.position);
+  used.depts = [...new Set(q("SELECT DISTINCT dept FROM jobs WHERE dept<>''").map((r) => r.dept))];
+  if (state.dk) used.tagsPeople = [...new Set(peopleAll().flatMap((p) => p.tags || []))];
+  return { custom, used };
+}
+function listAdd(name, value) { const c = DBm.getJSON(state.db, 'user_lists', {}); c[name] = [...new Set([...(c[name] || []), String(value).trim()])].filter(Boolean); DBm.setJSON(state.db, 'user_lists', c); return { ok: true }; }
+function listRemove(name, value) { const c = DBm.getJSON(state.db, 'user_lists', {}); c[name] = (c[name] || []).filter((x) => x !== value); DBm.setJSON(state.db, 'user_lists', c); return { ok: true }; }
 
 // ---------- history (a person's roles on a project) ----------
 function historyOfPerson(pid) {
@@ -330,4 +348,4 @@ function ask(text) {
 
 module.exports = { fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
   decorateHistory, costOf, projectsAll, projectGet, projectSave, projectDelete, dayAdd, dayRemove, projectPlaceAdd, projectPlaceRemove, projectPlaceDays, projectCosts, placeCostSet,
-  locationsAll, locationGet, locationSave, locationDelete, contactAdd, contactUpdate, contactRemove, ask, q, one, run, tx, uid, now, isCast, pattern };
+  archivedCount, listsGet, listAdd, listRemove, locationsAll, locationGet, locationSave, locationDelete, contactAdd, contactUpdate, contactRemove, ask, q, one, run, tx, uid, now, isCast, pattern };

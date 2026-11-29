@@ -15,15 +15,24 @@ async function restoreFlow() {
       if (await confirmBox('Replace what you have?', `This backup was made ${fdate(p.created)}. It has ${plural(p.people, 'person', 'people')}, ${plural(p.projects, 'project')} and ${plural(p.locations, 'place')}. Your current book is saved to a safety copy first.`, 'Replace')) {
         const r = await api('restoreApply', f.file, sec.value, rec); if (r.ok) { toast('Restored. A safety copy of the old book was saved.'); start(); } else toast(r.error); } } }, 'Look inside'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))));
 }
+function placeRow(p, redraw, { compact } = {}) {
+  const edit = async () => {
+    let name = p.name, dir = p.path; let close; const nm = h('input', { value: name }); const pth = h('div', { class: 'rk', style: { fontSize: '13px', textAlign: 'left', user: 'select', margin: '4px 0' } }, dir);
+    close = modal('Edit backup place', h('div', {}, h('div', { class: 'f' }, h('label', {}, 'Name'), nm), h('label', {}, 'Folder'), pth,
+      h('button', { class: 'ob2 sm', onClick: async () => { const r = await api('backupPlaceMove', p.id); if (r.ok) { const o = await api('backupOverview'); const q = o.places.find((x) => x.id === p.id); if (q) { dir = q.path; pth.textContent = dir; p.path = dir; } } else if (!r.cancelled) toast(r.error || 'That folder cannot be used.'); } }, 'Choose another folder'),
+      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { await api('backupPlaceChange', p.id, { name: nm.value.trim() || p.name }); close(); redraw(); } }, 'Save'), h('a', { class: 'lnk', onClick: () => { close(); redraw(); } }, 'Close'))));
+  };
+  const del = async () => { if (await confirmBox('Stop using this place?', 'Komanda stops saving backups there. The files already in the folder stay.', 'Stop using')) { await api('backupPlaceRemove', p.id); redraw(); } };
+  return h('div', { class: 'pl' }, h('span', { class: 'dot ' + p.color }), h('div', { class: 't' }, h('b', {}, p.name), h('span', { class: 'p' }, p.path), compact ? null : h('span', { class: 'p' }, p.text + (p.count ? `  ·  ${plural(p.count, 'copy', 'copies')} kept` : ''))),
+    compact ? null : h('a', { onClick: async () => { const fs = await api('backupPlaceFiles', p.id); if (fs[0]) api('showFile', fs[0].full); else api('showFile', p.path); } }, 'Show folder'),
+    iconBtn('edit', 'Edit this place', edit), iconBtn('trash', 'Remove this place (files stay)', del));
+}
 async function pageBackups() {
   const o = await api('backupOverview'); const page = h('div', { class: 'page' }); const sc = o.schedule;
   const btnNow = h('button', { class: 'go', disabled: !o.places.length || !o.hasKey, onClick: async () => { btnNow.disabled = true; btnNow.textContent = 'Backing up...'; const r = await api('backupNow'); if (r.ok) toast('Backup saved.'); else toast(r.error || (r.results || []).map((x) => x.error).filter(Boolean)[0] || 'Backup failed.'); go('backups'); } }, 'Back up now');
   page.append(h('div', { class: 'head' }, h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, 'Backups'), h('h2', {}, 'Keep your book safe'), h('p', { class: 'sub' }, o.lastAny ? 'Last backup: ' + new Date(o.lastAny).toLocaleString() : 'No backup yet.')), btnNow),
     h('div', { class: 'scroll' }, !o.hasKey ? h('div', { class: 'note' }, 'Backups are locked with your password. Make a password in Settings first.') : null,
-      h('h3', { class: 'l' }, 'Backup places'), o.places.length ? o.places.map((p) => h('div', { class: 'pl' }, h('span', { class: 'dot ' + p.color }), h('div', { class: 't' }, h('b', {}, p.name), h('span', { class: 'p' }, p.path), h('span', { class: 'p' }, p.text + (p.count ? `  ·  ${plural(p.count, 'copy', 'copies')} kept` : ''))),
-        h('a', { onClick: async () => { const n = await askBox('Rename backup place', 'Name', p.name); if (n) { await api('backupPlaceChange', p.id, { name: n }); go('backups'); } } }, 'Rename'),
-        h('a', { onClick: async () => { const fs = await api('backupPlaceFiles', p.id); if (fs[0]) api('showFile', fs[0].full); else api('showFile', p.path); } }, 'Show folder'),
-        h('button', { class: 'trash', title: 'Remove place (files stay)', onClick: async () => { if (await confirmBox('Stop using this place?', 'Komanda stops saving backups there. The files already in the folder stay.', 'Stop using')) { await api('backupPlaceRemove', p.id); go('backups'); } } }, '🗑'))) : h('div', { class: 'hint' }, 'No backup places yet.'),
+      h('h3', { class: 'l' }, 'Backup places'), o.places.length ? o.places.map((p) => placeRow(p, () => { go('backups'); refreshSide(); })) : h('div', { class: 'hint' }, 'No backup places yet.'),
       h('button', { class: 'ob2 sm', onClick: async () => { await need(await api('backupPlaceAdd'), () => go('backups')); } }, '+ Add a backup place'),
       h('h3', { class: 'l' }, 'When'), h('div', { class: 'card' }, h('div', { class: 'row', style: { alignItems: 'end' } }, h('div', {}, h('label', {}, 'How often'), h('select', { id: 'freq' }, [['daily', 'Every day'], ['weekly', 'Every Sunday']].map(([v, t]) => h('option', { value: v, selected: sc.freq === v ? true : null }, t)))), h('div', {}, h('label', {}, 'Time'), h('input', { type: 'time', id: 'tm', value: sc.time })),
         h('div', { style: { paddingBottom: '9px' } }, h('label', { class: 'cb' }, h('input', { type: 'checkbox', id: 'onclose', checked: sc.onClose ? true : null }), 'Also when I close Komanda')),

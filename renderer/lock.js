@@ -33,11 +33,12 @@ function showSetup(step = 0, ctx = {}) {
         h('button', { class: 'ob2', onClick: () => printKey(ctx.rk) }, 'Print')),
       h('div', { class: 'note', style: { marginTop: '12px' } }, RK_WORDS), h('label', { class: 'cb' }, ck, 'I saved my recovery key.'), h('div', { class: 'btns' }, go));
   } else if (step === 2) {
-    const list = h('div', {}); const draw = async () => { const o = await api('backupOverview'); list.replaceChildren(...o.places.map((p) => h('div', { class: 'pl' }, h('span', { class: 'dot ' + p.color }), h('div', { class: 't' }, h('b', {}, p.name), h('span', { class: 'p' }, p.path))))); };
+    const list = h('div', {}); const draw = async () => { const o = await api('backupOverview'); list.replaceChildren(...(o.places.length ? o.places.map((p) => placeRow(p, draw, { compact: true })) : [h('div', { class: 'hint' }, 'No backup place yet.')])); };
     pane = h('div', { class: 'pane' }, h('div', { class: 'eye' }, 'Step 3 of 4'), h('h2', {}, 'Pick a backup place'),
-      h('p', { class: 'sub' }, 'Backups are locked files. Pick a folder on another drive, a USB stick, or a cloud folder like OneDrive. You can add more later.'), list,
+      h('p', { class: 'sub' }, 'Backups are locked files. We picked a folder in your Documents. You can change it, remove it, or add more, like a USB stick or a cloud folder such as OneDrive.'), list,
       h('button', { class: 'ob2', onClick: async () => { await need(await api('backupPlaceAdd')); draw(); } }, '+ Add a backup place'),
-      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => showSetup(3) }, 'Next'), h('a', { class: 'lnk', onClick: () => showSetup(3) }, 'Do this later'))); draw();
+      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => showSetup(3) }, 'Next'), h('a', { class: 'lnk', onClick: () => showSetup(3) }, 'Do this later')));
+    (async () => { const o = await api('backupOverview'); if (!o.places.length && !ctx.noDefault) await api('backupPlaceDefault'); draw(); })();
   } else {
     pane = h('div', { class: 'pane' }, h('div', { class: 'eye' }, 'Step 4 of 4'), h('h2', {}, 'Bring your people in'),
       h('p', { class: 'sub' }, 'Pick a file with your contacts. It can be a CSV file, a vCard file, or a contacts file from another EF app. You can also do this later on the Backups page.'),
@@ -48,7 +49,7 @@ function showSetup(step = 0, ctx = {}) {
   mount(setupFrame(step, SETUP_STEPS, pane));
 }
 function printKey(rk) {
-  const w = window.open('', '_blank'); if (!w) return; w.document.write(`<pre style="font:22px monospace;padding:30px">EF Komanda recovery key\n\n${rk}\n\n${RK_WORDS}</pre>`); w.document.close(); w.print();
+  api('printHtml', `<html><body style="font:16px Arial,sans-serif;padding:30px"><h2>EF Komanda recovery key</h2><p style="font:22px 'Courier New',monospace;letter-spacing:1px;word-break:break-all">${rk}</p><p>${RK_WORDS}</p><p>Keep this page somewhere safe.</p></body></html>`, 'Print recovery key');
 }
 function showUnlock() {
   const pw = h('input', { type: 'password', placeholder: 'Password', autofocus: true }); const e = h('div', { class: 'err' });

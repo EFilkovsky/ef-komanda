@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const APPS = [
   { id: 'callsheet', name: 'EF Call Sheet Studio', folders: ['EF Call Sheet Studio', 'EF CallSheet Studio', 'EF Call Sheet'], exes: ['EF Call Sheet Studio.exe', 'EF CallSheetStudio.exe'], page: 'https://www.eyalf.com/efcallsheet.html' },
+  { id: 'imagetool', name: 'EF Image Tool', folders: ['EF Image Tool', 'EF ImageTool'], exes: ['EF Image Tool.exe', 'EF ImageTool.exe'], page: 'https://www.eyalf.com' },
   { id: 'wrangler', name: 'EF Wrangler', folders: ['EF Wrangler', 'EF Data Wrangle'], exes: ['EF Wrangler.exe', 'EF Data Wrangle.exe'], page: 'https://www.eyalf.com' },
 ];
 function roots() { const e = process.env; return [e.LOCALAPPDATA && path.join(e.LOCALAPPDATA, 'Programs'), e.ProgramFiles, e['ProgramFiles(x86)'], e.LOCALAPPDATA].filter(Boolean); }

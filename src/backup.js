@@ -121,6 +121,12 @@ function overview() {
 }
 function placeAdd(name, dir) { const pl = places(); const id = C.uuid(); pl.push({ id, name: name || path.basename(dir) || 'Backup place', path: dir }); savePlaces(pl); return { ok: true, id }; }
 function placeChange(id, patch) { savePlaces(places().map((p) => (p.id === id ? { ...p, ...patch } : p))); return { ok: true }; }
+const defaultDir = () => path.join(process.env.USERPROFILE || os.homedir(), 'Documents', 'EF Tools Backups');
+function placeDefault() {
+  const dir = defaultDir(); try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return { ok: false, error: 'Could not make the folder ' + dir + '. ' + e.message }; }
+  const have = places().find((p) => p.path.toLowerCase() === dir.toLowerCase()); if (have) return { ok: true, id: have.id, existed: true };
+  return placeAdd('EF Tools Backups', dir);
+}
 function placeRemove(id) { savePlaces(places().filter((p) => p.id !== id)); return { ok: true }; }
 function scheduleSet(s) { D.setJSON(state.db, 'backup_schedule', s); return { ok: true, ...registerTask(s) }; }
 
@@ -162,4 +168,4 @@ function restoreApply(file, secret, isRecovery) {
 function saveCopy(dest) { return snapshot().then((plain) => { fs.writeFileSync(dest, buildFile(plain).buf); return { ok: true }; }); }
 function isKomandaFile(file) { try { const fd = fs.openSync(file, 'r'); const b = Buffer.alloc(MAGIC.length); fs.readSync(fd, b, 0, b.length, 0); fs.closeSync(fd); return b.equals(MAGIC); } catch { return false; } }
 
-module.exports = { places, runNow, overview, placeAdd, placeChange, placeRemove, schedule, scheduleSet, registerTask, testPlace, listIn, restorePreview, restoreApply, saveCopy, isKomandaFile, buildFile, openFile, fingerprint };
+module.exports = { defaultDir, placeDefault, places, runNow, overview, placeAdd, placeChange, placeRemove, schedule, scheduleSet, registerTask, testPlace, listIn, restorePreview, restoreApply, saveCopy, isKomandaFile, buildFile, openFile, fingerprint };

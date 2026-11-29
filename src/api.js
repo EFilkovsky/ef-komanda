@@ -41,6 +41,10 @@ function build(ui) {
     locationsAll: () => D.locationsAll(), locationGet: (id) => D.locationGet(id), locationSave: (l) => D.locationSave(l), locationDelete: (id) => D.locationDelete(id),
     contactAdd: (o) => D.contactAdd(o), contactUpdate: (id, l, n) => D.contactUpdate(id, l, n), contactRemove: (id) => D.contactRemove(id),
     ask: (t) => D.ask(t),
+    archivedCount: () => D.archivedCount(), listsGet: () => D.listsGet(), listAdd: (n, v) => D.listAdd(n, v), listRemove: (n, v) => D.listRemove(n, v),
+    addressSuggest: (t) => ui.suggest(t),
+    printHtml: (html, title) => ui.printHtml(html, title),
+    lockNow: (forget) => { const r = forget ? core.lock() : core.lockKeepRemember(); return r; },
     // credits
     imdbList: (id) => CR.imdbList(id), imdbText: (id) => CR.imdbText(id), rollGet: (id) => CR.rollGet(id), rollSave: (id, d) => CR.rollSave(id, d), rollText: (id) => CR.rollText(id),
     rollCardText: (id, card) => CR.rollCardText(id, card, CR.rollGet(id).roles),
@@ -58,7 +62,9 @@ function build(ui) {
     },
     // backups
     backupOverview: () => B.overview(), backupNow: () => B.runNow({ force: true }), backupAuto: () => B.runNow({ force: false, reason: 'auto' }),
-    backupPlaceAdd: async () => { const dir = await ui.pickFolder(); if (!dir) return { ok: false, cancelled: true }; const t = B.testPlace(dir); if (!t.ok) return t; return B.placeAdd('', dir); },
+    backupPlaceAdd: async () => { const dir = await ui.pickFolder(B.defaultDir()); if (!dir) return { ok: false, cancelled: true }; const t = B.testPlace(dir); if (!t.ok) return t; return B.placeAdd('', dir); },
+    backupPlaceDefault: () => B.placeDefault(),
+    backupPlaceMove: async (id) => { const dir = await ui.pickFolder(B.defaultDir()); if (!dir) return { ok: false, cancelled: true }; const t = B.testPlace(dir); if (!t.ok) return t; return B.placeChange(id, { path: dir }); },
     backupPlaceChange: (id, patch) => B.placeChange(id, patch), backupPlaceRemove: (id) => B.placeRemove(id),
     backupPlaceFiles: (id) => { const p = B.places().find((x) => x.id === id); return p ? B.listIn(p.path).map(({ full, ...r }) => ({ ...r, full })) : []; },
     backupSchedule: async (s) => B.scheduleSet(s),
@@ -77,7 +83,7 @@ function build(ui) {
     duplicates: () => IO.findDuplicates(), notSame: (a, b) => IO.notSame(a, b), merge: (k, d) => IO.merge(k, d),
     // apps and about
     otherApps: () => A.detect(),
-    openApp: (p) => ui.openPath(p), openUrl: (u) => ui.openUrl(u),
+    openApp: (p) => ui.openApp(p), openUrl: (u) => ui.openUrl(u),
     about: () => ({ version: DB.APP_VERSION, layout: DB.LAYOUT, file: state.file, dataDir: state.dir }),
     showData: () => ui.showItem(state.file),
     quit: () => ui.quit(),

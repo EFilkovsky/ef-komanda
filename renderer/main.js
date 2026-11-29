@@ -4,25 +4,38 @@ const PAGES = { people: pagePeople, projects: pageProjects, places: pagePlaces, 
 const NAVS = [['people', 'People'], ['projects', 'Projects'], ['places', 'Places'], ['backups', 'Backups'], ['settings', 'Settings']];
 let navToken = 0;
 async function go(page, param) {
+  if (!(await leaveOk())) return;
   K.page = page; K.param = param; const tok = ++navToken; const host = $('.main'); if (!host) return;
   let node; try { node = page === 'person' ? await pagePerson(param) : page === 'project' ? await pageProject(param) : page === 'place' ? await pagePlace(param) : await PAGES[page](); }
   catch (e) { node = h('div', { class: 'empty' }, 'Something went wrong: ' + e.message); }
   if (tok !== navToken) return; host.replaceChildren(node);
   document.querySelectorAll('.n').forEach((n) => n.classList.toggle('on', n.dataset.k === (page === 'person' || page === 'dupes' ? 'people' : page === 'project' ? 'projects' : page === 'place' ? 'places' : page)));
 }
-async function shell() {
+const APP_ICON = { callsheet: 'EF_Call_Sheet_Studio_512.png', wrangler: 'EF_Wrangler_512.png', imagetool: 'EF_Image_Tool_512.png' };
+async function sideBits() {
   const apps = await api('otherApps'); const bo = await api('backupOverview'); const worst = bo.places.find((p) => p.color === 'red') || bo.places.find((p) => p.color === 'amber');
+  return [h('h4', {}, 'Open'), apps.map((a) => h('button', { class: 'ob' + (a.found ? '' : ' off'), title: a.found ? 'Open ' + a.name + ' (or bring it to the front)' : a.name + ' is not on this PC. Click to get it.', onClick: () => (a.found ? api('openApp', a.path) : api('openUrl', a.page)) },
+      h('img', { src: 'appicons/' + APP_ICON[a.id], alt: '' }), h('span', {}, a.name.replace('EF ', '')))),
+    h('div', { class: 'stat' }, K.status.unlocked ? h('b', {}, 'Unlocked') : h('b', { class: 'amber' }, K.status.hasPassword ? 'Locked view' : 'No password'), h('br'), bo.places.length ? (worst ? h('b', { class: worst.color }, 'Backup needs a look') : h('b', {}, 'Backups are fine')) : h('b', { class: 'amber' }, 'No backup place yet'))];
+}
+async function refreshSide() { const o = $('.open'); if (o) o.replaceChildren(...(await sideBits())); }
+async function lockNow(forget) { if (!(await leaveOk())) return; await api('lockNow', forget); K.status = await api('status'); K.skipRemember = true; start(); }
+async function shell() {
   const side = h('div', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: 'logo.png' }), h('div', {}, h('b', {}, 'EF Komanda'), h('small', {}, 'Your crew book'))),
-    h('div', { class: 'nav' }, NAVS.map(([k, t]) => h('button', { class: 'n', 'data-k': k, onClick: () => go(k) }, t))),
-    h('div', { class: 'open' }, h('h4', {}, 'Open'), apps.map((a) => h('button', { class: 'ob' + (a.found ? '' : ' off'), title: a.found ? 'Open ' + a.name : a.name + ' is not on this PC', onClick: () => (a.found ? api('openApp', a.path) : api('openUrl', a.page)) }, a.name.replace('EF ', ''))),
-      h('div', { class: 'stat' }, K.status.unlocked ? h('b', {}, 'Unlocked') : h('b', { class: 'amber' }, K.status.hasPassword ? 'Locked view' : 'No password'), h('br'), bo.places.length ? (worst ? h('b', { class: worst.color }, 'Backup needs a look') : h('b', {}, 'Backups are fine')) : h('b', { class: 'amber' }, 'No backup place yet'))));
-  mount(h('div', { style: { display: 'flex', width: '100%' } }, side, h('div', { class: 'main' })));
+    h('div', { class: 'nav' }, NAVS.map(([k, t]) => h('button', { class: 'n', 'data-k': k, onClick: () => go(k) }, t))), h('div', { class: 'open' }, ...(await sideBits())));
+  const hasPw = K.status.hasPassword;
+  const top = h('div', { class: 'topbar' }, h('span', { class: 'sp' }), K.status.unlocked ? h('span', { class: 'pill ok' }, 'Unlocked') : null,
+    hasPw ? h('button', { class: 'ob2 sm', title: 'Lock now. Your sign in stays remembered for next time.', onClick: () => lockNow(false) }, 'Lock') : h('button', { class: 'ob2 sm', onClick: () => go('settings') }, 'Make a password'),
+    hasPw ? h('button', { class: 'ob2 sm', title: 'Lock and forget my saved sign in', onClick: () => lockNow(true) }, 'Log out') : null);
+  const foot = h('div', { class: 'foot' }, h('span', {}, 'EF Komanda is free. Made by Eyal Filkovsky.'), link('https://www.eyalf.com', 'eyalf.com'), h('span', { class: 'sp' }), h('span', {}, 'If it helps you, you can give a little:'),
+    link('https://paypal.me/filkove', 'PayPal'), h('a', { onClick: () => go('settings') }, 'Venmo, Cash App and codes'));
+  mount(h('div', { style: { display: 'flex', width: '100%', height: '100%' } }, side, h('div', { class: 'col' }, top, h('div', { class: 'main' }), foot)));
 }
 async function start() {
   K.status = await api('status'); K.theme = K.status.theme === 'eyal' ? 'eyal' : K.status.theme; applyTheme();
   if (!K.status.setupDone && !K.status.hasPassword) return showSetup(0);
-  if (K.status.hasPassword && !K.status.unlocked && !K.status.skipped) { const r = await api('tryRemember'); if (r.ok) { K.status = await api('status'); } else return showUnlock(); }
-  await shell(); go(K.page && !['person', 'project', 'place'].includes(K.page) ? K.page : 'people');
+  if (K.status.hasPassword && !K.status.unlocked && !K.status.skipped) { if (K.skipRemember) { K.skipRemember = false; return showUnlock(); } const r = await api('tryRemember'); if (r.ok) { K.status = await api('status'); } else return showUnlock(); }
+  await shell(); await loadLists(); go(K.page && !['person', 'project', 'place'].includes(K.page) ? K.page : 'people');
   api('backupAuto').catch(() => {});
 }
 window.addEventListener('DOMContentLoaded', start);
