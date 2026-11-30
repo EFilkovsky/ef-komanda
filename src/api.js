@@ -112,7 +112,17 @@ function build(ui) {
     about: () => ({ version: DB.APP_VERSION, layout: DB.LAYOUT, file: state.file, dataDir: state.dir }),
     showData: () => ui.showItem(state.file),
     quit: () => ui.quit(),
+    zoomGet: () => ui.zoomGet(), zoomSet: (f) => ui.zoomSet(f), fullscreen: (on) => ui.fullscreen(on), loginGet: () => ui.loginGet(), loginSet: (on) => ui.loginSet(on),
+    updateInfo: () => ui.updateInfo(), updateNow: () => ui.updateNow(),
+    recentAdd: (f) => { const l = (api.prefGet('recent') || []).filter((x) => x !== f); l.unshift(f); api.prefSet('recent', l.slice(0, 10)); ui.recent && ui.recent(f); return { ok: true }; },
+    recentList: () => (api.prefGet('recent') || []).filter((f) => fs.existsSync(f)).map((f) => ({ file: f, name: require('path').basename(f) })),
+    bookStats: () => ({ people: D.q('SELECT COUNT(*) n FROM people')[0].n, projects: D.q('SELECT COUNT(*) n FROM productions')[0].n, locations: D.q('SELECT COUNT(*) n FROM locations')[0].n,
+      days: D.q('SELECT COUNT(*) n FROM prod_days')[0].n, since: (D.q('SELECT MIN(created) c FROM people')[0] || {}).c || '' }),
+    eraseEverything: async () => { await api.safetyBackup(); D.tx(() => { for (const t of ['history_days', 'history', 'jobs', 'location_contacts', 'prod_locations', 'prod_days', 'people', 'locations', 'productions', 'not_same', 'name_answers', 'job_map']) { try { D.run('DELETE FROM ' + t); } catch { /* table not in this version */ } } try { D.run("DELETE FROM priv"); } catch { /* none */ } }); return { ok: true }; },
+    settingsExport: async (blob) => { const f = await ui.saveFile({ defaultPath: 'EF Komanda settings.json', filters: [{ name: 'Settings', extensions: ['json'] }] }); if (!f) return { ok: false, cancelled: true }; fs.writeFileSync(f, JSON.stringify(blob, null, 2)); return { ok: true, file: f }; },
+    settingsImport: async () => { const f = await ui.pickFile({ filters: [{ name: 'Settings', extensions: ['json'] }] }); if (!f) return { ok: false, cancelled: true }; try { return { ok: true, blob: JSON.parse(fs.readFileSync(f, 'utf8')) }; } catch { return { ok: false, error: 'That is not a Komanda settings file.' }; } },
   };
+  for (const n of ['exportFile', 'backupSaveCopy', 'saveCredits']) { const f = api[n]; api[n] = async (...x) => { const r = await f(...x); if (r && r.ok && r.file) api.recentAdd(r.file); return r; }; }
   return api;
 }
 module.exports = { build };

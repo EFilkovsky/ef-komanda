@@ -169,3 +169,15 @@ details.more2{margin-top:6px}details.more2 summary{cursor:pointer;color:var(--so
 .mrg{width:100%;border-collapse:collapse;font-size:12.5px}.mrg td,.mrg th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left}.mrg label{display:flex;gap:6px;align-items:center;margin:0;color:var(--txt)}.mrg input{width:auto}
 .row.addr>:first-child{flex:2.4}.row.addr>:nth-child(3){flex:.5}.row.addr>:nth-child(4){flex:.6}
 .f{margin-bottom:8px}
+.side .n .sh{display:none}
+.side.slim{width:64px;padding:16px 8px;align-items:center}.side.slim .brand div,.side.slim .open h4,.side.slim .stat,.side.slim .ob span{display:none}.side.slim .brand{padding:0}
+.side.slim .n{justify-content:center;padding:9px 0;width:100%}.side.slim .n .lb{display:none}.side.slim .n .sh{display:inline;font-weight:600}.side.slim .ob{justify-content:center;padding:6px}
+.updbar{display:flex;align-items:center;gap:12px;background:rgba(200,65,43,.16);border:1px solid var(--accent);border-radius:6px;padding:6px 12px;margin-bottom:8px;font-size:12.5px}
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px}.krow{display:flex;gap:10px;align-items:center;font-size:13px}.krow kbd{background:var(--deep);border:1px solid var(--line);border-radius:4px;padding:2px 7px;font:600 11.5px Inter;min-width:84px;text-align:center;color:var(--txt)}
+.wn{margin:0 0 6px;padding-left:18px;font-size:13px;color:var(--soft)}.wn li{margin-bottom:6px}
+.palette input{margin-bottom:6px}
+body.dropping::after{content:'Drop the file to bring it in';position:fixed;inset:10px;border:2px dashed var(--accent);border-radius:12px;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font:600 22px Fraunces,serif;z-index:90;pointer-events:none}
+body.d-snug .r>div{padding:5px 8px}body.d-roomy .r>div{padding:11px 8px}
+body.calm *{transition-duration:0s!important;animation-duration:0s!important}
+button,.n,.c,.di,.r,.tab,.ob,.stc,a{cursor:pointer}button:disabled{cursor:default}
+@media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation-duration:0s!important}}

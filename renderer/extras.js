@@ -1,0 +1,84 @@
+// Desktop habits and little helpers: side bar, shortcuts, command palette, drag in, updates, what is new, report a problem.
+const VERSION_NOTES = [
+  'Names are now First, MI and Last. Komanda can tell "Kasey Orr" and "Kasey M Orr" may be the same person.',
+  'Tick boxes on People, Projects and Locations. Edit, archive, delete or export many at once. Undo brings archived ones back.',
+  'A Job filter on the People list, with a search box.',
+  'Import and export as CSV, Excel, PDF, contact cards, or print. Works for people, projects and locations.',
+  'Possible doubles: tick all and merge, or merge two people yourself.',
+  'A cleaner Jobs and pay tab. Pay shows on the Contact tab at a glance.',
+  'Add a person to many projects and jobs at once. You can type a new job.',
+  'The picture button works again.',
+  'Quick add, starred people, saved views, Ctrl+K search for anything, and a keyboard shortcuts list (press ?).',
+  'Zoom, full screen, a real menu bar, and Komanda remembers where you left its window.',
+];
+const SHORTCUTS = [['Ctrl+N', 'Add a person'], ['Ctrl+F or /', 'Search this list'], ['Ctrl+K', 'Find anything'], ['Ctrl+S', 'Save the person you are editing'], ['Ctrl+Z', 'Undo the last archive'], ['Ctrl+B', 'Show or hide the side bar'],
+  ['Ctrl + and Ctrl -', 'Zoom in and out'], ['Ctrl+0', 'Reset zoom'], ['F11', 'Full screen'], ['Ctrl+Shift+V', 'Paste without formatting'], ['Esc', 'Close a box'], ['?', 'Show this list'], ['Alt+F, E, V, W, H', 'Open a menu']];
+function shortcutsSheet() { modal('Keyboard shortcuts', h('div', {}, h('div', { class: 'keys' }, SHORTCUTS.map(([k, t]) => h('div', { class: 'krow' }, h('kbd', {}, k), h('span', {}, t)))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => $('.shade') && $('.shade').remove() }, 'Close')))); }
+function whatsNew() { modal('What is new in 1.6', h('div', {}, h('ul', { class: 'wn' }, VERSION_NOTES.map((x) => h('li', {}, x))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => $('.shade') && $('.shade').remove() }, 'Close')))); }
+async function reportProblem() {
+  const about = await api('about'); const box = h('textarea', { placeholder: 'What happened? What did you expect?' }); let close;
+  const text = () => `EF Komanda ${about.version}\n${navigator.userAgent.replace(/\s+Electron\/\S+/, '')}\nPage: ${K.page}\n\n${box.value.trim()}\n\n(No names, phones, emails, pay or notes are in this report.)`;
+  close = modal('Report a problem', h('div', {}, h('p', { class: 'sub' }, 'Tell me what went wrong. The report has your version and Windows version, and what you type here. It never has names, phones, emails, pay or notes.'), box,
+    h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => { copyText(text()); api('openUrl', 'https://www.eyalf.com/#contact'); close(); } }, 'Copy report and open contact page'), h('button', { class: 'ob2', onClick: () => copyText(text()) }, 'Copy only'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')))); setTimeout(() => box.focus(), 30);
+}
+// ---- side bar ----
+let slimUser = localStorage.getItem('side_slim');
+function applySide() { const s = $('.side'); if (!s) return; const slim = slimUser != null ? slimUser === '1' : innerWidth < 1100; s.classList.toggle('slim', slim); }
+function toggleSide() { const s = $('.side'); if (!s) return; slimUser = s.classList.contains('slim') ? '0' : '1'; localStorage.setItem('side_slim', slimUser); applySide(); }
+window.addEventListener('resize', debounce(applySide, 100));
+// ---- look: density and calm motion ----
+function applyLook() { const d = localStorage.getItem('density') || 'comfortable'; document.body.classList.remove('d-snug', 'd-comfortable', 'd-roomy'); document.body.classList.add('d-' + d); document.body.classList.toggle('calm', localStorage.getItem('calm') !== '0'); }
+document.addEventListener('DOMContentLoaded', applyLook);
+// ---- undo the last archive (Ctrl+Z) ----
+const _toast = toast; window.toast = function (msg, ms, action) { if (action) K.undo = { run: action.run, at: Date.now() }; return _toast(msg, ms, action); };
+// ---- command palette ----
+async function palette() {
+  if ($('.palette')) return; const people = await api('peopleSimple'); let close; const inp = h('input', { placeholder: 'Type to find a person, a page or a setting' }); const list = h('div', { class: 'pml', style: { maxHeight: '340px' } }); let items = [], idx = 0;
+  const cmds = [['Go to People', () => go('people')], ['Go to Projects', () => go('projects')], ['Go to Locations', () => go('places')], ['Go to Backups', () => go('backups')], ['Go to Settings', () => go('settings')], ['Add a person', () => go('person', 'new')], ['Quick add a person', () => { go('people').then(() => quickAdd(() => go('people'))); }],
+    ['Find doubles', () => go('dupes')], ['Open a backup file', () => restoreFlow()], ['Lock now', () => lockNow(false)], ['Zoom in', () => api('zoomSet', 1.1)], ['Reset zoom', () => api('zoomSet', 1)], ['Show or hide the side bar', toggleSide], ['Keyboard shortcuts', shortcutsSheet], ['What is new', whatsNew], ['Report a problem', reportProblem],
+    ['Settings: Look', () => { K.stab = 'look'; go('settings'); }], ['Settings: This computer', () => { K.stab = 'pc'; go('settings'); }], ['Settings: Password', () => { K.stab = 'pass'; go('settings'); }], ['Settings: My lists', () => { K.stab = 'lists'; go('settings'); }]];
+  const draw = () => { const t = inp.value.trim().toLowerCase(); const pe = people.filter((p) => !t || (p.name + ' ' + p.email + ' ' + p.phone).toLowerCase().includes(t)).slice(0, t ? 8 : 0).map((p) => ({ text: p.name, sub: 'Person', run: () => go('person', p.id) }));
+    const cm = cmds.filter(([n]) => !t || n.toLowerCase().includes(t)).slice(0, 9).map(([n, r]) => ({ text: n, sub: '', run: r })); items = [...pe, ...cm]; idx = Math.min(idx, Math.max(0, items.length - 1));
+    list.replaceChildren(...(items.length ? items.map((x, i) => h('div', { class: 'di' + (i === idx ? ' on' : ''), onClick: () => { close(); x.run(); } }, x.text, x.sub ? h('span', { class: 'hint' }, '  ' + x.sub) : null)) : [h('div', { class: 'hint', style: { padding: '8px' } }, 'Nothing found.')])); };
+  inp.addEventListener('input', () => { idx = 0; draw(); });
+  inp.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { idx = (idx + 1) % items.length; draw(); e.preventDefault(); } else if (e.key === 'ArrowUp') { idx = (idx - 1 + items.length) % items.length; draw(); e.preventDefault(); } else if (e.key === 'Enter' && items[idx]) { const x = items[idx]; close(); x.run(); } });
+  close = modal('Find anything', h('div', { class: 'palette' }, inp, list)); draw(); setTimeout(() => inp.focus(), 20);
+}
+// ---- keyboard ----
+document.addEventListener('keydown', (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName) || (e.target && e.target.isContentEditable); const c = e.ctrlKey || e.metaKey;
+  if (!$('.side')) return;
+  if (c && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); }
+  else if (c && e.key.toLowerCase() === 'n') { e.preventDefault(); go('person', 'new'); }
+  else if (c && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSide(); }
+  else if (c && e.key.toLowerCase() === 'f') { const s = $('.page .top input'); if (s) { e.preventDefault(); s.focus(); s.select(); } }
+  else if (c && e.key.toLowerCase() === 'z' && !typing && K.undo && Date.now() - K.undo.at < 60000) { e.preventDefault(); const u = K.undo; K.undo = null; u.run(); }
+  else if (!typing && !c && e.key === '/') { const s = $('.page .top input'); if (s) { e.preventDefault(); s.focus(); } }
+  else if (!typing && !c && e.key === '?') { e.preventDefault(); shortcutsSheet(); }
+});
+// ---- messages from the menu bar and from Windows ----
+function updateBanner(v) {
+  if ($('.updbar')) return; const m = $('.main'); if (!m) return;
+  const bar = h('div', { class: 'updbar' }, h('span', {}, `Version ${v} is ready.`), h('button', { class: 'go sm', onClick: async () => { if (K.guard && K.guard.dirty() && !(await leaveOk())) return; api('updateNow'); } }, 'Restart and update'), h('a', { onClick: () => bar.remove() }, 'Later'));
+  m.prepend(bar);
+}
+async function afterStart() {
+  const about = await api('about'); if (localStorage.getItem('seen_ver') !== about.version) { if (localStorage.getItem('seen_ver')) whatsNew(); localStorage.setItem('seen_ver', about.version); }
+  const u = await api('updateInfo'); if (u && u.ready) updateBanner(u.version);
+}
+if (window.komanda && window.komanda.on) window.komanda.on(async (ch, a) => {
+  if (ch === 'new-person') go('person', 'new'); else if (ch === 'goto') go(a); else if (ch === 'find') { const s = $('.page .top input'); if (s) { s.focus(); s.select(); } }
+  else if (ch === 'toggle-side') toggleSide(); else if (ch === 'palette') palette(); else if (ch === 'shortcuts') shortcutsSheet(); else if (ch === 'whatsnew') whatsNew(); else if (ch === 'report') reportProblem();
+  else if (ch === 'open-backup') restoreFlow(typeof a === 'string' ? a : undefined);
+  else if (ch === 'update-ready') updateBanner(a);
+  else if (ch === 'wake') { if (['people', 'projects', 'places'].includes(K.page) && !(K.guard && K.guard.dirty()) && !$('.shade')) go(K.page); }
+});
+// ---- drag a file in ----
+const IN_EXT = /\.(csv|xlsx|vcf|efcontacts|json|komanda)$/i;
+window.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); document.body.classList.add('dropping'); } });
+window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+window.addEventListener('drop', async (e) => { document.body.classList.remove('dropping'); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (!f) return; e.preventDefault();
+  if (!IN_EXT.test(f.name)) return toast('Komanda can read CSV, Excel, vCard, contacts files and backups. That file is a different kind.', 5000);
+  const path = window.komanda.pathFor ? window.komanda.pathFor(f) : ''; if (!path) return toast('Could not read that file. Try Import / Export instead.');
+  if (/\.komanda$/i.test(f.name)) return restoreFlow(path); await importFlow(() => go('people'), path); });
+// ---- tooltips are real titles; this just keeps the cursor honest on clickable things ----

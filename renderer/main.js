@@ -5,7 +5,7 @@ const NAVS = [['people', 'People'], ['projects', 'Projects'], ['places', 'Locati
 let navToken = 0;
 async function go(page, param) {
   if (!(await leaveOk())) return;
-  K.page = page; K.param = param; const tok = ++navToken; const host = $('.main'); if (!host) return;
+  K.page = page; K.param = param; if (PAGES[page]) localStorage.setItem('last_page', page); const tok = ++navToken; const host = $('.main'); if (!host) return;
   let node; try { node = page === 'person' ? await pagePerson(param) : page === 'project' ? await pageProject(param) : page === 'place' ? await pagePlace(param) : await PAGES[page](); }
   catch (e) { node = h('div', { class: 'empty' }, 'Something went wrong: ' + e.message); }
   if (tok !== navToken) return; host.replaceChildren(node);
@@ -22,7 +22,7 @@ async function refreshSide() { const o = $('.open'); if (o) o.replaceChildren(..
 async function lockNow(forget) { if (!(await leaveOk())) return; await api('lockNow', forget); K.status = await api('status'); K.skipRemember = true; start(); }
 async function shell() {
   const side = h('div', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: 'logo.png' }), h('div', {}, h('b', {}, 'EF Komanda'), h('small', {}, 'Your crew book'))),
-    h('div', { class: 'nav' }, NAVS.map(([k, t]) => h('button', { class: 'n', 'data-k': k, onClick: () => go(k) }, t))), h('div', { class: 'open' }, ...(await sideBits())));
+    h('div', { class: 'nav' }, NAVS.map(([k, t]) => h('button', { class: 'n', 'data-k': k, title: t, onClick: () => go(k) }, h('span', { class: 'lb' }, t), h('span', { class: 'sh' }, t.slice(0, 2))))), h('div', { class: 'open' }, ...(await sideBits())));
   const hasPw = K.status.hasPassword;
   const top = h('div', { class: 'topbar' }, h('span', { class: 'sp' }), K.status.unlocked ? h('span', { class: 'pill ok' }, 'Unlocked') : null,
     hasPw ? h('button', { class: 'ob2 sm', title: 'Lock now. Your sign in stays remembered for next time.', onClick: () => lockNow(false) }, 'Lock') : h('button', { class: 'ob2 sm', onClick: () => go('settings') }, 'Make a password'),
@@ -34,7 +34,7 @@ async function start() {
   K.status = await api('status'); K.theme = K.status.theme === 'eyal' ? 'eyal' : K.status.theme; applyTheme();
   if (!K.status.setupDone && !K.status.hasPassword) return showSetup(0);
   if (K.status.hasPassword && !K.status.unlocked && !K.status.skipped) { if (K.skipRemember) { K.skipRemember = false; return showUnlock(); } const r = await api('tryRemember'); if (r.ok) { K.status = await api('status'); } else return showUnlock(); }
-  await shell(); await loadLists(); go(K.page && !['person', 'project', 'place'].includes(K.page) ? K.page : 'people');
+  await shell(); await loadLists(); applySide(); if (!K.page || ['person', 'project', 'place'].includes(K.page)) K.page = localStorage.getItem('last_page') || 'people'; go(PAGES[K.page] ? K.page : 'people'); afterStart();
   api('backupAuto').catch(() => {});
 }
 window.addEventListener('DOMContentLoaded', start);

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, Menu, screen, powerMonitor } = require('electron');
 const path = require('path');
 const { execFile } = require('child_process');
 const fs = require('fs');
@@ -25,6 +25,15 @@ const ui = {
   pdf: async (html, file) => { const w = new BrowserWindow({ show: false }); await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
     const buf = await w.webContents.printToPDF({ printBackground: true, landscape: /landscape/.test(html) }); fs.writeFileSync(file, buf); w.destroy(); },
   quit: () => app.quit(),
+  zoomGet: () => (win ? win.webContents.getZoomFactor() : 1),
+  zoomSet: (f) => { f = Math.min(2, Math.max(0.6, Number(f) || 1)); if (win) win.webContents.setZoomFactor(f); saveState(); return { ok: true, zoom: f }; },
+  fullscreen: (on) => { if (win) win.setFullScreen(on == null ? !win.isFullScreen() : !!on); return { ok: true }; },
+  loginGet: () => ({ on: process.platform === 'win32' ? app.getLoginItemSettings().openAtLogin : false }),
+  loginSet: (on) => { app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden-start'] }); return { ok: true }; },
+  recent: (f) => { try { app.addRecentDocument(f); } catch { /* not on this system */ } },
+  userData: () => app.getPath('userData'),
+  updateInfo: () => updateState,
+  updateNow: () => { if (updater && updateState.ready) { quitting = true; updater.quitAndInstall(false, true); } return { ok: true }; },
   // If the other app is already running, bring its window to the front. Otherwise start it.
   openApp: (p) => new Promise((resolve) => {
     const start = () => shell.openPath(p).then((e) => resolve({ ok: !e, error: e }));
@@ -53,10 +62,62 @@ $h=$p.MainWindowHandle;if([W.U]::IsIconic($h)){[W.U]::ShowWindowAsync($h,9)|Out-
   },
 };
 
+
+// ---- window position, size and zoom are remembered between runs ----
+const stateFile = () => path.join(app.getPath('userData'), 'window-state.json');
+function loadState() { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; } }
+let saveTimer = null;
+function saveState() {
+  clearTimeout(saveTimer); saveTimer = setTimeout(() => {
+    if (!win || win.isDestroyed()) return;
+    try { const b = win.isMaximized() || win.isFullScreen() ? (loadState().bounds || win.getNormalBounds()) : win.getBounds();
+      fs.writeFileSync(stateFile(), JSON.stringify({ bounds: b, max: win.isMaximized(), zoom: win.webContents.getZoomFactor() })); } catch { /* ignore */ }
+  }, 400);
+}
+// Use the saved place only if it is still on a screen. Otherwise open on the main screen.
+function placeFor(st) {
+  const def = { width: 1240, height: 800 }; const b = st && st.bounds; if (!b || !b.width) return def;
+  const ok = screen.getAllDisplays().some((d) => { const a = d.workArea; return b.x < a.x + a.width - 60 && b.x + b.width > a.x + 60 && b.y >= a.y - 10 && b.y < a.y + a.height - 60; });
+  return ok ? { x: b.x, y: b.y, width: b.width, height: b.height } : def;
+}
+function send(ch, ...a) { if (win && !win.isDestroyed()) win.webContents.send('ev', ch, ...a); }
+function buildMenu() {
+  const t = [
+    { label: '&File', submenu: [{ label: '&New person', accelerator: 'CmdOrCtrl+N', click: () => send('new-person') }, { label: '&Import / Export...', accelerator: 'CmdOrCtrl+Shift+I', click: () => send('goto', 'backups') }, { label: '&Open a backup file...', click: () => send('open-backup') }, { type: 'separator' }, { label: 'E&xit', role: 'quit' }] },
+    { label: '&Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { label: 'Paste without formatting', accelerator: 'CmdOrCtrl+Shift+V', role: 'pasteAndMatchStyle' }, { role: 'selectAll' }, { type: 'separator' }, { label: '&Find', accelerator: 'CmdOrCtrl+F', click: () => send('find') }] },
+    { label: '&View', submenu: [{ label: 'Zoom &in', accelerator: 'CmdOrCtrl+=', click: () => ui.zoomSet(ui.zoomGet() + 0.1) }, { label: 'Zoom &out', accelerator: 'CmdOrCtrl+-', click: () => ui.zoomSet(ui.zoomGet() - 0.1) }, { label: '&Reset zoom', accelerator: 'CmdOrCtrl+0', click: () => ui.zoomSet(1) }, { type: 'separator' },
+      { label: '&Full screen', accelerator: 'F11', click: () => ui.fullscreen() }, { label: 'Show or hide the &side bar', accelerator: 'CmdOrCtrl+B', click: () => send('toggle-side') }, { label: '&Command palette', accelerator: 'CmdOrCtrl+K', click: () => send('palette') }] },
+    { label: '&Window', submenu: [{ role: 'minimize' }, { role: 'close', label: '&Close' }] },
+    { label: '&Help', submenu: [{ label: '&Keyboard shortcuts', accelerator: 'Shift+/', click: () => send('shortcuts') }, { label: '&What is new', click: () => send('whatsnew') }, { label: '&Report a problem...', click: () => send('report') }, { type: 'separator' }, { label: 'eyalf.com', click: () => ui.openUrl('https://www.eyalf.com') }] },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(t));
+}
+// ---- quiet updates. Downloads in the background and asks before restarting. Never restarts on its own. ----
+let updater = null; const updateState = { ready: false, version: '', checking: false };
+function startUpdates() {
+  if (!app.isPackaged || process.env.EF_NO_UPDATE) return;
+  try {
+    updater = require('electron-updater').autoUpdater; updater.autoDownload = true; updater.autoInstallOnAppQuit = false; updater.allowPrerelease = false; updater.logger = null;
+    updater.on('update-downloaded', (i) => { updateState.ready = true; updateState.version = i.version; send('update-ready', i.version); });
+    updater.on('error', () => { /* offline or no new version: stay quiet */ });
+    const check = () => { if (!core.state.db || (api && api.prefGet('update_off'))) return; updater.checkForUpdates().catch(() => {}); };
+    setTimeout(check, 20000); setInterval(check, 6 * 3600 * 1000); powerMonitor.on('resume', () => setTimeout(check, 15000));
+  } catch { /* updater not available */ }
+}
+function argAction(argv) {
+  const a = argv.slice(1); if (a.includes('--new-person')) return ['new-person']; const f = a.find((x) => /\.komanda$/i.test(x) && fs.existsSync(x)); if (f) return ['open-backup', f]; return null;
+}
+
 async function createWindow() {
-  win = new BrowserWindow({ width: 1240, height: 800, minWidth: 980, minHeight: 640, backgroundColor: '#09090a', title: 'EF Komanda',
+  const st = loadState(); const pl = placeFor(st);
+  win = new BrowserWindow({ ...pl, show: false, minWidth: 980, minHeight: 640, backgroundColor: '#09090a', title: 'EF Komanda',
     icon: path.join(__dirname, 'assets', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: true } });
-  Menu.setApplicationMenu(null);
+  buildMenu(); if (st.max) win.maximize();
+  win.once('ready-to-show', () => { if (!process.argv.includes('--hidden-start')) win.show(); else win.showInactive(); });
+  for (const e of ['resize', 'move', 'maximize', 'unmaximize']) win.on(e, saveState);
+  win.on('close', () => { clearTimeout(saveTimer); try { if (!win.isDestroyed()) fs.writeFileSync(stateFile(), JSON.stringify({ bounds: win.isMaximized() || win.isFullScreen() ? (st.bounds || win.getNormalBounds()) : win.getBounds(), max: win.isMaximized(), zoom: win.webContents.getZoomFactor() })); } catch { /* ignore */ } });
+  win.on('enter-full-screen', () => send('fullscreen', true)); win.on('leave-full-screen', () => send('fullscreen', false));
+  powerMonitor.on('resume', () => send('wake'));
   try { win.webContents.session.setSpellCheckerLanguages(['en-US']); } catch { /* uses the system list */ }
   win.webContents.on('context-menu', (_e, p) => {
     const t = [];
@@ -72,6 +133,8 @@ async function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { ui.openUrl(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); ui.openUrl(url); } });
   await win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  if (st.zoom) win.webContents.setZoomFactor(st.zoom);
+  const first = argAction(process.argv); if (first) win.webContents.once('did-finish-load', () => setTimeout(() => send(...first), 1500));
 }
 
 if (headless) {
@@ -81,7 +144,7 @@ if (headless) {
   });
 } else {
   if (!app.requestSingleInstanceLock()) app.quit();
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.on('second-instance', (_e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); const a = argAction(argv); if (a) send(...a); } });
   app.whenReady().then(async () => {
     try { initCore(); } catch (e) {
       try { fs.appendFileSync(path.join(app.getPath('userData'), 'start-error.log'), new Date().toISOString() + ' ' + (e.stack || e.message) + '\n'); } catch { /* ignore */ }
@@ -92,7 +155,8 @@ if (headless) {
       try { if (!api[name]) throw new Error('Unknown action'); return await api[name](...(args || [])); }
       catch (e) { return { ok: false, error: e.code === 'LOCKED' ? 'Unlock first.' : e.message, code: e.code }; }
     });
-    createWindow();
+    createWindow(); startUpdates();
+    if (process.platform === 'win32') app.setUserTasks([{ program: process.execPath, arguments: '--new-person', iconPath: process.execPath, iconIndex: 0, title: 'Add a person', description: 'Open EF Komanda and add a person' }]);
   });
   app.on('before-quit', (e) => {
     if (quitting || !core.state.db) return; quitting = true;
