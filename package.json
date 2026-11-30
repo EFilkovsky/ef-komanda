@@ -1,6 +1,6 @@
 {
  "name": "ef-komanda",
- "version": "1.5.1",
+ "version": "1.6.0",
  "main": "main.js",
  "description": "EF Komanda - a free crew and places book for film and video people",
  "author": "Eyal Filkovsky",
@@ -9,7 +9,8 @@
   "electron-builder": "^25.1.8"
  },
  "dependencies": {
-  "better-sqlite3": "^11.7.0"
+  "better-sqlite3": "^11.7.0",
+  "electron-updater": "^6.3.9"
  },
  "build": {
   "appId": "com.eyalf.komanda",
@@ -28,7 +29,8 @@
     {
      "target": "nsis",
      "arch": [
-      "x64"
+      "x64",
+      "arm64"
      ]
     }
    ],
@@ -44,8 +46,26 @@
    "shortcutName": "EF Komanda",
    "installerIcon": "assets/icon.ico",
    "uninstallerIcon": "assets/icon.ico",
-   "deleteAppDataOnUninstall": false
-  }
+   "deleteAppDataOnUninstall": false,
+   "include": "build/installer.nsh",
+   "runAfterFinish": true
+  },
+  "fileAssociations": [
+   {
+    "ext": "komanda",
+    "name": "EF Komanda backup",
+    "description": "EF Komanda backup",
+    "role": "Editor",
+    "icon": "assets/icon.ico"
+   }
+  ],
+  "publish": [
+   {
+    "provider": "github",
+    "owner": "EFilkovsky",
+    "repo": "ef-komanda"
+   }
+  ]
  },
  "homepage": "https://www.eyalf.com"
 }
