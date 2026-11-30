@@ -71,6 +71,10 @@ function open(dir) {
   }
   db.exec(SCHEMA);
   for (const t of ['productions', 'locations']) { if (!db.prepare(`PRAGMA table_info(${t})`).all().some((c) => c.name === 'archived')) db.exec(`ALTER TABLE ${t} ADD COLUMN archived INTEGER DEFAULT 0`); }
+  const pcols = db.prepare('PRAGMA table_info(people)').all().map((c) => c.name);
+  for (const c of ['first', 'mi', 'last', 'credit_name']) if (!pcols.includes(c)) db.exec(`ALTER TABLE people ADD COLUMN ${c} TEXT`);
+  if (!pcols.includes('first')) { const N = require('./names'); const up = db.prepare('UPDATE people SET first=?, mi=?, last=? WHERE id=?');
+    db.transaction(() => { for (const r of db.prepare('SELECT id,name FROM people').all()) { const n = N.splitName(r.name); up.run(n.first, n.mi, n.last, r.id); } })(); }
   const set = db.prepare('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)');
   set.run('layout', String(LAYOUT));
   set.run('needs_layout', String(NEEDS_AT_LEAST));

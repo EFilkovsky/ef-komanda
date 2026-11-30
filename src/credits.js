@@ -37,10 +37,10 @@ function imdbTitle(t) {
 }
 
 function lines(prodId) {
-  const rows = D.q(`SELECT h.*, pe.name AS pname FROM history h JOIN people pe ON pe.id=h.person_id WHERE h.production_id=? AND pe.archived=0`, prodId);
+  const rows = D.q(`SELECT h.*, pe.name AS pname, pe.credit_name AS cname FROM history h JOIN people pe ON pe.id=h.person_id WHERE h.production_id=? AND pe.archived=0`, prodId);
   return rows.map((h) => {
     const pf = state.dk ? (core.getProfile(h.person_id) || {}) : {};
-    const credit = (pf.credit || {}).name || h.pname;
+    const credit = h.cname || (pf.credit || {}).name || h.pname;
     const m = mapJob(h.dept, h.position);
     const grp = h.credit_group || m.cat;
     const title = h.credit_title || (grp === 'Cast' ? '' : imdbTitle(h.position));

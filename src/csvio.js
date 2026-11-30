@@ -2,16 +2,18 @@
 const fs = require('fs');
 const D = require('./data');
 const { parseCSV } = require('./io');
+const XL = require('./xlsx');
 const cell = (v) => { v = String(v == null ? '' : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const write = (file, head, rows) => fs.writeFileSync(file, '\uFEFF' + [head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n');
-function table(file) { const t = parseCSV(fs.readFileSync(file, 'utf8')); if (t.length < 2) return []; const h = t[0].map(key);
+const writeCsv = (file, head, rows) => fs.writeFileSync(file, '\uFEFF' + [head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n');
+function table(file) { const t = /\.xlsx$/i.test(file) ? XL.read(file) : parseCSV(fs.readFileSync(file, 'utf8')); if (t.length < 2) return []; const h = t[0].map(key);
   return t.slice(1).map((r) => { const o = {}; h.forEach((k, i) => { o[k] = (r[i] || '').trim(); }); return o; }); }
 const g = (o, ...ks) => { for (const k of ks) if (o[k]) return o[k]; return ''; };
 const abbr = (s) => (s.length === 2 ? s.toUpperCase() : s);
 
-function locationsExport(file) {
-  const ls = D.locationsAll(); write(file, ['Name', 'Address', 'City', 'State', 'ZIP', 'Kind', 'Tags', 'Notes'], ls.map((l) => [l.name, l.address, l.city, l.state, l.zip, l.type, Array.isArray(l.tags) ? l.tags.join(', ') : l.tags, l.notes])); return { ok: true, count: ls.length };
+function locationsTable(ids) {
+  const ls = D.locationsAll().concat(D.locationsAll({ archived: true })).filter((l) => !ids || !ids.length || ids.includes(l.id)).filter((l, i, a) => a.findIndex((x) => x.id === l.id) === i);
+  return { title: 'Locations', head: ['Name', 'Address', 'City', 'State', 'ZIP', 'Kind', 'Tags', 'Notes'], rows: ls.map((l) => [l.name, l.address, l.city, l.state, l.zip, l.type, Array.isArray(l.tags) ? l.tags.join(', ') : l.tags, l.notes]) };
 }
 function locationRows(file) {
   const have = new Set(D.locationsAll().map((l) => key(l.name) + '|' + key(l.address)));
@@ -19,8 +21,9 @@ function locationRows(file) {
 }
 function locationsApply(rows) { let added = 0, skipped = 0; for (const r of rows) { if (r.same) { skipped++; continue; } D.locationSave({ name: r.name, address: r.address, city: r.city, state: r.state, zip: r.zip, type: r.type, tags: r.tags, notes: r.notes }); added++; } return { ok: true, added, skipped }; }
 
-function projectsExport(file) {
-  const ps = D.projectsAll(); write(file, ['Name', 'Type', 'Days', 'Locations'], ps.map((p) => { const f = D.projectGet(p.id); return [p.name, p.type, f.dayRows.map((d) => d.date).join('; '), f.places.map((x) => x.name).join('; ')]; })); return { ok: true, count: ps.length };
+function projectsTable(ids) {
+  const ps = D.projectsAll().concat(D.projectsAll({ archived: true })).filter((p) => !ids || !ids.length || ids.includes(p.id));
+  return { title: 'Projects', head: ['Name', 'Type', 'Days', 'Locations'], rows: ps.map((p) => { const f = D.projectGet(p.id); return [p.name, p.type, f.dayRows.map((d) => d.date).join('; '), f.places.map((x) => x.name).join('; ')]; }) };
 }
 function projectRows(file) {
   const have = new Set(D.projectsAll().map((p) => key(p.name)));
@@ -34,4 +37,14 @@ function projectsApply(rows) {
     added++; }
   return { ok: true, added, skipped };
 }
-module.exports = { locationsExport, locationRows, locationsApply, projectsExport, projectRows, projectsApply };
+module.exports = { locationsTable, locationRows, locationsApply, projectsTable, projectRows, projectsApply };
+
+// One writer for every list: csv, xlsx or the HTML used for PDF.
+const htmlEsc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function writeTable(file, fmt, t) {
+  if (fmt === 'xlsx') XL.write(file, t.title, [t.head, ...t.rows]); else writeCsv(file, t.head, t.rows); return { ok: true, count: t.rows.length };
+}
+function tableHtml(t) {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:landscape;margin:12mm}body{font:11px Arial,sans-serif;color:#111}h1{font:20px Georgia,serif;margin:0 0 2px}p{margin:0 0 8px;color:#666}table{border-collapse:collapse;width:100%}th{text-align:left;background:#c8412b;color:#fff;padding:4px 6px}td{padding:4px 6px;border-bottom:1px solid #ddd}tr:nth-child(even) td{background:#f6f3ef}.f{margin-top:10px;color:#888;font-size:10px}</style></head><body><h1>EF Komanda: ${htmlEsc(t.title)}</h1><p>${t.rows.length} ${t.rows.length === 1 ? 'row' : 'rows'}  ·  ${new Date().toLocaleDateString('en-US')}</p><table><thead><tr>${t.head.map((x) => `<th>${htmlEsc(x)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((r) => `<tr>${r.map((c) => `<td>${htmlEsc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table><div class="f">Made with EF Komanda, free from eyalf.com</div></body></html>`;
+}
+module.exports.writeTable = writeTable; module.exports.tableHtml = tableHtml;

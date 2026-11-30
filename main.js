@@ -23,7 +23,7 @@ const ui = {
   openUrl: (u) => { if (/^https:\/\//.test(u)) shell.openExternal(u); return { ok: true }; },
   showItem: (f) => { shell.showItemInFolder(f); return { ok: true }; },
   pdf: async (html, file) => { const w = new BrowserWindow({ show: false }); await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
-    const buf = await w.webContents.printToPDF({ printBackground: true }); fs.writeFileSync(file, buf); w.destroy(); },
+    const buf = await w.webContents.printToPDF({ printBackground: true, landscape: /landscape/.test(html) }); fs.writeFileSync(file, buf); w.destroy(); },
   quit: () => app.quit(),
   // If the other app is already running, bring its window to the front. Otherwise start it.
   openApp: (p) => new Promise((resolve) => {

@@ -13,6 +13,7 @@ const tx = (fn) => db().transaction(fn)();
 
 const fmtPhone = (p) => { const d = String(p || '').replace(/\D/g, ''); const t = d.length === 11 && d[0] === '1' ? d.slice(1) : d; return t.length === 10 ? `${t.slice(0, 3)}-${t.slice(3, 6)}-${t.slice(6)}` : String(p || ''); };
 
+const N = require('./names');
 const CAST_DEPTS = ['cast'];
 const isCast = (j) => CAST_DEPTS.includes(String(j.dept || '').toLowerCase());
 
@@ -21,7 +22,7 @@ function jobsOf(pid) { return q('SELECT id,dept,position FROM jobs WHERE person_
 
 function peopleAll({ archived = false } = {}) {
   const unlocked = !!state.dk;
-  const people = q('SELECT id,name,phone,email,archived,change_no,(photo IS NOT NULL) AS has_photo FROM people WHERE archived=?', archived ? 1 : 0);
+  const people = q('SELECT id,name,first,mi,last,credit_name,phone,email,archived,change_no,(photo IS NOT NULL) AS has_photo FROM people WHERE archived=?', archived ? 1 : 0);
   const jobs = {}; for (const j of q('SELECT id,person_id,dept,position FROM jobs ORDER BY sort,rowid')) (jobs[j.person_id] ||= []).push(j);
   const hist = q(`SELECT h.person_id, h.production_id, p.name AS pname FROM history h JOIN productions p ON p.id=h.production_id`);
   const projOf = {}; for (const h of hist) (projOf[h.person_id] ||= new Map()).set(h.production_id, h.pname);
@@ -35,10 +36,11 @@ function peopleAll({ archived = false } = {}) {
   const lcOf = {}; for (const r of lcs) (lcOf[r.pid] ||= []).push(r);
   const pnames = Object.fromEntries(q('SELECT id,name FROM productions').map((p) => [p.id, p.name]));
   return people.map((p) => {
+    if (p.first == null) Object.assign(p, N.splitName(p.name));
     const js = jobs[p.id] || [];
     const pr = projOf[p.id] ? [...projOf[p.id].values()] : [];
     const row = {
-      id: p.id, name: p.name, phone: fmtPhone(p.phone), email: p.email, jobs: js, jobsText: js.map((j) => j.position || j.dept).join(', '),
+      id: p.id, name: p.name, first: p.first || '', mi: p.mi || '', last: p.last || '', credit: p.credit_name || '', phone: fmtPhone(p.phone), email: p.email, jobs: js, jobsText: js.map((j) => j.position || j.dept).join(', '),
       projects: pr, lastProject: lastOf[p.id] ? pnames[lastOf[p.id].prod] : (pr[pr.length - 1] || ''),
       lastDate: lastOf[p.id] ? lastOf[p.id].date : '', days: daysOf[p.id] ? daysOf[p.id].size : 0,
       isCrew: js.some((j) => !isCast(j)), isCast: js.some(isCast), hasPhoto: !!p.has_photo, change_no: p.change_no,
@@ -47,7 +49,7 @@ function peopleAll({ archived = false } = {}) {
     if (unlocked) {
       const pf = core.getProfile(p.id) || {};
       const ex = pf.extra || {};
-      row.city = ex.city || ''; row.state = ex.state || ''; row.zip = ex.zip || '';
+      row.street = ex.street || ''; if (!row.credit && (pf.credit || {}).name) row.credit = pf.credit.name; row.city = ex.city || ''; row.state = ex.state || ''; row.zip = ex.zip || '';
       row.tags = pf.tags || [];
       const un = pf.unions || {};
       row.union = [...new Set(js.map((j) => (un[j.id] || {}).status).filter(Boolean))].join(', ');
@@ -60,13 +62,15 @@ function peopleAll({ archived = false } = {}) {
 }
 
 function personGet(id) {
-  const p = one('SELECT id,name,phone,email,archived,change_no,created,(photo IS NOT NULL) AS has_photo FROM people WHERE id=?', id);
+  const p = one('SELECT id,name,first,mi,last,credit_name,phone,email,archived,change_no,created,(photo IS NOT NULL) AS has_photo FROM people WHERE id=?', id);
   if (!p) return null;
   p.phoneFmt = fmtPhone(p.phone);
+  if (p.first == null) Object.assign(p, N.splitName(p.name));
   p.jobs = jobsOf(id);
   p.locRoles = q(`SELECT lc.id, lc.label, lc.note, l.name AS place, l.id AS lid FROM location_contacts lc JOIN locations l ON l.id=lc.location_id WHERE lc.person_id=?`, id);
   p.unlocked = !!state.dk;
   p.profile = state.dk ? (core.getProfile(id) || {}) : null;
+  if (!p.credit_name && p.profile && (p.profile.credit || {}).name) p.credit_name = p.profile.credit.name;
   p.history = historyOfPerson(id);
   return p;
 }
@@ -82,15 +86,17 @@ function photoSet(kind, id, dataUrl) {
 }
 
 function personSave(p, baseChange) {
+  const nm = (p.first != null || p.last != null) ? { first: String(p.first || '').trim(), mi: String(p.mi || '').trim().replace('.', '').slice(0, 1).toUpperCase(), last: String(p.last || '').trim() } : N.splitName(p.name);
+  p = { ...p, name: N.joinName(nm.first, nm.mi, nm.last) || String(p.name || '').trim(), creditName: p.creditName != null ? String(p.creditName).trim() : null };
   return tx(() => {
     let id = p.id; const isNew = !id;
     if (isNew) {
       id = uid();
-      run('INSERT INTO people(id,name,phone,email,created) VALUES(?,?,?,?,?)', id, String(p.name || '').trim(), p.phone || '', p.email || '', now());
+      run('INSERT INTO people(id,name,first,mi,last,credit_name,phone,email,created) VALUES(?,?,?,?,?,?,?,?,?)', id, p.name, nm.first, nm.mi, nm.last, p.creditName || '', p.phone || '', p.email || '', now());
     } else {
       const cur = one('SELECT change_no FROM people WHERE id=?', id);
       if (baseChange != null && cur && cur.change_no > baseChange) return { conflict: true, theirs: personGet(id) };
-      run('UPDATE people SET name=?, phone=?, email=?, change_no=change_no+1 WHERE id=?', String(p.name || '').trim(), p.phone || '', p.email || '', id);
+      run('UPDATE people SET name=?, first=?, mi=?, last=?, credit_name=COALESCE(?, credit_name), phone=?, email=?, change_no=change_no+1 WHERE id=?', p.name, nm.first, nm.mi, nm.last, p.creditName, p.phone || '', p.email || '', id);
     }
     if (Array.isArray(p.jobs)) {
       const have = new Set(jobsOf(id).map((j) => j.id)); const keep = new Set();
@@ -108,6 +114,47 @@ function personSave(p, baseChange) {
     return { ok: true, id, jobs: (p.jobs || []).map((j) => j.id || null), change_no: one('SELECT change_no FROM people WHERE id=?', id).change_no };
   });
 }
+
+// ---------- many at once ----------
+function peopleBulk(ids, action, arg) {
+  ids = [...new Set(ids || [])]; let n = 0;
+  tx(() => {
+    for (const id of ids) {
+      if (!one('SELECT 1 FROM people WHERE id=?', id)) continue;
+      if (action === 'archive') personArchive(id, true); else if (action === 'restore') personArchive(id, false); else if (action === 'delete') personDelete(id);
+      else if (action === 'tag' || action === 'set') {
+        if (!state.dk) throw new Error('Open Komanda with your password to change tags and addresses.');
+        const pf = core.getProfile(id) || {}; pf.extra ||= {}; pf.tags ||= [];
+        if (action === 'tag') { if (!pf.tags.some((t) => t.toLowerCase() === String(arg).toLowerCase())) pf.tags.push(String(arg)); }
+        else for (const [k, v] of Object.entries(arg || {})) if (v !== '' && v != null) pf.extra[k] = v;
+        core.setProfile(id, pf);
+        run('UPDATE people SET change_no=change_no+1 WHERE id=?', id);
+      } else if (action === 'job') {
+        const have = jobsOf(id); const j = arg || {};
+        if (j.position && !have.some((x) => String(x.position).toLowerCase() === String(j.position).toLowerCase())) run('INSERT INTO jobs(id,person_id,dept,position,sort) VALUES(?,?,?,?,?)', uid(), id, j.dept || '', j.position, have.length);
+        run('UPDATE people SET change_no=change_no+1 WHERE id=?', id);
+      } else if (action === 'project') {
+        const a = arg || {}; for (const prod of a.productionIds || []) for (const jb of (a.jobs && a.jobs.length ? a.jobs : [null])) addRole(id, prod, jb);
+      } else throw new Error('Unknown action');
+      n++;
+    }
+  });
+  return { ok: true, count: n };
+}
+// Put a person on a project with one job. Makes the job on the person if it is new. Skips if already there.
+function addRole(personId, productionId, jb) {
+  let jobId = null, dept = '', position = '';
+  if (jb && (jb.id || jb.position)) {
+    let j = jb.id ? one('SELECT * FROM jobs WHERE id=? AND person_id=?', jb.id, personId) : one('SELECT * FROM jobs WHERE person_id=? AND lower(position)=lower(?)', personId, jb.position);
+    if (!j) { const jid = uid(); run('INSERT INTO jobs(id,person_id,dept,position,sort) VALUES(?,?,?,?,?)', jid, personId, jb.dept || '', jb.position, jobsOf(personId).length); j = one('SELECT * FROM jobs WHERE id=?', jid); }
+    jobId = j.id; dept = j.dept; position = j.position;
+  }
+  const dup = jobId ? one('SELECT 1 FROM history WHERE person_id=? AND production_id=? AND job_id=?', personId, productionId, jobId) : one("SELECT 1 FROM history WHERE person_id=? AND production_id=? AND (job_id IS NULL OR job_id='')", personId, productionId);
+  if (dup) return { ok: true, skipped: true };
+  return historyAdd({ personId, productionId, jobId, dept, position });
+}
+function projectsBulk(ids, action) { let n = 0; for (const id of ids || []) { if (action === 'archive') projectArchive(id, true); else if (action === 'restore') projectArchive(id, false); else if (action === 'delete') projectDelete(id); else continue; n++; } return { ok: true, count: n }; }
+function locationsBulk(ids, action) { let n = 0; for (const id of ids || []) { if (action === 'archive') locationArchive(id, true); else if (action === 'restore') locationArchive(id, false); else if (action === 'delete') locationDelete(id); else continue; n++; } return { ok: true, count: n }; }
 
 function personArchive(id, on = true) { run('UPDATE people SET archived=?, change_no=change_no+1 WHERE id=?', on ? 1 : 0, id); return { ok: true }; }
 function personDelete(id) {
@@ -303,7 +350,7 @@ function locationDelete(id) { tx(() => { run('DELETE FROM location_contacts WHER
 function contactAdd({ locationId, personId, newName, label, note }) {
   return tx(() => {
     let pid = personId;
-    if (!pid) { pid = uid(); run('INSERT INTO people(id,name,created) VALUES(?,?,?)', pid, newName, now()); }
+    if (!pid) { pid = uid(); { const n = N.splitName(newName); run('INSERT INTO people(id,name,first,mi,last,created) VALUES(?,?,?,?,?,?)', pid, N.joinName(n.first, n.mi, n.last) || newName, n.first, n.mi, n.last, now()); } }
     if (one('SELECT 1 FROM location_contacts WHERE location_id=? AND person_id=?', locationId, pid)) return { ok: false, error: 'That person is already a contact here.' };
     const n = one('SELECT COUNT(*) c FROM location_contacts WHERE location_id=?', locationId).c;
     run('INSERT INTO location_contacts(id,location_id,person_id,label,note,sort) VALUES(?,?,?,?,?,?)', uid(), locationId, pid, label || '', note || '', n);
@@ -349,6 +396,6 @@ function ask(text) {
   return { kind: 'none', used: [], tip: 'Try: "Who worked as a gaffer on Night Train?", "Gaffers I have used more than twice", "Which projects did Maria Alvarez work on?", "Which locations did we use for Night Train?", or "Who is the contact for Miller Farm?"' };
 }
 
-module.exports = { fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
+module.exports = { peopleBulk, addRole, projectsBulk, locationsBulk, fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
   decorateHistory, costOf, projectsAll, projectGet, projectSave, projectDelete, dayAdd, dayRemove, projectPlaceAdd, projectPlaceRemove, projectPlaceDays, projectCosts, placeCostSet,
   projectArchive, locationArchive, archiveCounts, archivedCount, listsGet, listAdd, listRemove, locationsAll, locationGet, locationSave, locationDelete, contactAdd, contactUpdate, contactRemove, ask, q, one, run, tx, uid, now, isCast, pattern };

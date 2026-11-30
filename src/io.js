@@ -2,6 +2,8 @@
 const fs = require('fs');
 const D = require('./data');
 const core = require('./core');
+const N = require('./names');
+const XL = require('./xlsx');
 const { state } = core;
 
 function parseCSV(text) {
@@ -17,38 +19,47 @@ const csvCell = (v) => { v = String(v == null ? '' : v); return /[",\n\r]/.test(
 const pick = (o, names) => { for (const k of Object.keys(o)) if (names.includes(k.toLowerCase().replace(/[^a-z]/g, ''))) return String(o[k] || '').trim(); return ''; };
 
 function fromObj(o) {
+  if (Array.isArray(o.jobs)) o = { ...o, position: o.jobs.map((j) => j.position || '').join('; '), department: o.jobs.map((j) => j.department || j.dept || '').join('; ') };
+  let first = pick(o, ['firstname', 'first', 'givenname']), mi = pick(o, ['mi', 'middleinitial', 'middlename', 'middle']), last = pick(o, ['lastname', 'last', 'surname', 'familyname']);
   let name = pick(o, ['name', 'fullname', 'displayname']);
-  if (!name) name = [pick(o, ['firstname', 'first', 'givenname']), pick(o, ['lastname', 'last', 'surname', 'familyname'])].filter(Boolean).join(' ');
-  return { name, phone: pick(o, ['phone', 'mobile', 'cell', 'phonenumber', 'tel']), email: pick(o, ['email', 'emailaddress', 'mail']),
-    dept: pick(o, ['department', 'dept']), position: pick(o, ['position', 'job', 'role', 'title', 'jobtitle']),
-    city: pick(o, ['city']), state: pick(o, ['state']), zip: pick(o, ['zip', 'zipcode', 'postalcode']) };
+  if (!name) name = N.joinName(first, mi.slice(0, 1), last);
+  if (first || last) { mi = mi.replace('.', '').slice(0, 1).toUpperCase(); } else { const n = N.splitName(name); first = n.first; mi = n.mi; last = n.last; }
+  const position = pick(o, ['position', 'job', 'jobs', 'role', 'title', 'jobtitle']), dept = pick(o, ['department', 'dept']);
+  return { name, first, mi, last, phone: pick(o, ['phone', 'mobile', 'cell', 'phonenumber', 'tel']), email: pick(o, ['email', 'emailaddress', 'mail']),
+    dept, position, street: pick(o, ['street', 'streetaddress', 'address', 'address1']), city: pick(o, ['city']), state: pick(o, ['state']), zip: pick(o, ['zip', 'zipcode', 'postalcode']) };
 }
 function parseVCard(text) {
   const out = []; for (const block of text.split(/BEGIN:VCARD/i).slice(1)) {
     const o = {}; const unfold = block.replace(/\r?\n[ \t]/g, '');
     for (const line of unfold.split(/\r?\n/)) { const m = line.match(/^([A-Za-z]+)[^:]*:(.*)$/); if (!m) continue; const k = m[1].toUpperCase(), v = m[2].trim();
-      if (k === 'FN') o.name = v; else if (k === 'TEL' && !o.phone) o.phone = v; else if (k === 'EMAIL' && !o.email) o.email = v; else if (k === 'TITLE') o.position = v; else if (k === 'ORG') o.dept = v.replace(/;/g, ' ');
-      else if (k === 'ADR') { const p = v.split(';'); o.city = p[3] || ''; o.state = p[4] || ''; o.zip = p[5] || ''; } }
+      if (k === 'FN') o.name = v; else if (k === 'N') { const p = v.split(';'); o.last = p[0] || ''; o.first = p[1] || ''; o.mi = (p[2] || '').slice(0, 1); } else if (k === 'TEL' && !o.phone) o.phone = v; else if (k === 'EMAIL' && !o.email) o.email = v; else if (k === 'TITLE') o.position = v; else if (k === 'ORG') o.dept = v.replace(/;/g, ' ');
+      else if (k === 'ADR') { const p = v.split(';'); o.street = p[2] || ''; o.city = p[3] || ''; o.state = p[4] || ''; o.zip = p[5] || ''; } }
     if (o.name) out.push(fromObj(o)); }
   return out;
 }
 function parseFile(file) {
-  const ext = file.toLowerCase().split('.').pop(); const text = fs.readFileSync(file, 'utf8');
+  const ext = file.toLowerCase().split('.').pop(); if (ext === 'xlsx') return tableRows('Excel sheet', XL.read(file));
+  const text = fs.readFileSync(file, 'utf8');
   if (ext === 'vcf') return { kind: 'vCard', rows: parseVCard(text) };
   if (ext === 'efcontacts' || ext === 'json') { let j; try { j = JSON.parse(text); } catch { throw new Error('This file is damaged or is not a contacts file.'); }
     const arr = Array.isArray(j) ? j : (j.contacts || j.people || j.crew || []); return { kind: 'Contacts file', rows: arr.map((x) => fromObj(x)) }; }
-  const t = parseCSV(text); if (!t.length) return { kind: 'CSV', rows: [] };
-  const head = t[0]; return { kind: 'CSV', rows: t.slice(1).map((r) => fromObj(Object.fromEntries(head.map((h, i) => [h, r[i]])))) };
+  return tableRows('CSV', parseCSV(text));
 }
-const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function tableRows(kind, t) {
+  if (!t.length) return { kind, rows: [] };
+  const head = t[0]; return { kind, rows: t.slice(1).map((r) => fromObj(Object.fromEntries(head.map((h, i) => [h, r[i]])))) };
+}
+const norm = N.key;
 const digits = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length === 11 && d[0] === '1' ? d.slice(1) : d; };
 
 const sameJob = (x, j) => norm(x.position) === norm(j.position) && (!norm(x.dept) || !norm(j.dept) || norm(x.dept) === norm(j.dept));
+const jobsFromRow = (r) => { const ps = String(r.position || '').split(';').map((x) => x.trim()), ds = String(r.dept || '').split(';').map((x) => x.trim());
+  const n = Math.max(ps.length, ds.length); const out = []; for (let i = 0; i < n; i++) { const d = ds.length === 1 ? ds[0] : ds[i] || ''; if (ps[i] || d) out.push({ dept: d, position: ps[i] || '' }); } return out; };
 function importPreview(file) {
-  const { kind, rows } = parseFile(file); const people = D.q('SELECT id,name,phone,email FROM people');
+  const { kind, rows } = parseFile(file); const people = D.q('SELECT id,name,first,mi,last,phone,email FROM people');
   const ans = rows.filter((r) => r.name).map((r, i) => {
     const m = people.find((p) => (r.email && p.email && p.email.toLowerCase() === r.email.toLowerCase()) || (digits(r.phone).length >= 10 && digits(p.phone) === digits(r.phone)))
-      || people.find((p) => norm(p.name) === norm(r.name));
+      || people.find((p) => N.sameName(p, r));
     return { i, ...r, phone: r.phone ? D.fmtPhone(r.phone) : '', match: m ? { id: m.id, name: m.name, phone: D.fmtPhone(m.phone), email: m.email } : null, action: m ? 'merge' : 'add' };
   });
   return { kind, rows: ans, total: ans.length, same: ans.filter((x) => x.match).length };
@@ -57,71 +68,77 @@ function importApply(rows) {
   let added = 0, merged = 0, skipped = 0;
   D.tx(() => { for (const r of rows) {
     if (r.action === 'skip') { skipped++; continue; }
-    const jobs = (r.position || r.dept) ? [{ dept: r.dept || '', position: r.position || '' }] : [];
-    const extra = { city: r.city || '', state: r.state || '', zip: r.zip || '' };
+    const jobs = jobsFromRow(r);
+    const extra = { street: r.street || '', city: r.city || '', state: r.state || '', zip: r.zip || '' };
+    const has = extra.street || extra.city || extra.state || extra.zip;
     if (r.action === 'merge' && r.match) { mergeInto(r.match.id, r, jobs, extra); merged++; }
-    else { const res = D.personSave({ name: r.name, phone: r.phone, email: r.email, jobs, profile: state.dk && (extra.city || extra.state || extra.zip) ? { extra } : undefined }); if (res.ok) added++; }
+    else { const res = D.personSave({ first: r.first, mi: r.mi, last: r.last, name: r.name, phone: r.phone, email: r.email, jobs, profile: state.dk && has ? { extra } : undefined }); if (res.ok) added++; }
   } });
   return { ok: true, added, merged, skipped };
 }
 function mergeInto(id, r, jobs, extra) {
-  const cur = D.personGet(id); const patch = { id, name: cur.name, phone: cur.phone || r.phone || '', email: cur.email || r.email || '',
+  const cur = D.personGet(id); const patch = { id, first: cur.first, mi: cur.mi || r.mi, last: cur.last, phone: cur.phone || r.phone || '', email: cur.email || r.email || '',
     jobs: cur.jobs.slice() };
   for (const j of jobs) if (!patch.jobs.some((x) => sameJob(x, j))) patch.jobs.push(j);
-  if (state.dk && (extra.city || extra.state || extra.zip)) { const pf = cur.profile || {}; const ex = pf.extra || {}; pf.extra = { ...ex, city: ex.city || extra.city, state: ex.state || extra.state, zip: ex.zip || extra.zip }; patch.profile = pf; }
+  if (state.dk && (extra.street || extra.city || extra.state || extra.zip)) { const pf = cur.profile || {}; const ex = pf.extra || {}; pf.extra = { ...ex, street: ex.street || extra.street, city: ex.city || extra.city, state: ex.state || extra.state, zip: ex.zip || extra.zip }; patch.profile = pf; }
   D.personSave(patch);
 }
 
 // ---- export ----
-function exportRows() { return D.peopleAll({ archived: false }); }
-function exportCSV(file) {
-  const rows = exportRows(); const head = ['Name', 'Phone', 'Email', 'Department', 'Position', 'City', 'State', 'ZIP', 'Last project'];
-  const lines = [head.join(',')];
-  for (const p of rows) { const j = p.jobs[0] || {}; lines.push([p.name, p.phone, p.email, j.dept, j.position, p.city, p.state, p.zip, p.lastProject].map(csvCell).join(',')); }
-  fs.writeFileSync(file, '\uFEFF' + lines.join('\r\n') + '\r\n'); return { ok: true, count: rows.length };
+function exportRows(ids) { const all = D.peopleAll({ archived: false }); return ids && ids.length ? D.peopleAll({ archived: false }).concat(D.peopleAll({ archived: true })).filter((p) => ids.includes(p.id)) : all; }
+function peopleTable(ids) {
+  const rows = exportRows(ids); const head = ['First name', 'MI', 'Last name', 'Phone', 'Email', 'Department', 'Job', 'Street', 'City', 'State', 'ZIP', 'Last project'];
+  return { title: 'People', head, rows: rows.map((p) => [p.first, p.mi, p.last, p.phone, p.email, [...new Set(p.jobs.map((j) => j.dept).filter(Boolean))].join('; '), p.jobs.map((j) => j.position).filter(Boolean).join('; '), p.street || '', p.city || '', p.state || '', p.zip || '', p.lastProject]) };
 }
-function exportVCard(file) {
-  const rows = exportRows(); const out = rows.map((p) => { const j = p.jobs[0] || {}; const parts = p.name.split(' '); const last = parts.length > 1 ? parts.pop() : '';
-    return ['BEGIN:VCARD', 'VERSION:3.0', `FN:${p.name}`, `N:${last};${parts.join(' ')};;;`, p.phone && `TEL;TYPE=CELL:${p.phone}`, p.email && `EMAIL:${p.email}`, j.position && `TITLE:${j.position}`, j.dept && `ORG:${j.dept}`, 'END:VCARD'].filter(Boolean).join('\r\n'); });
+function exportVCard(file, ids) {
+  const rows = exportRows(ids); const out = rows.map((p) => { const j = p.jobs[0] || {};
+    return ['BEGIN:VCARD', 'VERSION:3.0', `FN:${p.name}`, `N:${p.last};${p.first};${p.mi};;`, p.phone && `TEL;TYPE=CELL:${p.phone}`, p.email && `EMAIL:${p.email}`, j.position && `TITLE:${j.position}`, j.dept && `ORG:${j.dept}`,
+      (p.street || p.city || p.state || p.zip) && `ADR;TYPE=HOME:;;${p.street || ''};${p.city || ''};${p.state || ''};${p.zip || ''};`, 'END:VCARD'].filter(Boolean).join('\r\n'); });
   fs.writeFileSync(file, out.join('\r\n') + '\r\n'); return { ok: true, count: rows.length };
 }
 // Shared contacts file for the other EF apps. Holds no private details.
-function exportContacts(file) {
-  const rows = exportRows(); const contacts = rows.map((p) => ({ name: p.name, phone: p.phone, email: p.email, jobs: p.jobs.map((j) => ({ department: j.dept, position: j.position })) }));
+function exportContacts(file, ids) {
+  const rows = exportRows(ids); const contacts = rows.map((p) => ({ name: p.name, first: p.first, mi: p.mi, last: p.last, phone: p.phone, email: p.email, jobs: p.jobs.map((j) => ({ department: j.dept, position: j.position })) }));
   fs.writeFileSync(file, JSON.stringify({ format: 'efcontacts', version: 1, exported: new Date().toISOString(), contacts }, null, 2)); return { ok: true, count: contacts.length };
 }
 
 // ---- duplicates ----
 function findDuplicates() {
-  const people = D.q('SELECT id,name,phone,email FROM people WHERE archived=0'); const not = new Set(D.q('SELECT a,b FROM not_same').map((r) => r.a + '|' + r.b));
+  const people = D.q('SELECT id,name,first,mi,last,phone,email FROM people WHERE archived=0'); const not = new Set(D.q('SELECT a,b FROM not_same').map((r) => r.a + '|' + r.b));
   const pairs = []; const seen = new Set();
   for (let i = 0; i < people.length; i++) for (let j = i + 1; j < people.length; j++) {
     const a = people[i], b = people[j]; const key = [a.id, b.id].sort().join('|'); if (not.has(key) || seen.has(key)) continue;
-    const why = []; if (norm(a.name) === norm(b.name)) why.push('same name');
+    const why = []; const sn = N.sameName(a, b);
+    if (sn === 'exact') why.push('same name'); else if (sn === 'initial') why.push('same first and last name, one has a middle initial');
     if (a.email && b.email && a.email.toLowerCase() === b.email.toLowerCase()) why.push('same email');
     if (digits(a.phone).length >= 10 && digits(a.phone) === digits(b.phone)) why.push('same phone');
     if (why.length) { seen.add(key); pairs.push({ a: D.personGet(a.id), b: D.personGet(b.id), why: why.join(', ') }); }
   }
+  // the card with more filled in goes first
+  for (const p of pairs) { const sc = (x) => (x.mi ? 1 : 0) + (x.email ? 1 : 0) + (x.phone ? 1 : 0) + x.jobs.length + x.history.length; if (sc(p.b) > sc(p.a)) [p.a, p.b] = [p.b, p.a]; }
   return pairs;
 }
 function notSame(a, b) { const [x, y] = [a, b].sort(); D.run('INSERT OR IGNORE INTO not_same(a,b) VALUES(?,?)', x, y); return { ok: true }; }
-function merge(keepId, dropId) {
+// pick: { mi, email, phone, street, city, state, zip, first, last } each 'keep' or 'drop' (which card's value wins)
+function merge(keepId, dropId, pick = {}) {
   D.tx(() => {
-    const keep = D.personGet(keepId), drop = D.personGet(dropId);
+    const keep = D.personGet(keepId), drop = D.personGet(dropId); if (!keep || !drop) return;
     const jobs = keep.jobs.slice(); const jobIdMap = {};
     for (const j of drop.jobs) { const ex = jobs.find((x) => sameJob(x, j)); if (ex) jobIdMap[j.id] = ex.id; else jobs.push({ dept: j.dept, position: j.position, _from: j.id }); }
-    const patch = { id: keepId, name: keep.name, phone: keep.phone || drop.phone, email: keep.email || drop.email, jobs: jobs.map(({ _from, ...j }) => j) };
+    const w = (f, a, b) => (pick[f] === 'drop' ? (b || a) : (a || b));
+    const patch = { id: keepId, first: w('first', keep.first, drop.first), mi: w('mi', keep.mi, drop.mi), last: w('last', keep.last, drop.last), phone: w('phone', keep.phone, drop.phone), email: w('email', keep.email, drop.email), jobs: jobs.map(({ _from, ...j }) => j) };
     D.personSave(patch);
     const after = D.personGet(keepId).jobs;
     for (const j of jobs) if (j._from) { const nj = after.find((x) => sameJob(x, j)); if (nj) jobIdMap[j._from] = nj.id; }
     if (state.dk) {
       const a = core.getProfile(keepId) || {}, b = core.getProfile(dropId) || {};
-      const m = { ...b, ...a, extra: { ...(b.extra || {}), ...(a.extra || {}) }, tags: [...new Set([...(a.tags || []), ...(b.tags || [])])],
+      const ex = { ...(b.extra || {}), ...(a.extra || {}) }; for (const f of ['street', 'city', 'state', 'zip']) if (pick[f] === 'drop' && (b.extra || {})[f]) ex[f] = b.extra[f];
+      const m = { ...b, ...a, extra: ex, tags: [...new Set([...(a.tags || []), ...(b.tags || [])])],
         unions: { ...remap(b.unions, jobIdMap), ...(a.unions || {}) }, rates: { ...remap(b.rates, jobIdMap), ...(a.rates || {}) } };
       core.setProfile(keepId, m);
-      for (const h of D.q('SELECT id FROM history WHERE person_id=?', dropId)) { const pay = core.getPriv(h.id, 'pay'); if (pay && Object.keys(pay).length) core.setPriv(h.id, 'pay', pay); }
     }
-    D.run('UPDATE history SET person_id=?, job_id=COALESCE((SELECT 1 WHERE 0), job_id) WHERE person_id=?', keepId, dropId);
+    if (!keep.credit_name && drop.credit_name) D.run('UPDATE people SET credit_name=? WHERE id=?', drop.credit_name, keepId);
+    D.run('UPDATE history SET person_id=? WHERE person_id=?', keepId, dropId);
     for (const [from, to] of Object.entries(jobIdMap)) D.run('UPDATE history SET job_id=? WHERE job_id=?', to, from);
     D.run('UPDATE location_contacts SET person_id=? WHERE person_id=?', keepId, dropId);
     if (!keep.has_photo && drop.has_photo) D.run('UPDATE people SET photo=(SELECT photo FROM people WHERE id=?) WHERE id=?', dropId, keepId);
@@ -132,4 +149,4 @@ function merge(keepId, dropId) {
 }
 function remap(o, map) { const r = {}; for (const [k, v] of Object.entries(o || {})) r[map[k] || k] = v; return r; }
 
-module.exports = { importPreview, importApply, exportCSV, exportVCard, exportContacts, findDuplicates, notSame, merge, parseCSV, parseVCard };
+module.exports = { importPreview, importApply, peopleTable, exportVCard, exportContacts, findDuplicates, notSame, merge, parseCSV, parseVCard, csvCell };

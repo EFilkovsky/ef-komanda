@@ -17,7 +17,7 @@ function h(tag, props, ...kids) {
 }
 const $ = (s, r = document) => r.querySelector(s);
 function mount(node) { const a = $('#app'); a.replaceChildren(node); }
-function toast(msg, ms = 2600) { const t = h('div', { class: 'toast' }, msg); document.body.append(t); setTimeout(() => t.remove(), ms); }
+function toast(msg, ms = 2600, action) { const t = h('div', { class: 'toast' }, msg, action ? h('a', { style: { marginLeft: '12px', fontWeight: 600 }, onClick: () => { t.remove(); action.run(); } }, action.label) : null); document.body.append(t); setTimeout(() => t.remove(), ms); }
 const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');
 const fdate = (d) => { if (!d) return ''; const x = new Date(d.length === 10 ? d + 'T12:00:00' : d); return x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b || a + 's'}`;
@@ -55,8 +55,11 @@ function avatar(kind, id, name, onClick) {
 function pickImage() {
   return new Promise((res) => { const i = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' } }); document.body.append(i);
     i.addEventListener('change', () => { const f = i.files[0]; i.remove(); if (!f) return res(null);
-      const img = new Image(); img.onload = () => { const s = 256 / Math.min(img.width, img.height), w = img.width * s, hh = img.height * s; const c = document.createElement('canvas'); c.width = c.height = 256;
-        c.getContext('2d').drawImage(img, (256 - w) / 2, (256 - hh) / 2, w, hh); res(c.toDataURL('image/jpeg', .85)); }; img.onerror = () => res(null); img.src = URL.createObjectURL(f); });
+      const rd = new FileReader(); rd.onerror = () => { toast('That picture could not be read.'); res(null); };
+      rd.onload = () => { const img = new Image(); img.onerror = () => { toast('That file is not a picture Komanda can open.'); res(null); };
+        img.onload = () => { const s = 256 / Math.min(img.width, img.height), w = img.width * s, hh = img.height * s; const c = document.createElement('canvas'); c.width = c.height = 256;
+          c.getContext('2d').drawImage(img, (256 - w) / 2, (256 - hh) / 2, w, hh); res(c.toDataURL('image/jpeg', .85)); }; img.src = rd.result; };
+      rd.readAsDataURL(f); });
     i.click(); });
 }
 const debounce = (fn, ms = 120) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -84,7 +87,7 @@ new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNo
 const STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', PR: 'Puerto Rico', GU: 'Guam', VI: 'U.S. Virgin Islands' };
 const STATE_BY_NAME = Object.fromEntries(Object.entries(STATES).map(([k, v]) => [v.toLowerCase(), k]));
 const stateAbbr = (v) => { const t = String(v || '').trim(); if (/^[a-z]{2}$/i.test(t)) return t.toUpperCase(); return STATE_BY_NAME[t.toLowerCase()] || t.toUpperCase(); };
-function phoneFmt(v) { let d = String(v || '').replace(/\D/g, ''); while (d[0] === '1') d = d.slice(1); d = d.slice(0, 10); if (d.length > 6) return d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6); if (d.length > 3) return d.slice(0, 3) + '-' + d.slice(3); return d; }
+function phoneFmt(v) { if (/^\s*\+/.test(String(v))) return '+' + String(v).replace(/[^\d\- ()]/g, '').slice(0, 22).replace(/^\s+/, ''); let d = String(v || '').replace(/\D/g, ''); while (d[0] === '1') d = d.slice(1); d = d.slice(0, 10); if (d.length > 6) return d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6); if (d.length > 3) return d.slice(0, 3) + '-' + d.slice(3); return d; }
 const FMT = {
   phone: phoneFmt, zip: (v) => String(v).replace(/\D/g, '').slice(0, 5),
   state: (v) => { const t = String(v).replace(/[^a-zA-Z ]/g, '').slice(0, 20); return STATE_BY_NAME[t.trim().toLowerCase()] || (t.length <= 2 ? t.toUpperCase() : t); },
@@ -93,7 +96,7 @@ const FMT = {
   hours: (v) => { const t = FMT.money(v); return Number(t) > 24 ? '24' : t; },
 };
 const CHECK = {
-  phone: (v) => (/^\d{3}-\d{3}-\d{4}$/.test(v) ? '' : 'Phone must be 10 numbers, like 570-555-0100.'),
+  phone: (v) => (/^\+/.test(v) ? (v.replace(/\D/g, '').length >= 8 && v.replace(/\D/g, '').length <= 15 ? '' : 'An international number needs 8 to 15 numbers after the plus sign.') : /^\d{3}-\d{3}-\d{4}$/.test(v) ? '' : 'Phone must be 10 numbers, like 570-555-0100. For another country, start with a plus sign.'),
   zip: (v) => (/^\d{5}$/.test(v) ? '' : 'ZIP must be 5 numbers.'),
   state: (v) => (STATES[v] ? '' : 'State must be a 2 letter code, like PA.'),
   email: (v) => (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v) ? '' : 'That email does not look right. Use a form like name@site.com.'),
@@ -180,22 +183,30 @@ setInterval(async () => { const g = K.guard; if (g && g.dirty() && document.body
 function dirtyBar({ root, snap, save, btn }) {
   let base = snap(); const dirty = () => snap() !== base;
   const paint = () => { const d = dirty(); btn.disabled = !d; btn.classList.toggle('mute', !d); };
-  const g = { root, dirty, save: async (quiet) => { const ok = await save(quiet); if (ok) { base = snap(); paint(); } return ok; }, paint };
+  const g = { root, dirty, rebase: () => { base = snap(); paint(); }, save: async (quiet) => { const ok = await save(quiet); if (ok) { base = snap(); paint(); } return ok; }, paint };
   root.addEventListener('input', () => setTimeout(paint, 0)); root.addEventListener('change', () => setTimeout(paint, 0)); root.addEventListener('click', () => setTimeout(paint, 0));
   K.guard = g; paint(); return g;
 }
 
-// Import and export buttons for the Locations and Projects lists (CSV). People use the contacts importer.
-function csvButtons(kind, after) {
+// Import and export, one menu for People, Projects and Locations.
+async function csvImport(kind, after) {
   const word = kind === 'locations' ? 'locations' : 'projects';
-  return [h('button', { class: 'ob2 sm', title: `Bring in ${word} from a CSV file`, onClick: async () => { const r = await api('csvPick', kind); if (!(await need(r))) return; if (!r.total) return toast(`That file has no ${word} in it.`);
-      if (!(await confirmBox(`Bring in ${r.total} ${word}?`, `${r.total - r.same} are new. ${r.same} already ${r.same === 1 ? 'exists' : 'exist'} and will be skipped.`, 'Import', 'Cancel'))) return;
-      const res = await api('csvApply', kind, r.rows); toast(`Added ${res.added}, skipped ${res.skipped}.`); after && after(); } }, 'Import CSV'),
-    h('button', { class: 'ob2 sm', title: `Save all ${word} to a CSV file`, onClick: async () => { const r = await api('csvExport', kind); if (await need(r)) toast(`Saved ${r.count} ${word} to ${r.file}`); } }, 'Export CSV')];
+  const r = await api('csvPick', kind); if (!(await need(r))) return; if (!r.total) return toast(`That file has no ${word} in it.`);
+  if (!(await confirmBox(`Bring in ${r.total} ${word}?`, `${r.total - r.same} are new. ${r.same} already ${r.same === 1 ? 'exists' : 'exist'} and will be skipped.`, 'Import', 'Cancel'))) return;
+  const res = await api('csvApply', kind, r.rows); toast(`Added ${res.added}, skipped ${res.skipped}.`); after && after();
 }
-function peopleCsvButtons(after) {
-  return [h('button', { class: 'ob2 sm', title: 'Bring in people from a CSV, vCard or contacts file', onClick: () => importFlow(after) }, 'Import CSV'),
-    h('button', { class: 'ob2 sm', title: 'Save all people to a CSV file', onClick: async () => { const r = await api('exportFile', 'csv'); if (await need(r)) toast(`Saved ${r.count} people to ${r.file}`); } }, 'Export CSV')];
+async function exportAs(kind, fmt, ids) {
+  const word = { people: 'people', locations: 'locations', projects: 'projects' }[kind];
+  const r = await api('exportFile', kind, fmt, ids && ids.length ? ids : null); if (r && r.cancelled) return; if (await need(r)) { if (fmt === 'print') return; toast(`Saved ${r.count} ${word}.`, 4000); if (r.file) K.lastExport = r.file; }
+}
+// ioButton(kind, after, getSelected). Shows one Import / Export button with a menu.
+function ioButton(kind, after, getSelected) {
+  return h('button', { class: 'ob2 sm', title: 'Bring a file in, or save your list to a file', onClick: (e) => {
+    const sel = (getSelected ? getSelected() : []); const items = [{ label: 'Import from a file...', run: () => (kind === 'people' ? importFlow(after) : csvImport(kind, after)) }];
+    const fm = [['csv', 'CSV (opens in Excel)'], ['xlsx', 'Excel sheet'], ['pdf', 'PDF']]; if (kind === 'people') fm.push(['vcard', 'Contact cards (one .vcf file)'], ['contacts', 'EF Komanda contacts file']); fm.push(['print', 'Print']);
+    if (sel.length) for (const [f, t] of fm) items.push({ label: `Export the ${sel.length} ticked as ${t}`, run: () => exportAs(kind, f, sel) });
+    for (const [f, t] of fm) items.push({ label: `Export all as ${t}`, run: () => exportAs(kind, f) });
+    menu(e.currentTarget, items); } }, 'Import / Export');
 }
 
 // Active / Archived switch for a list page. Used by Projects and Locations.
@@ -205,5 +216,5 @@ function archiveView({ word, listCall, archiveCall, countKey, lv, setAll }) {
     chips.replaceChildren(...[['active', 'Active'], ['archived', 'Archived' + (n ? ` (${n})` : '')]].map(([k, t]) => h('button', { class: 'c' + (k === chip ? ' on' : '') + (k === 'archived' && n ? ' hot' : ''), onClick: () => { chip = k; load(); } }, t)));
     banner.replaceChildren(...(chip === 'archived' ? [h('div', { class: 'note' }, all.length ? `These ${word} are hidden. Press Restore to bring one back. Nothing here is lost.` : `Nothing is archived. When you archive one, it waits here until you restore it.`)] : []));
     lv.setAction(chip === 'archived' ? { label: 'Restore', run: async (r) => { await api(archiveCall, r.id, false); toast(r.name + ' is back.'); load(); } } : null); }
-  load(); return { chips, banner };
+  load(); return { chips, banner, archived: () => chip === 'archived', reload: load };
 }

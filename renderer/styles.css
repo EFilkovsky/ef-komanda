@@ -151,3 +151,21 @@ input.bad{border-color:var(--err)}
 .cd.pre{background:var(--accent);border-color:var(--accent);color:#fff;opacity:.7}.cd.prerm{background:var(--row);border-color:var(--err);color:var(--err);opacity:1}.cd{user-select:none}
 .sset h3{font:500 16px Fraunces,Georgia,serif;margin:0 0 4px}.sset{margin-bottom:12px}
 .lvwrap{flex:1;display:flex;flex-direction:column;min-height:0}.tip{font-size:11px;color:var(--mute);padding:4px 2px 0}.r{cursor:pointer}.r.hov{}
+
+/* v1.6 */
+.bulkbar{display:flex;align-items:center;gap:10px;background:rgba(200,65,43,.16);border:1px solid var(--accent);border-radius:6px;padding:6px 10px;margin-bottom:6px;font-size:12.5px}
+.ck{display:flex;align-items:center;justify-content:center;padding:0!important}.ck input{width:auto;margin:0}
+.r.ticked{background:rgba(200,65,43,.12)!important}
+.stc{cursor:pointer;color:var(--mute);text-align:center;font-size:14px;padding:8px 0!important}.stc.on{color:var(--amber)}
+.ob2.danger{border-color:var(--err);color:var(--err)}
+.more{padding:10px;text-align:center;font-size:12px;color:var(--mute)}
+.pm{width:260px}.pml{max-height:260px;overflow:auto}.pm .di{padding:6px 10px}
+.pickbox{max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:4px 8px;margin-top:6px}.pickbox .cb,.f .cb{padding:3px 0}
+.chipj{display:inline-flex;gap:6px;align-items:center;background:var(--row);border:1px solid var(--line);border-radius:12px;padding:3px 10px;font-size:12px;margin:0 6px 6px 0;cursor:pointer}
+.glance{background:var(--glass);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:8px 12px;font-size:12.5px;color:var(--soft)}.glance div{padding:2px 0}.glance b{color:var(--txt)}
+details.more2{margin-top:6px}details.more2 summary{cursor:pointer;color:var(--soft);font-size:12.5px}
+.row.name3>.mi{flex:0 0 70px}
+.dupecard{display:flex;gap:10px;align-items:flex-start}.dupecard>input{width:auto;margin-top:4px}.dupecard>div{flex:1}
+.mrg{width:100%;border-collapse:collapse;font-size:12.5px}.mrg td,.mrg th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left}.mrg label{display:flex;gap:6px;align-items:center;margin:0;color:var(--txt)}.mrg input{width:auto}
+.row.addr>:first-child{flex:2.4}.row.addr>:nth-child(3){flex:.5}.row.addr>:nth-child(4){flex:.6}
+.f{margin-bottom:8px}

@@ -8,6 +8,7 @@ const IO = require('./io');
 const CSV = require('./csvio');
 const A = require('./apps');
 const DB = require('./db');
+const XL = require('./xlsx');
 const { state } = core;
 
 const guard = (fn) => (...a) => { if (!state.dk && fn.needsKey) core.needKey(); return fn(...a); };
@@ -75,17 +76,36 @@ function build(ui) {
     restoreApply: (file, secret, rec) => { try { return B.restoreApply(file, secret, rec); } catch (e) { return { ok: false, error: e.message }; } },
     showFile: (f) => ui.showItem(f),
     // import and export
-    importPick: async () => { const f = await ui.pickFile({ filters: [{ name: 'Contacts', extensions: ['csv', 'vcf', 'efcontacts', 'json'] }] }); if (!f) return { ok: false, cancelled: true };
+    importPick: async () => { const f = await ui.pickFile({ filters: [{ name: 'Contacts', extensions: ['csv', 'xlsx', 'vcf', 'efcontacts', 'json'] }] }); if (!f) return { ok: false, cancelled: true };
       try { return { ok: true, ...IO.importPreview(f) }; } catch (e) { return { ok: false, error: e.message }; } },
+    importPath: async (f) => { try { return { ok: true, ...IO.importPreview(f) }; } catch (e) { return { ok: false, error: e.message }; } },
     importApply: (rows) => IO.importApply(rows),
-    csvExport: async (kind) => { const f = await ui.saveFile({ defaultPath: `EF Komanda ${kind}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] }); if (!f) return { ok: false, cancelled: true }; try { return { ...(kind === 'locations' ? CSV.locationsExport(f) : CSV.projectsExport(f)), file: f }; } catch (e) { return { ok: false, error: e.message }; } },
-    csvPick: async (kind) => { const f = await ui.pickFile({ filters: [{ name: 'CSV', extensions: ['csv'] }] }); if (!f) return { ok: false, cancelled: true }; try { const rows = kind === 'locations' ? CSV.locationRows(f) : CSV.projectRows(f); return { ok: true, total: rows.length, same: rows.filter((r) => r.same).length, rows }; } catch (e) { return { ok: false, error: e.message }; } },
+    csvPick: async (kind, given) => { const f = given || await ui.pickFile({ filters: [{ name: 'CSV or Excel', extensions: ['csv', 'xlsx'] }] }); if (!f) return { ok: false, cancelled: true }; try { const rows = kind === 'locations' ? CSV.locationRows(f) : CSV.projectRows(f); return { ok: true, total: rows.length, same: rows.filter((r) => r.same).length, rows }; } catch (e) { return { ok: false, error: e.message }; } },
     csvApply: (kind, rows) => (kind === 'locations' ? CSV.locationsApply(rows) : CSV.projectsApply(rows)),
 
-    exportFile: async (kind) => { const ext = { csv: 'csv', vcard: 'vcf', contacts: 'efcontacts' }[kind];
-      const f = await ui.saveFile({ defaultPath: `EF Komanda people.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] }); if (!f) return { ok: false, cancelled: true };
-      return { ...(kind === 'csv' ? IO.exportCSV(f) : kind === 'vcard' ? IO.exportVCard(f) : IO.exportContacts(f)), file: f }; },
-    duplicates: () => IO.findDuplicates(), notSame: (a, b) => IO.notSame(a, b), merge: (k, d) => IO.merge(k, d),
+    // kind: people, locations or projects. fmt: csv, xlsx, pdf, vcard or contacts. ids: only these rows (empty means all).
+    exportFile: async (kind, fmt, ids) => {
+      const word = { people: 'people', locations: 'locations', projects: 'projects' }[kind] || 'people'; const ext = { csv: 'csv', xlsx: 'xlsx', pdf: 'pdf', vcard: 'vcf', contacts: 'efcontacts' }[fmt] || 'csv';
+      if (fmt === 'print') { const t = kind === 'locations' ? CSV.locationsTable(ids) : kind === 'projects' ? CSV.projectsTable(ids) : IO.peopleTable(ids); await ui.printHtml(CSV.tableHtml(t), 'EF Komanda ' + word); return { ok: true, count: t.rows.length }; }
+      const f = await ui.saveFile({ defaultPath: `EF Komanda ${word}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] }); if (!f) return { ok: false, cancelled: true };
+      try {
+        if (fmt === 'vcard') return { ...IO.exportVCard(f, ids), file: f }; if (fmt === 'contacts') return { ...IO.exportContacts(f, ids), file: f };
+        const t = kind === 'locations' ? CSV.locationsTable(ids) : kind === 'projects' ? CSV.projectsTable(ids) : IO.peopleTable(ids);
+        if (fmt === 'pdf') { await ui.pdf(CSV.tableHtml(t), f); return { ok: true, count: t.rows.length, file: f }; }
+        return { ...CSV.writeTable(f, fmt, t), file: f };
+      } catch (e) { return { ok: false, error: e.message }; }
+    },
+    // many at once. A backup is saved first when something is deleted or merged.
+    safetyBackup: async () => { try { await B.runNow({ force: false, reason: 'before change' }); } catch { /* no backup place yet */ } },
+    peopleBulk: async (ids, action, arg) => { if (action === 'delete') await api.safetyBackup(); return D.peopleBulk(ids, action, arg); },
+    projectsBulk: async (ids, action) => { if (action === 'delete') await api.safetyBackup(); return D.projectsBulk(ids, action); },
+    locationsBulk: async (ids, action) => { if (action === 'delete') await api.safetyBackup(); return D.locationsBulk(ids, action); },
+    historyAddMany: (o) => D.tx(() => { let n = 0; for (const prod of o.productionIds) for (const jb of (o.jobs && o.jobs.length ? o.jobs : [null])) { const r = D.addRole(o.personId, prod, jb); if (!r.skipped) n++; } return { ok: true, added: n }; }),
+    mergeMany: async (pairs) => { await api.safetyBackup(); let n = 0; for (const [k, d] of pairs) { if (IO.merge(k, d).ok) n++; } return { ok: true, count: n }; },
+    peopleSimple: () => D.q('SELECT id,name,first,mi,last,phone,email FROM people WHERE archived=0 ORDER BY name').map((p) => ({ ...p, phone: D.fmtPhone(p.phone) })),
+    duplicates: () => IO.findDuplicates(), notSame: (a, b) => IO.notSame(a, b), merge: async (k, d, pick) => { await api.safetyBackup(); return IO.merge(k, d, pick); },
+    prefGet: (k) => { try { return JSON.parse(DB.getMeta(state.db, 'ui_' + k, 'null')); } catch { return null; } },
+    prefSet: (k, v) => { DB.setMeta(state.db, 'ui_' + k, JSON.stringify(v)); return { ok: true }; },
     // apps and about
     otherApps: () => A.detect(),
     openApp: (p) => ui.openApp(p), openUrl: (u) => ui.openUrl(u),
