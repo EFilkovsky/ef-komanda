@@ -10,9 +10,22 @@ const headless = process.argv.includes('--backup');
 const platform = { exePath: process.execPath, safe: null };
 let win = null, api = null, quitting = false;
 
+// If the book is not where it was (a drive was unplugged, a folder was renamed), ask. Never start an empty book on our own.
+function locateBook(e) {
+  for (;;) {
+    const r = dialog.showMessageBoxSync({ type: 'warning', title: 'EF Komanda', message: 'We cannot find your EF book.',
+      detail: 'It was last here:\n' + e.path + '\n\nIf a drive is unplugged, plug it in and choose Try again. Or find the book yourself.',
+      buttons: ['Try again', 'Find my book', 'Start a new book', 'Quit'], defaultId: 0, cancelId: 3, noLink: true });
+    if (r === 3) { app.exit(0); return; }
+    if (r === 1) { const f = dialog.showOpenDialogSync({ title: 'Find ef-tools.db', properties: ['openFile'], filters: [{ name: 'EF Tools book', extensions: ['db'] }] }); if (f && f[0]) { if (path.basename(f[0]).toLowerCase() !== 'ef-tools.db') { dialog.showMessageBoxSync({ message: 'That file is not called ef-tools.db. Pick the file called ef-tools.db.' }); continue; } require('./src/db').pointerWrite(path.dirname(f[0])); return core.init(null, platform); } }
+    if (r === 2) { if (dialog.showMessageBoxSync({ type: 'question', message: 'Start a new, empty book?', detail: 'Your old book is not deleted. If you find it later, use Settings, This computer, Use a book from a folder.', buttons: ['Start a new book', 'Go back'], defaultId: 1, cancelId: 1, noLink: true }) === 0) { require('./src/db').pointerWrite(''); return core.init(null, platform); } }
+    try { core.init(null, platform); return; } catch (x) { if (x.code !== 'BOOK_MISSING') throw x; e = x; }
+  }
+}
 function initCore() {
   platform.safe = safeStorage.isEncryptionAvailable() ? { encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) } : null;
-  core.init(process.env.EF_TOOLS_DIR || null, platform);
+  try { core.init(process.env.EF_TOOLS_DIR || null, platform); }
+  catch (e) { if (e.code !== 'BOOK_MISSING' || headless) throw e; locateBook(e); }
 }
 
 const ui = {
@@ -25,6 +38,7 @@ const ui = {
   pdf: async (html, file) => { const w = new BrowserWindow({ show: false }); await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
     const buf = await w.webContents.printToPDF({ printBackground: true, landscape: /landscape/.test(html) }); fs.writeFileSync(file, buf); w.destroy(); },
   quit: () => app.quit(),
+  relaunch: () => { quitting = true; app.relaunch(); app.exit(0); },
   zoomGet: () => (win ? win.webContents.getZoomFactor() : 1),
   zoomSet: (f) => { f = Math.min(2, Math.max(0.6, Number(f) || 1)); if (win) win.webContents.setZoomFactor(f); saveState(); return { ok: true, zoom: f }; },
   fullscreen: (on) => { if (win) win.setFullScreen(on == null ? !win.isFullScreen() : !!on); return { ok: true }; },

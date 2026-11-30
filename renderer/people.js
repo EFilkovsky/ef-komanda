@@ -37,7 +37,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
     if (bulk) cells.push(h('div', { class: 'ck', style: { width: '34px', flex: 'none', cursor: 'default' } }, h('input', { type: 'checkbox', class: 'tkall', title: 'Tick everyone in this list', onClick: (e) => { e.stopPropagation(); if (e.target.checked) list.forEach((r) => sel.add(r.id)); else sel.clear(); sync(); } })));
     if (star) cells.push(h('div', { style: { width: '28px', flex: 'none', cursor: 'default' }, title: 'Starred' }, '★'));
     hd.replaceChildren(...cells, ...P.order.map((k) => {
-      const c = cols[k]; const rs = h('span', { class: 'rs' }); const d = h('div', { draggable: 'true', style: { width: w(k) + 'px', flex: 'none' } }, c.t, P.sort.k === k ? h('span', { style: { color: 'var(--red)', marginLeft: 'auto' } }, P.sort.d > 0 ? '▲' : '▼') : null, rs);
+      const c = cols[k]; const rs = h('span', { class: 'rs' }); const d = h('div', { draggable: 'true', 'data-c': k, style: { width: w(k) + 'px', flex: 'none' } }, c.t, P.sort.k === k ? h('span', { style: { color: 'var(--red)', marginLeft: 'auto' } }, P.sort.d > 0 ? '▲' : '▼') : null, rs);
       d.addEventListener('click', (e) => { if (e.target === rs) return; P.sort = { k, d: P.sort.k === k ? -P.sort.d : 1 }; saveCols(id, P); draw(); });
       d.addEventListener('dragstart', (e) => e.dataTransfer.setData('col', k)); d.addEventListener('dragover', (e) => { e.preventDefault(); d.classList.add('drop'); }); d.addEventListener('dragleave', () => d.classList.remove('drop'));
       d.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.getData('col'); if (!f || f === k) return; P.order.splice(P.order.indexOf(f), 1); P.order.splice(P.order.indexOf(k), 0, f); saveCols(id, P); draw(); });
@@ -50,7 +50,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
     const rowEl = (p) => { const r = h('div', { class: 'r' + (sel.has(p.id) ? ' ticked' : ''), 'data-id': p.id, title: 'Double-click to open details', onDblclick: () => onDetails(p) },
       bulk ? h('div', { class: 'ck', style: { width: '34px', flex: 'none' }, onClick: (e) => e.stopPropagation(), onDblclick: (e) => e.stopPropagation() }, h('input', { type: 'checkbox', class: 'tk', checked: sel.has(p.id) ? true : null, onClick: (e) => { e.target.checked ? sel.add(p.id) : sel.delete(p.id); r.classList.toggle('ticked', e.target.checked); sync(); } })) : null,
       star ? h('div', { class: 'stc' + (star.has(p.id) ? ' on' : ''), style: { width: '28px', flex: 'none' }, title: star.has(p.id) ? 'Starred. Click to unstar.' : 'Click to star', onClick: (e) => { e.stopPropagation(); star.toggle(p.id); e.currentTarget.classList.toggle('on', star.has(p.id)); e.currentTarget.textContent = star.has(p.id) ? '★' : '☆'; }, onDblclick: (e) => e.stopPropagation() }, star.has(p.id) ? '★' : '☆') : null,
-      ...P.order.map((k) => { const v = cols[k].get(p); return h('div', { style: { width: w(k) + 'px', flex: 'none' }, title: String(v) }, cols[k].b ? h('b', {}, v) : v); }),
+      ...P.order.map((k) => { const v = cols[k].get(p); return h('div', { 'data-c': k, style: { width: w(k) + 'px', flex: 'none' }, title: String(v) }, cols[k].b ? h('b', {}, v) : v); }),
       RA ? h('div', { class: 'act', style: { width: actW() + 'px', flex: 'none' } }, h('button', { class: 'ob2 sm', onClick: (e) => { e.stopPropagation(); RA.run(p); }, onDblclick: (e) => e.stopPropagation() }, RA.label)) : null);
       if (rowMenu) r.addEventListener('contextmenu', (e) => { e.preventDefault(); const m = menu({ getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY, top: e.clientY, width: 0 }) }, rowMenu(p, { tick: () => { sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id); sync(); } })); void m; });
       return r; };
@@ -132,7 +132,7 @@ async function pagePeople() {
   let all = await api('peopleAll'); let q = last.q || '', chip = last.chip === 'archived' ? 'all' : last.chip || 'all', jobF = last.job || '', askIds = null, starOnly = false; let nArch = await api('archivedCount');
   const stars = new Set((await api('prefGet', 'stars')) || []); let views = (await api('prefGet', 'views.people')) || [];
   const remember = () => localStorage.setItem('last_people', JSON.stringify({ q, chip, job: jobF }));
-  const search = h('input', { placeholder: 'Search names, phones, jobs, city, state, ZIP. Or ask a question and press Enter.', value: q });
+  const search = recentSearches(h('input', { placeholder: 'Search names, phones, jobs, city, state, ZIP. Or ask a question and press Enter.', value: q }), 'people');
   const used = h('div', { class: 'ask' }); const count = h('span', { class: 'hint' }); const banner = h('div', {}); const jobBtn = h('button', { class: 'ob2 sm' }); const viewsBox = h('div', { class: 'chips' });
   const rows = () => all.filter((p) => (chip === 'all' || chip === 'archived' || (chip === 'crew' && p.isCrew) || (chip === 'cast' && p.isCast)) && (!jobF || p.jobs.some((j) => (j.position || j.dept) === jobF)) && (!starOnly || stars.has(p.id)) && (!askIds || askIds.has(p.id)) && (!q || q.split(/\s+/).every((t) => p.search.includes(t))));
   const reload = async () => { all = await api('peopleAll', { archived: chip === 'archived' }); nArch = await api('archivedCount'); drawChips(); setBanner(); upd(); };
@@ -227,8 +227,8 @@ async function pagePerson(id) {
       const num = (label, key, kind, ph) => { const inp = h('input', { value: rt[key] || '', placeholder: ph || '' }); bindKind(inp, kind); inp.dataset.kind = ''; inp.addEventListener('input', () => { rt[key] = inp.value; }); return h('div', { class: 'f' }, h('label', {}, label), inp); };
       const extraSet = !!(rt.dayLen || rt.kit || rt.food || j.dept);
       return h('div', { class: 'card' }, h('div', { class: 'row', style: { alignItems: 'end' } }, h('div', { class: 'f', style: { flex: 2 } }, h('label', {}, 'Job'), jf.job),
-        p.unlocked ? [h('div', { class: 'f' }, h('label', {}, 'Union'), h('select', { onChange: (e) => (un.status = e.target.value) }, UNIONS.map((u) => h('option', { value: u, selected: un.status === u ? true : null }, u || 'None picked')))),
-          h('div', { class: 'f' }, h('label', {}, 'Pay type'), h('select', { onChange: (e) => { rt.type = e.target.value; } }, [['daily', 'Per day'], ['hourly', 'Per hour'], ['weekly', 'Per week'], ['flat', 'Flat fee']].map(([v, t]) => h('option', { value: v, selected: (rt.type || 'daily') === v ? true : null }, t)))),
+        p.unlocked ? [h('div', { class: 'f' }, h('label', {}, 'Union ', helpFor('union')), h('select', { onChange: (e) => (un.status = e.target.value) }, UNIONS.map((u) => h('option', { value: u, selected: un.status === u ? true : null }, u || 'None picked')))),
+          h('div', { class: 'f' }, h('label', {}, 'Pay type ', helpFor('pay')), h('select', { onChange: (e) => { rt.type = e.target.value; } }, [['daily', 'Per day'], ['hourly', 'Per hour'], ['weekly', 'Per week'], ['flat', 'Flat fee']].map(([v, t]) => h('option', { value: v, selected: (rt.type || 'daily') === v ? true : null }, t)))),
           num('Rate ($)', 'amount', 'money', '0')] : null,
         h('div', { style: { flex: '0 0 34px', paddingBottom: '10px' } }, iconBtn('trash', 'Remove job', () => { jobs.splice(i, 1); draw(); dirtyNow(); }))),
         h('details', { class: 'more2', open: extraSet ? true : null }, h('summary', {}, 'More settings (optional)'), h('div', { class: 'row', style: { marginTop: '8px' } }, h('div', { class: 'f' }, h('label', {}, 'Department'), jf.dept), p.unlocked ? [num('Hours a day', 'dayLen', 'hours', '10'), num('Gear per project ($)', 'kit', 'money', '0'), num('Food per day ($)', 'food', 'money', '0')] : null)));
@@ -250,7 +250,7 @@ async function pagePerson(id) {
   async function reloadHist() { const was = K.guard && K.guard.dirty(); const d = await api('personGet', p.id); p.history = d.history; for (const j of d.jobs) if (!jobs.some((x) => x.id === j.id)) jobs.push({ ...j }); draw(); if (!was && K.guard) K.guard.rebase(); else dirtyNow(); }
   function addToProject() { addToProjectsDialog([p.id], jobs.filter((j) => j.id), reloadHist); }
   function privateTab() {
-    return priv(() => h('div', {}, h('h3', { class: 'l' }, 'Safety'), h('div', { class: 'row' }, F('Allergies or health notes', pf.safety, 'health'), F('Emergency contact', pf.safety, 'emName'), F('Emergency phone', pf.safety, 'emPhone', { ph: '570-555-0100', kind: 'phone' })),
+    return priv(() => h('div', {}, h('h3', { class: 'l' }, 'Safety ', helpFor('private')), h('div', { class: 'row' }, F('Allergies or health notes', pf.safety, 'health'), F('Emergency contact', pf.safety, 'emName'), F('Emergency phone', pf.safety, 'emPhone', { ph: '570-555-0100', kind: 'phone' })),
       h('h3', { class: 'l' }, 'Business'), h('div', { class: 'row' }, F('Business name', pf.business, 'company')),
       h('h3', { class: 'l' }, 'Notes'), F('Private notes', pf, 'notes', { area: true })));
   }
@@ -281,7 +281,7 @@ async function pagePerson(id) {
   const av = () => (isNew ? h('div', { class: 'avatar', title: 'Click to add a picture', onClick: setPhoto }, '+') : avatar('person', id, shownName(), setPhoto));
   async function deletePerson() {
     const u = await api('personUsage', id); const sec = (t, items) => (items.length ? [h('h3', { class: 'l' }, t), h('div', { class: 'ulist' }, items.map((x) => h('div', {}, x)))] : []); let close;
-    const body = h('div', {}, h('p', { class: 'sub' }, `${shownName()} will be taken out of everything listed here. This cannot be undone.`),
+    const body = h('div', {}, h('p', { class: 'sub' }, `${shownName()} will be taken out of everything listed here. Right after, you can press Undo.`),
       ...sec(`Projects: cast and crew lists, pay and credits (${u.roles.length})`, u.roles.map((r) => `${r.project}  -  ${r.position || r.dept || 'no job'}`)),
       ...sec(`Locations: listed as a contact (${u.placeRoles.length})`, u.placeRoles.map((x) => `${x.name}${x.label ? '  -  ' + x.label : ''}`)),
       !u.roles.length && !u.placeRoles.length ? h('p', { class: 'hint' }, 'They are not on any project or location yet.') : null,
@@ -292,6 +292,7 @@ async function pagePerson(id) {
   }
   const headEl = h('div', { class: 'head' }, av(),
     h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, isNew ? 'New person' : 'Person'), h('h2', {}, isNew && !shownName() ? 'Add a person' : shownName()), h('div', { class: 'hint' }, 'Click the picture to ' + (isNew ? 'add one.' : 'change it.'))),
+    isNew ? null : helpFor('archive'),
     isNew ? null : h('button', { class: 'ob2', onClick: async () => { await api('personArchive', id, !p.archived); K.guard = null; toast(p.archived ? 'Brought back.' : 'Archived. Find them under Archived.'); go('people'); } }, p.archived ? 'Bring back' : 'Archive'),
     isNew ? null : iconBtn('trash', 'Delete person', deletePerson));
   const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('people') }, '‹ People'), headEl, tabs, box, err, h('div', { class: 'btns' }, saveBtn, h('a', { class: 'lnk', onClick: () => go('people') }, 'Back to people')));
@@ -299,6 +300,17 @@ async function pagePerson(id) {
   draw();
   dirtyBar({ root: page, btn: saveBtn, save, snap: () => JSON.stringify(norm({ f: p.first, m: p.mi, l: p.last, c: p.credit, ph: p.phone, em: p.email, j: jobs.map((j) => ({ d: j.dept, p: j.position })), pf: p.unlocked ? pf : null, photo: !!pendingPhoto, ju: p.unlocked ? jobs.map((j) => [pf.unions[j.id || j.tk] || {}, pf.rates[j.id || j.tk] || {}]) : null })) });
   if (isNew && Q) setTimeout(() => K.guard && K.guard.paint(), 0);
+  // Unsaved work is kept on this PC every few seconds. If Komanda closes by surprise, it offers it back.
+  const dkey = 'draft_person_' + (isNew ? 'new' : id); K.draftKey = dkey; clearInterval(K.draftTimer);
+  K.draftTimer = setInterval(() => { if (!page.isConnected) { clearInterval(K.draftTimer); return; }
+    try { if (K.guard && K.guard.root === page && K.guard.dirty()) localStorage.setItem(dkey, JSON.stringify({ at: Date.now(), p: { first: p.first, mi: p.mi, last: p.last, credit: p.credit, phone: p.phone, email: p.email }, pf: p.unlocked ? pf : null, jobs, photo: false })); else localStorage.removeItem(dkey); } catch { /* storage full */ } }, 3000);
+  let draft = null; try { draft = JSON.parse(localStorage.getItem(dkey) || 'null'); } catch { /* ignore */ }
+  if (draft && Date.now() - draft.at < 7 * 864e5) {
+    const bar = h('div', { class: 'note draftbar' }, `Komanda kept changes you had not saved (${new Date(draft.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}). `,
+      h('button', { class: 'go sm', onClick: () => { Object.assign(p, draft.p); if (draft.pf && p.unlocked) { for (const k of Object.keys(pf)) delete pf[k]; Object.assign(pf, draft.pf); } jobs.splice(0, jobs.length, ...draft.jobs); bar.remove(); nameChanged(); draw(); if (K.guard) K.guard.paint(); toast('Your changes are back. Press Save to keep them.'); } }, 'Bring them back'),
+      h('a', { class: 'lnk', style: { marginLeft: '10px' }, onClick: () => { localStorage.removeItem(dkey); bar.remove(); } }, 'Throw them away'));
+    page.insertBefore(bar, tabs);
+  }
   return page;
 }
 

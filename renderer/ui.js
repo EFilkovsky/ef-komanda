@@ -2,7 +2,18 @@
 // One donate link, everywhere. It goes to the donation area on the eyalf.com page for this tool.
 const DONATE_URL = 'https://www.eyalf.com/efkomanda.html#donate';
 const K = { status: null, page: 'people', param: null, theme: 'eyal', apps: [] };
-const api = (name, ...a) => window.komanda.call(name, ...a);
+// Big changes get a copy of the whole book first. After one, Undo is offered (toast for the big ones, Ctrl+Z for all).
+const UNDO_LOUD = new Set(['peopleBulk', 'projectsBulk', 'locationsBulk', 'mergeMany', 'merge', 'personDelete', 'locationDelete', 'eraseEverything']);
+const UNDO_QUIET = new Set(['personSave', 'personArchive']);
+async function doUndo() { const r = await window.komanda.call('undoDo'); K.undo = null; if (r && r.ok) { toast('Undone.'); go(K.page, K.param); } else toast((r && r.error) || 'Could not undo.', 6000); }
+const api = async (name, ...a) => {
+  const r = await window.komanda.call(name, ...a);
+  if ((UNDO_LOUD.has(name) || UNDO_QUIET.has(name)) && !(r && r.ok === false)) {
+    const u = await window.komanda.call('undoInfo');
+    if (u && u.ok) { K.undo = { run: doUndo, at: Date.now() }; if (UNDO_LOUD.has(name)) setTimeout(() => toast('Changed. You can undo ' + u.label + '.', 9000, { label: 'Undo', run: doUndo }), 200); }
+  }
+  return r;
+};
 function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {

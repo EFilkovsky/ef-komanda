@@ -1,6 +1,19 @@
 // Backups, restore, import and export.
+const MATCH_FIELDS = [['first', 'First name'], ['mi', 'Middle initial'], ['last', 'Last name'], ['name', 'Full name (if there is no first and last)'], ['phone', 'Phone'], ['email', 'Email'], ['position', 'Job'], ['dept', 'Department'], ['street', 'Street address'], ['city', 'City'], ['state', 'State'], ['zip', 'ZIP']];
+// Files from Google Contacts, Outlook or Excel name their columns their own way. This lets you say which is which.
+function matchColumns(r) {
+  return new Promise((resolve) => {
+    const t = r.table; const heads = t.headers; const sels = {};
+    const rows = MATCH_FIELDS.map(([f, label]) => { const sel = h('select', {}, h('option', { value: '-1' }, '(none)'), heads.map((x, i) => h('option', { value: String(i), selected: t.mapping[f] === i ? true : null }, x || '(blank column ' + (i + 1) + ')'))); sels[f] = sel; return h('div', { class: 'f' }, h('label', {}, label), sel); });
+    const sample = t.sample[0] ? h('div', { class: 'hint', style: { marginTop: '6px' } }, 'First row: ' + t.sample[0].filter(Boolean).slice(0, 8).join('  ·  ')) : null;
+    let close; let done = false; const fin = (v) => { if (!done) { done = true; resolve(v); } };
+    close = modal('Match your columns', h('div', {}, h('p', { class: 'sub' }, `${r.kind} from another program. Tell Komanda which column is which. Komanda made its best guess.`), h('div', { class: 'cols2', style: { maxHeight: '340px', overflow: 'auto' } }, rows), sample,
+      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { const map = {}; for (const [f] of MATCH_FIELDS) { const v = Number(sels[f].value); if (v >= 0) map[f] = v; } if (map.name == null && map.first == null && map.last == null) return toast('Pick a column for the name.'); const n = await api('importPath', r.file, map); if (!(await need(n))) return; close(); fin(n); } }, 'Continue'), h('a', { class: 'lnk', onClick: () => { close(); fin(null); } }, 'Cancel'))), { wide: true, onClose: () => fin(null) });
+  });
+}
 async function importFlow(after, given) {
-  const r = given ? await api('importPath', given) : await api('importPick'); if (!await need(r)) return;
+  let r = given ? await api('importPath', given) : await api('importPick'); if (!await need(r)) return;
+  if (r.table) { const t = r.table; const used = new Set(Object.values(t.mapping)); const clean = t.headers.every((x, i) => used.has(i) || !String(x).trim()); if (!clean || !(t.mapping.name != null || t.mapping.first != null)) { r = await matchColumns(r); if (!r) return; } }
   const rows = r.rows; if (!rows.length) return toast('That file has no people in it.');
   const sels = rows.map((x) => h('select', { style: { padding: '4px 6px', width: '150px' } }, [['add', 'Add as new'], ['merge', 'Merge with match'], ['skip', 'Skip']].filter(([v]) => v !== 'merge' || x.match).map(([v, t]) => h('option', { value: v, selected: x.action === v ? true : null }, t))));
   let close; const table = h('div', { style: { maxHeight: '320px', overflow: 'auto', border: '1px solid var(--line)', borderRadius: '6px' } }, rows.map((x, i) => h('div', { class: 'r' }, h('div', { style: { width: '160px', flex: 'none' } }, h('b', {}, x.name)), h('div', { style: { width: '110px', flex: 'none' } }, x.phone), h('div', { style: { flex: 1 } }, x.match ? 'Looks like ' + x.match.name : 'New'), h('div', { style: { padding: '4px 8px' } }, sels[i]))));

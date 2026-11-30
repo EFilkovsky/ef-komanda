@@ -9,6 +9,7 @@ const CSV = require('./csvio');
 const A = require('./apps');
 const DB = require('./db');
 const XL = require('./xlsx');
+const BK = require('./book');
 const { state } = core;
 
 const guard = (fn) => (...a) => { if (!state.dk && fn.needsKey) core.needKey(); return fn(...a); };
@@ -78,7 +79,7 @@ function build(ui) {
     // import and export
     importPick: async () => { const f = await ui.pickFile({ filters: [{ name: 'Contacts', extensions: ['csv', 'xlsx', 'vcf', 'efcontacts', 'json'] }] }); if (!f) return { ok: false, cancelled: true };
       try { return { ok: true, ...IO.importPreview(f) }; } catch (e) { return { ok: false, error: e.message }; } },
-    importPath: async (f) => { try { return { ok: true, ...IO.importPreview(f) }; } catch (e) { return { ok: false, error: e.message }; } },
+    importPath: async (f, map) => { try { return { ok: true, ...IO.importPreview(f, map) }; } catch (e) { return { ok: false, error: e.message }; } },
     importApply: (rows) => IO.importApply(rows),
     csvPick: async (kind, given) => { const f = given || await ui.pickFile({ filters: [{ name: 'CSV or Excel', extensions: ['csv', 'xlsx'] }] }); if (!f) return { ok: false, cancelled: true }; try { const rows = kind === 'locations' ? CSV.locationRows(f) : CSV.projectRows(f); return { ok: true, total: rows.length, same: rows.filter((r) => r.same).length, rows }; } catch (e) { return { ok: false, error: e.message }; } },
     csvApply: (kind, rows) => (kind === 'locations' ? CSV.locationsApply(rows) : CSV.projectsApply(rows)),
@@ -106,6 +107,29 @@ function build(ui) {
     duplicates: () => IO.findDuplicates(), notSame: (a, b) => IO.notSame(a, b), merge: async (k, d, pick) => { await api.safetyBackup(); return IO.merge(k, d, pick); },
     prefGet: (k) => { try { return JSON.parse(DB.getMeta(state.db, 'ui_' + k, 'null')); } catch { return null; } },
     prefSet: (k, v) => { DB.setMeta(state.db, 'ui_' + k, JSON.stringify(v)); return { ok: true }; },
+    daysAddMany: (pid, dates) => D.tx(() => { for (const d of dates) D.dayAdd(pid, d, 'Typed'); return { ok: true, count: dates.length }; }),
+    projectIcs: async (id) => {
+      const P = D.projectGet(id); if (!P.dayRows.length) return { ok: false, error: 'Add shoot days first.' };
+      const f = await ui.saveFile({ defaultPath: `${P.name} shoot days.ics`, filters: [{ name: 'Calendar file', extensions: ['ics'] }] }); if (!f) return { ok: false, cancelled: true };
+      const days = P.dayRows.map((d) => d.date).sort(); const runs = []; for (const d of days) { const last = runs[runs.length - 1]; const next = last && new Date(last.to + 'T12:00:00'); if (next) next.setDate(next.getDate() + 1); if (last && next.toISOString().slice(0, 10) === d) last.to = d; else runs.push({ from: d, to: d }); }
+      const esc = (t) => String(t).replace(/([,;\\])/g, '\\$1'); const comp = (d) => d.replace(/-/g, ''); const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+      const out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//EF Komanda//eyalf.com//EN', 'CALSCALE:GREGORIAN'];
+      runs.forEach((r, i) => { const end = new Date(r.to + 'T12:00:00'); end.setDate(end.getDate() + 1); out.push('BEGIN:VEVENT', `UID:${id}-${i}@komanda.eyalf.com`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${comp(r.from)}`, `DTEND;VALUE=DATE:${comp(end.toISOString().slice(0, 10))}`, `SUMMARY:${esc(P.name)} (shoot)`, 'TRANSP:TRANSPARENT', 'END:VEVENT'); });
+      out.push('END:VCALENDAR'); fs.writeFileSync(f, out.join('\r\n') + '\r\n'); return { ok: true, file: f, events: runs.length };
+    },
+    saveEverything: async () => {
+      const base = await ui.pickFolder(); if (!base) return { ok: false, cancelled: true };
+      try {
+        const dir = require('path').join(base, 'EF Komanda ' + new Date().toISOString().slice(0, 10)); fs.mkdirSync(dir, { recursive: true }); const P = (n) => require('path').join(dir, n); let files = 0;
+        CSV.writeTable(P('People.xlsx'), 'xlsx', IO.peopleTable([])); files++; CSV.writeTable(P('Projects.xlsx'), 'xlsx', CSV.projectsTable([])); files++; CSV.writeTable(P('Locations.xlsx'), 'xlsx', CSV.locationsTable([])); files++;
+        IO.exportVCard(P('Contact cards.vcf'), []); files++; await B.saveCopy(P('Komanda backup.komanda')); files++;
+        return { ok: true, folder: P('Komanda backup.komanda'), files };
+      } catch (e) { return { ok: false, error: e.message }; }
+    },
+    // where the book lives, and Undo
+    undoInfo: () => BK.undoInfo(), undoDo: () => BK.undoDo(),
+    bookMove: async () => { const dir = await ui.pickFolder(); if (!dir) return { ok: false, cancelled: true }; const r = BK.moveTo(dir); if (r.ok) setTimeout(() => ui.relaunch(), 1200); return r; },
+    bookUse: async () => { const dir = await ui.pickFolder(); if (!dir) return { ok: false, cancelled: true }; const r = BK.useFolder(dir); if (r.ok) setTimeout(() => ui.relaunch(), 1200); return r; },
     // apps and about
     otherApps: () => A.detect(),
     openApp: (p) => ui.openApp(p), openUrl: (u) => ui.openUrl(u),
@@ -122,6 +146,19 @@ function build(ui) {
     settingsExport: async (blob) => { const f = await ui.saveFile({ defaultPath: 'EF Komanda settings.json', filters: [{ name: 'Settings', extensions: ['json'] }] }); if (!f) return { ok: false, cancelled: true }; fs.writeFileSync(f, JSON.stringify(blob, null, 2)); return { ok: true, file: f }; },
     settingsImport: async () => { const f = await ui.pickFile({ filters: [{ name: 'Settings', extensions: ['json'] }] }); if (!f) return { ok: false, cancelled: true }; try { return { ok: true, blob: JSON.parse(fs.readFileSync(f, 'utf8')) }; } catch { return { ok: false, error: 'That is not a Komanda settings file.' }; } },
   };
+  // Every change that cannot be taken back by hand gets a copy of the whole book first, so Undo always works.
+  const UNDOABLE = { peopleBulk: 'that change', projectsBulk: 'that change', locationsBulk: 'that change', mergeMany: 'the merge', merge: 'the merge', eraseEverything: 'erasing your book', personDelete: 'the delete', personArchive: 'the archive', locationDelete: 'the delete', personSave: 'that save' };
+  for (const n of Object.keys(api)) {
+    const f = api[n];
+    if (BK.isRead(n)) continue;
+    api[n] = async (...x) => {
+      BK.bump();
+      let file = null; if (UNDOABLE[n] && BK.worthCopy(n)) { try { file = BK.snapshot(); } catch { file = null; } }
+      const r = await f(...x);
+      if (file && !(r && r.ok === false)) BK.offerUndo(file, UNDOABLE[n]);
+      return r;
+    };
+  }
   for (const n of ['exportFile', 'backupSaveCopy', 'saveCredits']) { const f = api[n]; api[n] = async (...x) => { const r = await f(...x); if (r && r.ok && r.file) api.recentAdd(r.file); return r; }; }
   return api;
 }

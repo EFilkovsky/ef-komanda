@@ -5,7 +5,7 @@ const LCOLS = {
   projects: { t: 'Projects', w: 200, get: (l) => l.projects.join(', ') }, tags: { t: 'Tags', w: 120, get: (l) => l.tags },
 };
 async function pagePlaces() {
-  let all = await api('locationsAll'); let q = ''; const search = h('input', { placeholder: 'Search locations by name, address, city, state, ZIP, or contact' });
+  let all = await api('locationsAll'); let q = ''; const search = recentSearches(h('input', { placeholder: 'Search locations by name, address, city, state, ZIP, or contact' }), 'places');
   const rows = () => all.filter((l) => !q || q.split(/\s+/).every((t) => l.search.includes(t)));
   const lv = listView({ id: 'places', cols: LCOLS, defs: ['name', 'address', 'city', 'state', 'contact', 'lastUsed'], rows, bulk: bulkFor('locations', 'locationsBulk', () => av.archived(), () => av.reload()), empty: 'No locations yet. Add the first one.', onDetails: (l) => go('place', l.id) });
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); }));

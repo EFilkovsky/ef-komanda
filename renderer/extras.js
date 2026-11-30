@@ -1,5 +1,9 @@
 // Desktop habits and little helpers: side bar, shortcuts, command palette, drag in, updates, what is new, report a problem.
 const VERSION_NOTES = [
+  'New in 1.6.1: Undo for deletes, merges, bulk changes and saves, even with no backup place. Press Ctrl+Z or the Undo link.',
+  'New in 1.6.1: type shoot days in plain words, like "next fri to sun". A crew filled bar. Add shoot days to your calendar (.ics).',
+  'New in 1.6.1: move your book to another folder. If an EF app cannot find the book, it asks you where it is, and never starts an empty one.',
+  'New in 1.6.1: save everything to a folder, match columns when importing from Google or Outlook, recent searches, "?" help, and unsaved work comes back after a crash.',
   'Names are now First, MI and Last. Komanda can tell "Kasey Orr" and "Kasey M Orr" may be the same person.',
   'Tick boxes on People, Projects and Locations. Edit, archive, delete or export many at once. Undo brings archived ones back.',
   'A Job filter on the People list, with a search box.',
@@ -14,7 +18,7 @@ const VERSION_NOTES = [
 const SHORTCUTS = [['Ctrl+N', 'Add a person'], ['Ctrl+F or /', 'Search this list'], ['Ctrl+K', 'Find anything'], ['Ctrl+S', 'Save the person you are editing'], ['Ctrl+Z', 'Undo the last archive'], ['Ctrl+B', 'Show or hide the side bar'],
   ['Ctrl + and Ctrl -', 'Zoom in and out'], ['Ctrl+0', 'Reset zoom'], ['F11', 'Full screen'], ['Ctrl+Shift+V', 'Paste without formatting'], ['Esc', 'Close a box'], ['?', 'Show this list'], ['Alt+F, E, V, W, H', 'Open a menu']];
 function shortcutsSheet() { modal('Keyboard shortcuts', h('div', {}, h('div', { class: 'keys' }, SHORTCUTS.map(([k, t]) => h('div', { class: 'krow' }, h('kbd', {}, k), h('span', {}, t)))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => $('.shade') && $('.shade').remove() }, 'Close')))); }
-function whatsNew() { modal('What is new in 1.6', h('div', {}, h('ul', { class: 'wn' }, VERSION_NOTES.map((x) => h('li', {}, x))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => $('.shade') && $('.shade').remove() }, 'Close')))); }
+function whatsNew() { modal('What is new', h('div', {}, h('ul', { class: 'wn' }, VERSION_NOTES.map((x) => h('li', {}, x))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => $('.shade') && $('.shade').remove() }, 'Close')))); }
 async function reportProblem() {
   const about = await api('about'); const box = h('textarea', { placeholder: 'What happened? What did you expect?' }); let close;
   const text = () => `EF Komanda ${about.version}\n${navigator.userAgent.replace(/\s+Electron\/\S+/, '')}\nPage: ${K.page}\n\n${box.value.trim()}\n\n(No names, phones, emails, pay or notes are in this report.)`;
@@ -65,6 +69,7 @@ function updateBanner(v) {
 async function afterStart() {
   const about = await api('about'); if (localStorage.getItem('seen_ver') !== about.version) { if (localStorage.getItem('seen_ver')) whatsNew(); localStorage.setItem('seen_ver', about.version); }
   const u = await api('updateInfo'); if (u && u.ready) updateBanner(u.version);
+  gentleNotes();
 }
 if (window.komanda && window.komanda.on) window.komanda.on(async (ch, a) => {
   if (ch === 'new-person') go('person', 'new'); else if (ch === 'goto') go(a); else if (ch === 'find') { const s = $('.page .top input'); if (s) { s.focus(); s.select(); } }

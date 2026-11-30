@@ -37,17 +37,35 @@ function parseVCard(text) {
     if (o.name) out.push(fromObj(o)); }
   return out;
 }
-function parseFile(file) {
-  const ext = file.toLowerCase().split('.').pop(); if (ext === 'xlsx') return tableRows('Excel sheet', XL.read(file));
+function parseFile(file, mapping) {
+  const ext = file.toLowerCase().split('.').pop(); if (ext === 'xlsx') return tableRows('Excel sheet', XL.read(file), mapping);
   const text = fs.readFileSync(file, 'utf8');
   if (ext === 'vcf') return { kind: 'vCard', rows: parseVCard(text) };
   if (ext === 'efcontacts' || ext === 'json') { let j; try { j = JSON.parse(text); } catch { throw new Error('This file is damaged or is not a contacts file.'); }
     const arr = Array.isArray(j) ? j : (j.contacts || j.people || j.crew || []); return { kind: 'Contacts file', rows: arr.map((x) => fromObj(x)) }; }
-  return tableRows('CSV', parseCSV(text));
+  return tableRows('CSV', parseCSV(text), mapping);
 }
-function tableRows(kind, t) {
+// Words people use for each column, including Google Contacts and Outlook exports. Best guess first.
+const ALIASES = {
+  first: ['firstname', 'first', 'givenname'], mi: ['mi', 'middleinitial', 'middlename', 'middle'], last: ['lastname', 'last', 'surname', 'familyname'],
+  name: ['name', 'fullname', 'displayname'],
+  phone: ['phone', 'mobile', 'cell', 'phonenumber', 'tel', 'mobilephone', 'phone1value', 'primaryphone', 'homephone', 'businessphone'],
+  email: ['email', 'emailaddress', 'mail', 'email1value', 'email1', 'emailvalue'],
+  position: ['position', 'job', 'jobs', 'role', 'title', 'jobtitle', 'organization1title', 'organizationtitle'], dept: ['department', 'dept', 'organization1department'],
+  street: ['street', 'streetaddress', 'address', 'address1', 'address1street', 'homestreet', 'businessstreet'], city: ['city', 'address1city', 'homecity', 'businesscity'],
+  state: ['state', 'address1region', 'homestate', 'businessstate', 'region'], zip: ['zip', 'zipcode', 'postalcode', 'address1postalcode', 'homepostalcode', 'businesspostalcode'],
+};
+const FIELD_KEY = { dept: 'department' };
+function guessMapping(head) {
+  const keys = head.map((h) => String(h || '').toLowerCase().replace(/[^a-z0-9]/g, '')); const out = {};
+  for (const [f, al] of Object.entries(ALIASES)) { for (const a of al) { const i = keys.indexOf(a); if (i >= 0) { out[f] = i; break; } } }
+  return out;
+}
+function tableRows(kind, t, mapping) {
   if (!t.length) return { kind, rows: [] };
-  const head = t[0]; return { kind, rows: t.slice(1).map((r) => fromObj(Object.fromEntries(head.map((h, i) => [h, r[i]])))) };
+  const head = t[0].map((x) => String(x == null ? '' : x)); const map = mapping || guessMapping(head);
+  const rows = t.slice(1).map((r) => { const o = {}; for (const [f, i] of Object.entries(map)) if (i != null && i >= 0) o[FIELD_KEY[f] || f] = r[i]; return fromObj(o); });
+  return { kind, rows, table: { headers: head, mapping: map, sample: t.slice(1, 4) } };
 }
 const norm = N.key;
 const digits = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length === 11 && d[0] === '1' ? d.slice(1) : d; };
@@ -55,14 +73,14 @@ const digits = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.l
 const sameJob = (x, j) => norm(x.position) === norm(j.position) && (!norm(x.dept) || !norm(j.dept) || norm(x.dept) === norm(j.dept));
 const jobsFromRow = (r) => { const ps = String(r.position || '').split(';').map((x) => x.trim()), ds = String(r.dept || '').split(';').map((x) => x.trim());
   const n = Math.max(ps.length, ds.length); const out = []; for (let i = 0; i < n; i++) { const d = ds.length === 1 ? ds[0] : ds[i] || ''; if (ps[i] || d) out.push({ dept: d, position: ps[i] || '' }); } return out; };
-function importPreview(file) {
-  const { kind, rows } = parseFile(file); const people = D.q('SELECT id,name,first,mi,last,phone,email FROM people');
+function importPreview(file, mapping) {
+  const { kind, rows, table } = parseFile(file, mapping); const people = D.q('SELECT id,name,first,mi,last,phone,email FROM people');
   const ans = rows.filter((r) => r.name).map((r, i) => {
     const m = people.find((p) => (r.email && p.email && p.email.toLowerCase() === r.email.toLowerCase()) || (digits(r.phone).length >= 10 && digits(p.phone) === digits(r.phone)))
       || people.find((p) => N.sameName(p, r));
     return { i, ...r, phone: r.phone ? D.fmtPhone(r.phone) : '', match: m ? { id: m.id, name: m.name, phone: D.fmtPhone(m.phone), email: m.email } : null, action: m ? 'merge' : 'add' };
   });
-  return { kind, rows: ans, total: ans.length, same: ans.filter((x) => x.match).length };
+  return { kind, rows: ans, total: ans.length, same: ans.filter((x) => x.match).length, table, file };
 }
 function importApply(rows) {
   let added = 0, merged = 0, skipped = 0;

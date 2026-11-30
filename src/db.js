@@ -7,10 +7,19 @@ const LAYOUT = 1;            // this build's layout number
 const NEEDS_AT_LEAST = 1;    // oldest layout this build can safely open
 const APP_VERSION = require('../package.json').version;
 
+const defaultDir = () => path.join(process.env.APPDATA || path.join(process.env.HOME || '.', '.config'), 'EF Tools');
+// Every EF app reads this small file to learn where the shared book lives.
+const pointerFile = () => path.join(defaultDir(), 'location.json');
+function pointerRead() { try { return JSON.parse(fs.readFileSync(pointerFile(), 'utf8')).path || ''; } catch { return ''; } }
+function pointerWrite(dir) { fs.mkdirSync(defaultDir(), { recursive: true }); fs.writeFileSync(pointerFile(), JSON.stringify({ path: dir || '', note: 'Where the shared EF Tools book lives. Written by EF apps.', saved: new Date().toISOString() }, null, 2)); }
 function dataDir(override) {
   if (override) return override;
-  const base = process.env.APPDATA || path.join(process.env.HOME || '.', '.config');
-  return path.join(base, 'EF Tools');
+  const p = pointerRead();
+  if (p) {
+    if (!fs.existsSync(path.join(p, 'ef-tools.db'))) { const e = new Error('Your book was not found at ' + p); e.code = 'BOOK_MISSING'; e.path = p; throw e; }
+    return p;
+  }
+  return defaultDir();
 }
 
 const SCHEMA = `
@@ -88,4 +97,4 @@ const setMeta = (db, k, v) => db.prepare('INSERT OR REPLACE INTO meta(k,v) VALUE
 const getJSON = (db, k, d) => { const v = getMeta(db, k); try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const setJSON = (db, k, v) => setMeta(db, k, JSON.stringify(v));
 
-module.exports = { open, dataDir, getMeta, setMeta, getJSON, setJSON, LAYOUT, APP_VERSION };
+module.exports = { open, dataDir, defaultDir, pointerRead, pointerWrite, getMeta, setMeta, getJSON, setJSON, LAYOUT, APP_VERSION };

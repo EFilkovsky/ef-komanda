@@ -5,6 +5,7 @@ const NAVS = [['people', 'People'], ['projects', 'Projects'], ['places', 'Locati
 let navToken = 0;
 async function go(page, param) {
   if (!(await leaveOk())) return;
+  if (K.draftKey) { localStorage.removeItem(K.draftKey); K.draftKey = null; clearInterval(K.draftTimer); }
   K.page = page; K.param = param; if (PAGES[page]) localStorage.setItem('last_page', page); const tok = ++navToken; const host = $('.main'); if (!host) return;
   let node; try { node = page === 'person' ? await pagePerson(param) : page === 'project' ? await pageProject(param) : page === 'place' ? await pagePlace(param) : await PAGES[page](); }
   catch (e) { node = h('div', { class: 'empty' }, 'Something went wrong: ' + e.message); }
