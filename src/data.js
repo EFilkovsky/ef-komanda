@@ -153,8 +153,8 @@ function addRole(personId, productionId, jb) {
   if (dup) return { ok: true, skipped: true };
   return historyAdd({ personId, productionId, jobId, dept, position });
 }
-function projectsBulk(ids, action) { let n = 0; for (const id of ids || []) { if (action === 'archive') projectArchive(id, true); else if (action === 'restore') projectArchive(id, false); else if (action === 'delete') projectDelete(id); else continue; n++; } return { ok: true, count: n }; }
-function locationsBulk(ids, action) { let n = 0; for (const id of ids || []) { if (action === 'archive') locationArchive(id, true); else if (action === 'restore') locationArchive(id, false); else if (action === 'delete') locationDelete(id); else continue; n++; } return { ok: true, count: n }; }
+function projectsBulk(ids, action) { let n = 0; tx(() => { for (const id of ids || []) { if (action === 'archive') projectArchive(id, true); else if (action === 'restore') projectArchive(id, false); else if (action === 'delete') projectDelete(id); else continue; n++; } }); return { ok: true, count: n }; }
+function locationsBulk(ids, action) { let n = 0; tx(() => { for (const id of ids || []) { if (action === 'archive') locationArchive(id, true); else if (action === 'restore') locationArchive(id, false); else if (action === 'delete') locationDelete(id); else continue; n++; } }); return { ok: true, count: n }; }
 
 function personArchive(id, on = true) { run('UPDATE people SET archived=?, change_no=change_no+1 WHERE id=?', on ? 1 : 0, id); return { ok: true }; }
 function personDelete(id) {

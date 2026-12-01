@@ -15,6 +15,7 @@ function profileGet(api) {
 function profileSave(api, patch) {
   const cur = api.prefGet('profile') || {}; const next = { ...cur, ...patch };
   if (patch.smtp) { const old = cur.smtp || {}; next.smtp = { ...old, ...patch.smtp }; delete next.smtp.hasPass; delete next.smtp.canSave;
+    if (patch.smtp.clearPass) sessionPass = '';
     if (patch.smtp.pass) { sessionPass = patch.smtp.pass; const sp = state.platform.safe; next.smtp.pass = sp ? sp.encrypt(patch.smtp.pass).toString('base64') : ''; } else if (patch.smtp.pass === '' || patch.smtp.pass === undefined) next.smtp.pass = old.pass || ''; if (patch.smtp.clearPass) next.smtp.pass = ''; delete next.smtp.clearPass; }
   api.prefSet('profile', next); return { ok: true };
 }
@@ -58,7 +59,7 @@ async function sendSmtp(api, o) {
   const pv = PROVIDERS[s.provider] || { host: s.host, port: Number(s.port) || 587, secure: Number(s.port) === 465 };
   if (!pv.host) return { ok: false, error: 'Add the mail server name in My profile.' };
   let nm; try { nm = require('nodemailer'); } catch { return { ok: false, error: 'The mail part is missing from this copy of Komanda.' }; }
-  const tr = nm.createTransport({ host: pv.host, port: pv.port, secure: pv.secure, auth: { user: s.user || o.me, pass }, tls: o.smtp && o.smtp.insecureTest ? { rejectUnauthorized: false } : undefined, connectionTimeout: 15000, greetingTimeout: 15000 });
+  const tr = nm.createTransport({ host: pv.host, port: pv.port, secure: pv.secure, auth: { user: s.user || o.me, pass }, tls: undefined, connectionTimeout: 15000, greetingTimeout: 15000 });
   const im = inlineImages(o.html); const attachments = [...im.atts, ...(o.files || []).filter((f) => fs.existsSync(f)).map((f) => ({ path: f }))];
   const from = { name: o.fromName || '', address: s.user || o.me };
   const base = { from, subject: o.subject || '', html: im.html, text: stripHtml(o.html), attachments };

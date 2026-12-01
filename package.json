@@ -17,7 +17,14 @@
   "appId": "com.eyalf.komanda",
   "productName": "EF Komanda",
   "copyright": "Eyal Filkovsky - eyalf.com",
+  "electronLanguages": [
+   "en-US"
+  ],
   "files": [
+   "!**/*.map",
+   "!node_modules/better-sqlite3/deps/**",
+   "!node_modules/better-sqlite3/src/**",
+   "!node_modules/**/*.md",
    "main.js",
    "preload.js",
    "src/**",

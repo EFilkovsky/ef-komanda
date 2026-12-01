@@ -10,7 +10,7 @@ const KEEP = 6;
 let undo = null;       // { file, label, writes }
 let writes = 0;
 const bump = () => { writes++; };
-const READ = /^(status|strength|.*(Get|All|List|Count|Usage|Overview|Suggest|Stats|Info|Simple|Text|Title|Days|Costs|Preview|Pick|Path)|duplicates|ask|about|show.*|open.*|print.*|zoom.*|login.*|recent.*|pref.*|otherApps|exportFile|saveCredits|backupSaveCopy|undo.*|tryRemember|lockNow|lock|unlock|book.*|importPath|csvPick|rollCardText|photoGet)$/;
+const READ = /^(status|strength|.*(Get|All|List|Count|Usage|Overview|Suggest|Stats|Info|Simple|Text|Title|Costs|Preview|Pick|Path)|duplicates|cs(Html|Lookup|Get|Days)|mail(Recipients|Attach|Test|Open|Send)|creditsFlat|ask|about|show.*|open.*|print.*|zoom.*|login.*|recent.*|pref.*|otherApps|exportFile|saveCredits|backupSaveCopy|undo.*|tryRemember|lockNow|lock|unlock|book.*|importPath|csvPick|rollCardText|photoGet)$/;
 const isRead = (name) => READ.test(name);
 
 function safeDir() { const d = path.join(state.dir, 'safety copies'); fs.mkdirSync(d, { recursive: true }); return d; }
