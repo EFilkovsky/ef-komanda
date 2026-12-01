@@ -7,7 +7,10 @@ const B = require('./src/backup');
 const { build } = require('./src/api');
 
 const headless = process.argv.includes('--backup');
-const platform = { exePath: process.execPath, safe: null };
+// Microsoft Store (MSIX) installs live in a locked WindowsApps folder whose path changes with each
+// update, so Task Scheduler and the jump list start the app through its command name instead.
+const storeExe = process.windowsStore && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'ef-komanda.exe') : null;
+const platform = { exePath: storeExe || process.execPath, safe: null };
 let win = null, api = null, quitting = false;
 
 // If the book is not where it was (a drive was unplugged, a folder was renamed), ask. Never start an empty book on our own.
@@ -110,7 +113,8 @@ function buildMenu() {
 // ---- quiet updates. Downloads in the background and asks before restarting. Never restarts on its own. ----
 let updater = null; const updateState = { ready: false, version: '', checking: false };
 function startUpdates() {
-  if (!app.isPackaged || process.env.EF_NO_UPDATE) return;
+  // The Microsoft Store updates Store installs itself; apps from the Store may not update themselves.
+  if (!app.isPackaged || process.windowsStore || process.env.EF_NO_UPDATE) return;
   try {
     updater = require('electron-updater').autoUpdater; updater.autoDownload = true; updater.autoInstallOnAppQuit = false; updater.allowPrerelease = false; updater.logger = null;
     updater.on('update-downloaded', (i) => { updateState.ready = true; updateState.version = i.version; send('update-ready', i.version); });
@@ -171,7 +175,7 @@ if (headless) {
       catch (e) { return { ok: false, error: e.code === 'LOCKED' ? 'Unlock first.' : e.message, code: e.code }; }
     });
     createWindow(); startUpdates();
-    if (process.platform === 'win32') app.setUserTasks([{ program: process.execPath, arguments: '--new-person', iconPath: process.execPath, iconIndex: 0, title: 'Add a person', description: 'Open EF Komanda and add a person' }]);
+    if (process.platform === 'win32') app.setUserTasks([{ program: platform.exePath, arguments: '--new-person', iconPath: process.execPath, iconIndex: 0, title: 'Add a person', description: 'Open EF Komanda and add a person' }]);
   });
   app.on('before-quit', (e) => {
     if (quitting || !core.state.db) return; quitting = true;

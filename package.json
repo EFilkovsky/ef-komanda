@@ -73,7 +73,19 @@
     "owner": "EFilkovsky",
     "repo": "ef-komanda"
    }
-  ]
+  ],
+  "appxManifestCreated": "./build/appx-manifest.js",
+  "appx": {
+   "applicationId": "EFKomanda",
+   "displayName": "EF Komanda",
+   "backgroundColor": "transparent",
+   "languages": [
+    "en-US"
+   ],
+   "minVersion": "10.0.18362.0",
+   "maxVersionTested": "10.0.26100.0",
+   "artifactName": "EF-Komanda-${version}-${arch}.${ext}"
+  }
  },
  "homepage": "https://www.eyalf.com"
 }

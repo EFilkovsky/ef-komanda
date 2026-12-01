@@ -1,0 +1,75 @@
+# Builds the Microsoft Store package (MSIX) for Partner Center.
+# Download it from the run's "Artifacts" section, then upload the .msixbundle in Partner Center.
+#
+# One-time setup, so the package matches the app reserved in Partner Center:
+# GitHub repo > Settings > Secrets and variables > Actions > Variables tab > New repository variable
+#   STORE_IDENTITY_NAME   = Package/Identity/Name           (e.g. 12345EyalFilkovsky.EFKomanda)
+#   STORE_PUBLISHER       = Package/Identity/Publisher      (e.g. CN=ABCD1234-....)
+#   STORE_PUBLISHER_NAME  = Package/Properties/PublisherDisplayName
+# Find all three in Partner Center > Apps and games > EF Komanda > Product management > Product identity.
+# Without them the build still runs, but the package is marked TEST and Partner Center will refuse it.
+name: Build Microsoft Store package
+on:
+  workflow_dispatch:
+  push:
+    branches: [store-msix]
+jobs:
+  msix:
+    runs-on: windows-latest
+    env:
+      ID_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+      ID_PUB: ${{ vars.STORE_PUBLISHER }}
+      ID_PUBNAME: ${{ vars.STORE_PUBLISHER_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+
+      - name: Make Store tile images from assets/icon.png
+        run: powershell -NoProfile -File build\make-store-tiles.ps1
+
+      - name: Build x64 and arm64 packages
+        shell: pwsh
+        run: |
+          $test = -not ($env:ID_NAME -and $env:ID_PUB -and $env:ID_PUBNAME)
+          if ($test) {
+            Write-Host "::warning::Store identity variables are not set. Building a TEST package that Partner Center will not accept."
+            $env:ID_NAME = 'EyalFilkovsky.EFKomanda.Test'; $env:ID_PUB = 'CN=EFKomandaTest'; $env:ID_PUBNAME = 'Eyal Filkovsky'
+          }
+          npx electron-builder --win appx --x64 --arm64 --publish never `
+            "-c.appx.identityName=$env:ID_NAME" `
+            "-c.appx.publisher=$env:ID_PUB" `
+            "-c.appx.publisherDisplayName=$env:ID_PUBNAME"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "TEST_BUILD=$test" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Combine into one .msixbundle
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $makeappx = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+          New-Item -ItemType Directory -Force store | Out-Null
+          Copy-Item dist\*.appx store\
+          $tag = if ($env:TEST_BUILD -eq 'True') { '-TEST-not-for-upload' } else { '' }
+          & $makeappx.FullName bundle /o /d store /p "dist\EF-Komanda-$version$tag.msixbundle" /bv "$version.0"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "ARTIFACT=EF-Komanda-$version$tag-store" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Show the package manifest (for checking)
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $z = [IO.Compression.ZipFile]::OpenRead((Get-ChildItem dist\*x64*.appx | Select-Object -First 1).FullName)
+          $e = $z.Entries | Where-Object FullName -eq 'AppxManifest.xml'
+          (New-Object IO.StreamReader($e.Open())).ReadToEnd()
+          $z.Dispose()
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: |
+            dist/*.msixbundle
+            dist/*.appx
+          if-no-files-found: error
