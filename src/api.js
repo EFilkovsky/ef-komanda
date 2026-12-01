@@ -4,6 +4,7 @@ const core = require('./core');
 const D = require('./data');
 const B = require('./backup');
 const CR = require('./credits');
+const CS = require('./callsheet');
 const IO = require('./io');
 const CSV = require('./csvio');
 const A = require('./apps');
@@ -62,6 +63,14 @@ function build(ui) {
       else if (ext === 'doc') fs.writeFileSync(file, CR.creditsHtml(id, kind));
       else await ui.pdf(CR.creditsHtml(id, kind), file);
       return { ok: true, file };
+    },
+    // call sheets
+    csGet: (pid, date) => CS.get(pid, date), csSave: (pid, date, data) => CS.save(pid, date, data), csDays: (pid) => CS.days(pid), csHtml: (pid, date, data, o) => CS.html(pid, date, data, o),
+    csCopy: (pid, from, to) => CS.copy(pid, from, to), csLookup: (pid, date, data) => CS.lookup(pid, date, data),
+    csExport: async (pid, date, data, o, fmt) => {
+      const proj = D.projectGet(pid); const ext = fmt === 'doc' ? 'doc' : 'pdf';
+      const file = await ui.saveFile({ defaultPath: `${proj.name} call sheet ${date}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] }); if (!file) return { ok: false, cancelled: true };
+      const html = CS.html(pid, date, data, { ...o, print: true }); if (ext === 'doc') fs.writeFileSync(file, html); else await ui.pdf(html, file); return { ok: true, file };
     },
     // backups
     backupOverview: () => B.overview(), backupNow: () => B.runNow({ force: true }), backupAuto: () => B.runNow({ force: false, reason: 'auto' }),

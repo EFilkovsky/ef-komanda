@@ -209,3 +209,17 @@ button,.n,.c,.di,.r,.tab,.ob,.stc,a{cursor:pointer}button:disabled{cursor:defaul
 .split{flex:1;display:flex;min-height:0;min-width:0}.splitfix{flex:none}.splitflex{flex:1;min-width:0}
 .splitbar{width:16px;flex:none;display:flex;align-items:center;justify-content:center;cursor:col-resize}.splitbar .grip{width:8px;height:96px;border-radius:4px;background:#4a4a52;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}.splitbar:hover .grip{background:var(--accent)}.grip i{width:3px;height:3px;border-radius:50%;background:var(--red)}
 body.resizing{cursor:col-resize;user-select:none}
+/* call sheet page */
+.page.cs{display:flex;flex-direction:column;height:100%;gap:10px;padding-bottom:6px}.page.cs .mkhead{flex:none}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{background:none;border:0;color:var(--mute);padding:6px 12px;font-size:12px}.seg button.on{background:var(--accent);color:#fff}
+.optrow{display:flex;align-items:center;gap:10px;flex:none}
+.csleft{display:flex;flex-direction:column;min-height:0;background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:10px 14px;overflow:hidden}.csbody{flex:1;overflow:auto;padding:10px 2px}
+.csright{display:flex;flex-direction:column;min-height:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#161618}.pvbar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}.pvbar .sp{flex:1}.pvwrap{flex:1;min-height:0}.sheetframe{width:100%;height:100%;border:0;background:#d8d6d2}
+.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:8px 0}.fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute)}.fld input,.fld textarea,.rrow input{background:var(--deep);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:8px 10px;font:inherit;min-width:0}.fld textarea{resize:vertical}.fld input:focus,.fld textarea:focus,.rrow input:focus{border-color:var(--red);outline:0}
+.filled{margin-top:14px;padding:12px;border:1px dashed var(--line);border-radius:10px}
+.rows{display:flex;flex-direction:column;gap:6px;margin:8px 0}.rrow{display:flex;flex-wrap:wrap;gap:6px;position:relative;padding:8px 30px 8px 8px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02)}.rrow .x{position:absolute;right:4px;top:6px;background:none;border:0;color:var(--mute);font-size:18px;width:26px}.rrow .x:hover{color:var(--red)}
+.cal .calhead{display:flex;justify-content:space-between;align-items:center;padding:4px}.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.calgrid .dow{text-align:center;font-size:10px;color:var(--mute)}
+.cd{display:flex;flex-direction:column;align-items:center;padding:5px 0;border:1px solid transparent;border-radius:7px;background:none;color:var(--txt);font-size:13px}.cd small{font-size:8px;color:var(--mute)}.cd:hover{background:rgba(255,255,255,.07)}.cd.shoot{border-color:#6a3a30}.cd.made{background:var(--accent);color:#fff}.cd.made small{color:#fff}.cd.sel{outline:2px solid var(--red)}
+.tabs .tab{white-space:nowrap;padding:8px 10px}
+.csleft .tgrid{gap:6px 10px;margin:4px 0}.csleft .fld input{padding:5px 8px}.csleft .filled{margin-top:8px;padding:8px 10px}.csleft .filled .hint{margin:2px 0 4px}
+.csbody .ob2.sm{margin-top:4px}

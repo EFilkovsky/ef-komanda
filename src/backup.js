@@ -18,7 +18,7 @@ const statusMap = () => D.getJSON(state.db, 'backup_status', {});
 
 function fingerprint() {
   const db = state.db; const parts = [];
-  for (const t of ['people', 'productions', 'locations', 'jobs', 'history', 'history_days', 'prod_days', 'location_contacts', 'prod_locations', 'priv', 'job_map'])
+  for (const t of ['people', 'productions', 'locations', 'jobs', 'history', 'history_days', 'prod_days', 'location_contacts', 'prod_locations', 'priv', 'job_map', 'callsheets'])
     parts.push(t + ':' + db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c);
   for (const t of ['people', 'productions', 'locations']) parts.push(t + 'c:' + (db.prepare(`SELECT COALESCE(SUM(change_no),0) s FROM ${t}`).get().s));
   parts.push('priv:' + db.prepare('SELECT COALESCE(SUM(length(enc)),0) s FROM priv').get().s);

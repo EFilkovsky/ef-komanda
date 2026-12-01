@@ -59,6 +59,7 @@ CREATE INDEX IF NOT EXISTS hd_h ON history_days(history_id);
 CREATE TABLE IF NOT EXISTS job_map(dept TEXT, position TEXT, imdb TEXT, PRIMARY KEY(dept,position));
 CREATE TABLE IF NOT EXISTS not_same(a TEXT, b TEXT, PRIMARY KEY(a,b));
 CREATE TABLE IF NOT EXISTS name_answers(name TEXT PRIMARY KEY, production_id TEXT);
+CREATE TABLE IF NOT EXISTS callsheets(production_id TEXT NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL, updated TEXT, PRIMARY KEY(production_id,date));
 -- Private part: only encrypted blobs. Only EF Komanda can open them.
 CREATE TABLE IF NOT EXISTS priv(owner TEXT NOT NULL, kind TEXT NOT NULL, enc BLOB NOT NULL, PRIMARY KEY(owner,kind));
 `;

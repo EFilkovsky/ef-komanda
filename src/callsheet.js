@@ -1,0 +1,91 @@
+// Call sheets: one per project per day. Saved in the book. The page you see on screen and the PDF come from the same html().
+const D = require('./data');
+const q = (sql, ...a) => require('./core').state.db.prepare(sql).all(...a);
+const one = (sql, ...a) => require('./core').state.db.prepare(sql).get(...a);
+const run = (sql, ...a) => require('./core').state.db.prepare(sql).run(...a);
+
+const TIMES = [['crew_call', 'Crew call'], ['shoot_call', 'Shooting call'], ['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['second_meal', 'Second meal'], ['first_shot', 'First shot'], ['wrap', 'Estimated wrap'], ['out', 'Out of location']];
+const blank = () => ({ times: {}, auto: { sunrise: '', sunset: '', weather: '', er: '' }, locations: [], scenes: [], cast: [], crew: [], notes: '', safety: '', seeded: false });
+
+function seed(pid, date) {
+  const P = D.projectGet(pid); const d = blank(); if (!P) return d;
+  const onDay = new Set(q('SELECT h.id FROM history h JOIN history_days hd ON hd.history_id=h.id WHERE h.production_id=? AND hd.date=?', pid, date).map((r) => r.id));
+  const lines = P.lines.filter((l) => l.include_credit !== 0); const pick = onDay.size ? lines.filter((l) => onDay.has(l.id)) : lines;
+  for (const l of pick) {
+    if (/^cast$/i.test(l.dept)) d.cast.push({ name: l.name, character: l.character || '', call: '', status: 'W', phone: l.phone || '' });
+    else d.crew.push({ dept: l.dept || 'Other', position: l.position || '', name: l.name, call: '', phone: l.phone || '' });
+  }
+  d.locations = P.places.slice(0, 3).map((x) => ({ name: x.name, address: [x.city, x.state].filter(Boolean).join(', '), parking: '', notes: '' }));
+  return d;
+}
+function get(pid, date) {
+  const r = one('SELECT data FROM callsheets WHERE production_id=? AND date=?', pid, date);
+  if (r) return { ...blank(), ...JSON.parse(r.data), saved: true };
+  return { ...seed(pid, date), saved: false };
+}
+function save(pid, date, data) {
+  const { saved, ...rest } = data; run('INSERT INTO callsheets(production_id,date,data,updated) VALUES(?,?,?,?) ON CONFLICT(production_id,date) DO UPDATE SET data=excluded.data, updated=excluded.updated', pid, date, JSON.stringify({ ...rest, seeded: true }), new Date().toISOString());
+  D.dayAdd(pid, date, 'Call sheet'); return { ok: true };
+}
+function days(pid) {
+  const P = D.projectGet(pid); if (!P) return [];
+  const made = new Set(q('SELECT date FROM callsheets WHERE production_id=?', pid).map((r) => r.date));
+  return P.dayRows.map((r, i) => ({ date: r.date, n: i + 1, made: made.has(r.date) }));
+}
+function copy(pid, from, to) { const d = get(pid, from); d.times = { ...d.times }; return save(pid, to, d); }
+
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const nice = (iso) => { const [y, m, dd] = iso.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }); };
+const t12 = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); if (!m) return v || ''; let h = +m[1]; const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return h + ':' + m[2] + ' ' + ap; };
+const PAGES = { letter: ['8.5in', '11in'], a4: ['210mm', '297mm'], legal: ['8.5in', '14in'] };
+const LAYOUT = { classic: { fs: 10.5, pad: 7, gap: 14 }, compact: { fs: 9, pad: 4, gap: 8 }, big: { fs: 13, pad: 9, gap: 18 } };
+
+function html(pid, date, data, o = {}) {
+  const P = D.projectGet(pid) || { name: '' }; const d = { ...blank(), ...data }; const pg = PAGES[o.page] || PAGES.letter; const L = LAYOUT[o.layout] || LAYOUT.classic;
+  const dayNo = (days(pid).find((x) => x.date === date) || {}).n; const total = days(pid).length;
+  const tbl = (head, rows) => rows.length ? `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>` : '';
+  const sec = (title, body) => body ? `<h3>${title}</h3>${body}` : '';
+  const times = TIMES.filter(([k]) => d.times[k]).map(([k, l]) => `<div class="t"><small>${l}</small><b>${t12(d.times[k])}</b></div>`).join('');
+  const a = d.auto; const fill = [['Sunrise', a.sunrise], ['Sunset', a.sunset], ['Weather', a.weather], ['Closest ER', a.er]].filter((x) => x[1]).map(([l, v]) => `<div class="t w"><small>${l}</small><b>${esc(v)}</b></div>`).join('');
+  const crewBy = {}; for (const c of d.crew) (crewBy[c.dept || 'Other'] ||= []).push(c);
+  const css = `@page{size:${pg[0]} ${pg[1]};margin:0}*{box-sizing:border-box}body{margin:0;background:${o.print ? '#fff' : '#d8d6d2'};font:${L.fs}pt Inter,Helvetica,Arial,sans-serif;color:#111}
+.paper{width:${pg[0]};min-height:${pg[1]};background:#fff;margin:${o.print ? 0 : '0 auto'};padding:0.5in;position:relative}
+.head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #c8412b;padding-bottom:${L.pad}px}.head h1{margin:0;font:700 ${L.fs * 2.1}pt Georgia,serif}.head div{text-align:right;font-size:${L.fs}pt}
+h3{margin:${L.gap}px 0 4px;font:700 ${L.fs * 0.85}pt Inter,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#c8412b;border-bottom:1px solid #ddd}
+.times{display:flex;flex-wrap:wrap;gap:6px;margin-top:${L.gap}px}.t{border:1px solid #ccc;padding:${L.pad - 2}px ${L.pad + 2}px;min-width:1.15in}.t small{display:block;font-size:${L.fs * 0.75}pt;color:#666;text-transform:uppercase}.t b{font-size:${L.fs * 1.25}pt}.t.w{background:#faf6f2}
+table{width:100%;border-collapse:collapse;margin:2px 0}th{background:#f1eeea;text-align:left;font-size:${L.fs * 0.8}pt;text-transform:uppercase;letter-spacing:.05em}th,td{border:1px solid #ccc;padding:${L.pad / 2}px ${L.pad}px;vertical-align:top}
+.note{white-space:pre-wrap}.foot{position:absolute;left:0.5in;right:0.5in;bottom:0.25in;font-size:7pt;color:#888;display:flex;justify-content:space-between}.safe{border:2px solid #c8412b;padding:6px 8px;margin-top:${L.gap}px}`;
+  const body = `<div class="paper"><div class="head"><div><div style="font-size:${L.fs * 0.9}pt;letter-spacing:.12em;color:#c8412b;font-weight:700">CALL SHEET</div><h1>${esc(P.name)}</h1></div><div><b>${date ? nice(date) : ''}</b><br>${dayNo ? `Day ${dayNo} of ${total}` : ''}</div></div>
+${times || fill ? `<div class="times">${times}${fill}</div>` : ''}
+${sec('Locations', tbl(['Location', 'Address', 'Parking', 'Notes'], d.locations.filter((x) => x.name || x.address).map((x) => [x.name, x.address, x.parking, x.notes])))}
+${d.safety ? `<div class="safe"><b>Safety</b><div class="note">${esc(d.safety)}</div></div>` : ''}
+${sec('Scenes', tbl(['Scene', 'Set', 'D/N', 'Pages', 'Cast', 'Location'], d.scenes.filter((x) => x.scene || x.set).map((x) => [x.scene, x.set, x.dn, x.pages, x.cast, x.location])))}
+${sec('Cast', tbl(['Name', 'Character', 'Status', 'Call', 'Phone'], d.cast.filter((x) => x.name).map((x) => [x.name, x.character, x.status, t12(x.call), x.phone])))}
+${Object.keys(crewBy).length ? '<h3>Crew</h3>' + Object.entries(crewBy).map(([k, v]) => tbl([esc(k), 'Name', 'Call', 'Phone'], v.map((x) => [x.position, x.name, t12(x.call), x.phone]))).join('') : ''}
+${sec('Notes', d.notes ? `<div class="note">${esc(d.notes)}</div>` : '')}
+<div class="foot"><span>${esc(P.name)} \u00b7 ${date}</span><span>Made with EF Komanda \u00b7 eyalf.com</span></div></div>`;
+  return `<html><head><meta charset="utf-8"><style>${css}</style></head><body>${body}</body></html>`;
+}
+module.exports = { get, save, days, copy, html, TIMES };
+
+// Filled in for you: sunrise, sunset, weather and the closest ER. Needs the internet.
+const UA = { 'User-Agent': 'EFKomanda/1.7 (+https://www.eyalf.com)' };
+const jget = async (u, init = {}) => { const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(12000), ...init }); if (!r.ok) throw new Error('lookup ' + r.status); return r.json(); };
+const WX = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Cloudy', 45: 'Fog', 48: 'Fog', 51: 'Light drizzle', 53: 'Drizzle', 55: 'Drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 80: 'Showers', 81: 'Showers', 82: 'Heavy showers', 95: 'Thunderstorms', 96: 'Thunderstorms', 99: 'Thunderstorms' };
+const hav = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 3958.8 * 2 * Math.asin(Math.sqrt(x)); };
+async function lookup(pid, date, data) {
+  const loc = (data.locations || []).find((l) => l.address || l.name); if (!loc) return { ok: false, error: 'Add a location with an address first (Locations tab).' };
+  try {
+    const g = await jget('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q: loc.address || loc.name, format: 'json', limit: '1' })); if (!g[0]) return { ok: false, error: 'Could not find that address.' };
+    const lat = +g[0].lat, lon = +g[0].lon; const auto = {};
+    const today = new Date().toISOString().slice(0, 10); const base = date < today ? 'https://archive-api.open-meteo.com/v1/archive?' : 'https://api.open-meteo.com/v1/forecast?';
+    try { const w = await jget(base + new URLSearchParams({ latitude: lat, longitude: lon, start_date: date, end_date: date, daily: 'sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', temperature_unit: 'fahrenheit', timezone: 'auto' })); const dd = w.daily || {};
+      const tm = (s) => s ? t12(String(s).slice(11, 16)) : ''; auto.sunrise = tm((dd.sunrise || [])[0]); auto.sunset = tm((dd.sunset || [])[0]);
+      if ((dd.weather_code || [])[0] != null) auto.weather = `${WX[dd.weather_code[0]] || 'Weather'}, high ${Math.round(dd.temperature_2m_max[0])}\u00b0 low ${Math.round(dd.temperature_2m_min[0])}\u00b0F` + (dd.precipitation_probability_max && dd.precipitation_probability_max[0] != null ? `, ${dd.precipitation_probability_max[0]}% rain` : ''); } catch (_) { /* weather is optional */ }
+    try { const o = await jget('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(`[out:json][timeout:15];nwr["amenity"="hospital"]["emergency"!="no"](around:40000,${lat},${lon});out center 40;`), headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' } });
+      let best = null; for (const e of o.elements || []) { const la = e.lat || (e.center || {}).lat, lo = e.lon || (e.center || {}).lon; if (la == null || !(e.tags || {}).name) continue; const dist = hav(lat, lon, la, lo); if (!best || dist < best.d) best = { d: dist, t: e.tags }; }
+      if (best) auto.er = `${best.t.name}${best.t['addr:street'] ? ', ' + (best.t['addr:housenumber'] || '') + ' ' + best.t['addr:street'] : ''} (${best.d.toFixed(1)} mi)`; } catch (_) { /* ER is optional */ }
+    return Object.keys(auto).length ? { ok: true, auto } : { ok: false, error: 'Nothing came back. Try again in a minute.' };
+  } catch (e) { return { ok: false, error: 'Could not look that up. Check your internet.' }; }
+}
+module.exports.lookup = lookup;

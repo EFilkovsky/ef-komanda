@@ -1,0 +1,77 @@
+// Create Call Sheet: pick the project and the day, fill in the tabs, watch the paper change.
+const CS_TIMES = [['crew_call', 'Crew call'], ['shoot_call', 'Shooting call'], ['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['second_meal', 'Second meal'], ['first_shot', 'First shot'], ['wrap', 'Estimated wrap'], ['out', 'Out of location']];
+const CS_TABS = [['times', 'Call Times'], ['locs', 'Locations'], ['scenes', 'Scenes'], ['cast', 'Cast'], ['crew', 'Crew'], ['notes', 'Notes']];
+const isoOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const niceDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
+const seg = (opts, cur, on) => h('div', { class: 'seg' }, opts.map(([k, t]) => h('button', { class: k === cur ? 'on' : '', onClick: () => on(k) }, t)));
+
+async function pageMakeSheet() {
+  const list = await api('projectsAll', {}); const proj = lastProject('mkcs', list); const page = h('div', { class: 'page cs' });
+  if (!proj) { page.append(h('div', { class: 'mkhead' }, h('h2', {}, 'Call sheet')), h('div', { class: 'empty big' }, h('h3', {}, 'No projects yet'), h('p', {}, 'Make a project first. Then come back here.'), h('button', { class: 'go', onClick: () => go('projects') }, 'Go to Projects'))); return page; }
+  const people = (await api('peopleAll', {})) || []; const locs = (await api('locationsAll', {})) || [];
+  const S = { tab: 'times', days: await api('csDays', proj.id), opts: JSON.parse(localStorage.getItem('cs_opts') || '{"page":"letter","layout":"classic"}'), zoom: 0 };
+  const stored = localStorage.getItem('cs_date_' + proj.id); S.date = stored || (S.days.find((d) => !d.made) || S.days[0] || { date: isoOf(new Date()) }).date;
+  S.data = await api('csGet', proj.id, S.date);
+  const frame = h('iframe', { class: 'sheetframe' }); const pager = h('span', { class: 'hint' }); let timer = null;
+  const prev = () => api('csHtml', proj.id, S.date, S.data, S.opts).then((html) => { frame.srcdoc = html; });
+  const changed = () => { clearTimeout(timer); timer = setTimeout(async () => { await api('csSave', proj.id, S.date, S.data); S.days = await api('csDays', proj.id); }, 500); prev(); };
+  const pgInfo = () => { try { const doc = frame.contentDocument; const p = doc.querySelector('.paper'); if (!p) return; const n = Math.max(1, Math.round(doc.documentElement.scrollHeight / p.offsetHeight)); S.pages = n; pager.textContent = `Page ${S.cur || 1} of ${n}`; } catch (_) { /* wait */ } };
+  frame.addEventListener('load', () => { const doc = frame.contentDocument; frame.style.height = '100%'; fit(); pgInfo(); });
+  const fit = () => { try { const doc = frame.contentDocument; const p = doc.querySelector('.paper'); if (!p) return; const wrapW = frame.parentElement.clientWidth - 24; const z = S.zoom || Math.min(1.2, wrapW / p.offsetWidth); doc.body.style.zoom = z; } catch (_) { /* wait */ } };
+  const go2 = (d) => { S.cur = Math.max(1, Math.min(S.pages || 1, (S.cur || 1) + d)); const doc = frame.contentDocument; const p = doc.querySelector('.paper'); frame.contentWindow.scrollTo(0, (S.cur - 1) * p.offsetHeight * (parseFloat(doc.body.style.zoom) || 1)); pgInfo(); };
+  const zoom = (f) => { const doc = frame.contentDocument; const cur = parseFloat(doc.body.style.zoom) || 1; S.zoom = f === 0 ? 0 : Math.max(0.3, Math.min(2, cur * f)); fit(); };
+
+  const input = (obj, k, ph, type = 'text', extra = {}) => h('input', { type, value: obj[k] || '', placeholder: ph || '', ...extra, onInput: (e) => { obj[k] = e.target.value; changed(); } });
+  const field = (label, ...kids) => h('label', { class: 'fld' }, h('span', {}, label), ...kids);
+  const rows = (arr, cols, blank, addLabel, after) => {
+    const box = h('div', { class: 'rows' });
+    const draw = () => { box.replaceChildren(...arr.map((r, i) => h('div', { class: 'rrow' }, ...cols.map(([k, ph, w, type, dl]) => h('input', { type: type || 'text', value: r[k] || '', placeholder: ph, style: { flex: '1 1 ' + w }, list: dl || null,
+      onInput: (e) => { r[k] = e.target.value; if (after) after(r, k, draw); changed(); } })), h('button', { class: 'x', title: 'Remove', onClick: () => { arr.splice(i, 1); draw(); changed(); } }, '\u00d7'))),
+      h('button', { class: 'ob2 sm', onClick: () => { arr.push(blank()); draw(); changed(); } }, '+ ' + addLabel)); };
+    draw(); return box;
+  };
+  const dl = (id, items) => h('datalist', { id }, items.map((t) => h('option', { value: t })));
+  const panes = {
+    times: () => h('div', {}, h('div', { class: 'tgrid' }, CS_TIMES.map(([k, l]) => field(l, input(S.data.times, k, '', 'time')))),
+      h('div', { class: 'filled' }, h('b', {}, 'Filled in for you'), h('div', { class: 'hint' }, 'Sunrise, sunset, weather and the closest ER come from the shoot location and the date.'),
+        h('div', { class: 'tgrid' }, [['sunrise', 'Sunrise'], ['sunset', 'Sunset'], ['weather', 'Weather'], ['er', 'Closest ER']].map(([k, l]) => field(l, input(S.data.auto, k, 'Type it, or fill it for me')))),
+        h('button', { class: 'ob2 sm', onClick: fillAuto }, 'Fill these in for me'))),
+    locs: () => h('div', {}, h('div', { class: 'hint' }, 'Pick from your Locations list, or type a new one.'), dl('dlloc', locs.map((l) => l.name)),
+      rows(S.data.locations, [['name', 'Location', '46%', 'text', 'dlloc'], ['address', 'Address', '46%'], ['parking', 'Parking', '46%'], ['notes', 'Notes', '46%']], () => ({ name: '', address: '', parking: '', notes: '' }), 'Add a location', (r, k, draw) => { if (k === 'name') { const l = locs.find((x) => x.name === r.name); if (l && !r.address) { r.address = [l.address, l.city, l.state].filter(Boolean).join(', '); draw(); } } }),
+      field('Safety notes', h('textarea', { rows: 4, placeholder: 'Nearest hospital, fire, stunts, anything people must know.', onInput: (e) => { S.data.safety = e.target.value; changed(); } }, S.data.safety || ''))),
+    scenes: () => h('div', {}, rows(S.data.scenes, [['scene', 'Scene', '12%'], ['set', 'Set', '50%'], ['dn', 'D/N', '10%'], ['pages', 'Pages', '16%'], ['cast', 'Cast', '46%'], ['location', 'Location', '46%']], () => ({ scene: '', set: '', dn: 'D', pages: '', cast: '', location: '' }), 'Add a scene')),
+    cast: () => h('div', {}, dl('dlpeople', people.map((p) => p.name)), rows(S.data.cast, [['name', 'Name', '46%', 'text', 'dlpeople'], ['character', 'Character', '46%'], ['status', 'Status (W, SW, SWF)', '26%'], ['call', 'Call', '30%', 'time'], ['phone', 'Phone', '30%']], () => ({ name: '', character: '', status: 'W', call: '', phone: '' }), 'Add a person', fillPhone)),
+    crew: () => h('div', {}, dl('dlpeople', people.map((p) => p.name)), rows(S.data.crew, [['name', 'Name', '46%', 'text', 'dlpeople'], ['position', 'Job', '46%'], ['dept', 'Department', '30%'], ['call', 'Call', '26%', 'time'], ['phone', 'Phone', '30%']], () => ({ dept: '', position: '', name: '', call: '', phone: '' }), 'Add a person', fillPhone)),
+    notes: () => h('div', {}, field('Notes for everyone', h('textarea', { rows: 12, placeholder: 'Lunch, parking, weather plans, reminders.', onInput: (e) => { S.data.notes = e.target.value; changed(); } }, S.data.notes || ''))),
+  };
+  function fillPhone(r, k, draw) { if (k === 'name') { const p = people.find((x) => x.name === r.name); if (p && !r.phone) { r.phone = p.phone || ''; draw(); } } }
+  async function fillAuto() { const r = await api('csLookup', proj.id, S.date, S.data); if (r && r.ok) { Object.assign(S.data.auto, r.auto); drawLeft(); changed(); } else toast((r && r.error) || 'Could not look that up. Check your internet.'); }
+
+  const left = h('div', { class: 'csleft' }); const right = h('div', { class: 'csright' });
+  const drawLeft = () => { left.replaceChildren(h('div', { class: 'tabs' }, CS_TABS.map(([k, t]) => h('button', { class: 'tab' + (k === S.tab ? ' on' : ''), onClick: () => { S.tab = k; drawLeft(); } }, t))), h('div', { class: 'csbody' }, panes[S.tab]())); };
+  right.append(h('div', { class: 'pvbar' }, h('button', { class: 'ob2 sm', onClick: () => go2(-1) }, '\u2039'), pager, h('button', { class: 'ob2 sm', onClick: () => go2(1) }, '\u203a'), h('span', { class: 'sp' }), h('button', { class: 'ob2 sm', onClick: () => zoom(1 / 1.15) }, '\u2212'), h('button', { class: 'ob2 sm', onClick: () => zoom(0) }, 'Fit'), h('button', { class: 'ob2 sm', onClick: () => zoom(1.15) }, '+')), h('div', { class: 'pvwrap' }, frame));
+
+  const reload = async (date) => { S.date = date; localStorage.setItem('cs_date_' + proj.id, date); S.data = await api('csGet', proj.id, date); S.cur = 1; drawLeft(); prev(); drawHead(); };
+  const dayBtn = () => bigPicker({ label: 'Day \u00b7 click to change', value: niceDay(S.date), min: 190, onClick: (e) => calendar(e.currentTarget) });
+  function calendar(anchor) {
+    document.querySelectorAll('.pdd').forEach((m) => m.remove()); const [y0, m0] = S.date.split('-').map(Number); let y = y0, mo = m0 - 1;
+    const r = anchor.getBoundingClientRect(); const pop = h('div', { class: 'pdd cal', style: { left: Math.min(r.left, innerWidth - 340) + 'px', top: r.bottom + 6 + 'px', width: '320px' } }); document.body.append(pop);
+    const draw = () => { const first = new Date(y, mo, 1); const n = new Date(y, mo + 1, 0).getDate(); const by = Object.fromEntries(S.days.map((d) => [d.date, d]));
+      const cells = []; for (let i = 0; i < first.getDay(); i++) cells.push(h('i')); for (let d = 1; d <= n; d++) { const iso = isoOf(new Date(y, mo, d)); const x = by[iso];
+        cells.push(h('button', { class: 'cd' + (x ? ' shoot' : '') + (x && x.made ? ' made' : '') + (iso === S.date ? ' sel' : ''), title: x ? `Day ${x.n}${x.made ? ' \u00b7 made' : ''}` : 'Click to make a call sheet for this day', onClick: () => { pop.remove(); reload(iso); } }, String(d), x ? h('small', {}, 'Day ' + x.n) : null)); }
+      pop.replaceChildren(h('div', { class: 'calhead' }, h('button', { class: 'ob2 sm', onClick: () => { mo--; if (mo < 0) { mo = 11; y--; } draw(); } }, '\u2039'), h('b', {}, new Date(y, mo, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })), h('button', { class: 'ob2 sm', onClick: () => { mo++; if (mo > 11) { mo = 0; y++; } draw(); } }, '\u203a')),
+        h('div', { class: 'calgrid' }, ...['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((t) => h('span', { class: 'dow' }, t)), ...cells), h('div', { class: 'hint', style: { padding: '6px 4px' } }, 'Red days have a call sheet. Outlined days are shoot days. Any day works. Click one to make its call sheet.')); };
+    draw(); setTimeout(() => document.addEventListener('mousedown', function f(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('mousedown', f); } }), 0);
+  }
+  const head = h('div', {}); const optrow = h('div', { class: 'optrow' });
+  const setOpts = (k, v) => { S.opts[k] = v; localStorage.setItem('cs_opts', JSON.stringify(S.opts)); drawOpts(); prev(); };
+  const saveAs = async (fmt) => { await api('csSave', proj.id, S.date, S.data); const r = await api('csExport', proj.id, S.date, S.data, S.opts, fmt); if (r && r.ok) toast('Saved.'); else if (r && !r.cancelled) toast(r.error || 'Could not save.'); };
+  const copyDay = async () => { const free = S.days.filter((d) => !d.made && d.date !== S.date); if (!free.length) return toast('Add another shoot day on the Project first.'); dropList(copyBtn, free.map((d) => ({ title: niceDay(d.date), sub: 'Day ' + d.n, run: async () => { await api('csCopy', proj.id, S.date, d.date); S.days = await api('csDays', proj.id); toast('Copied to ' + niceDay(d.date)); reload(d.date); } }))); };
+  const copyBtn = h('button', { class: 'ob2', onClick: copyDay }, 'Copy to a new day');
+  const drawOpts = () => optrow.replaceChildren(h('span', { class: 'hint' }, 'Page'), seg([['letter', 'Letter'], ['a4', 'A4'], ['legal', 'Legal']], S.opts.page, (k) => setOpts('page', k)), h('span', { class: 'hint' }, 'Layout'), seg([['classic', 'Classic'], ['compact', 'Compact'], ['big', 'Big print']], S.opts.layout, (k) => setOpts('layout', k)), copyBtn);
+  const drawHead = () => head.replaceChildren(createHeader({ title: 'Call sheet for', key: 'mkcs', list, proj, onPick: () => go('mkcs'), extra: [dayBtn()], right: [h('button', { class: 'go', onClick: () => saveAs('pdf') }, 'Save PDF'), h('button', { class: 'ob2', onClick: () => saveAs('doc') }, 'Save Word')] }));
+  drawHead(); drawOpts(); drawLeft(); prev();
+  const split = splitter({ left, right, key: 'callsheet', def: 480, min: 340, minRight: 360 });
+  page.append(head, optrow, split);
+  return page;
+}
