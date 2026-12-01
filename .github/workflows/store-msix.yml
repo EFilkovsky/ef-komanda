@@ -1,13 +1,13 @@
 # Builds the Microsoft Store package (MSIX) for Partner Center.
 # Download it from the run's "Artifacts" section, then upload the .msixbundle in Partner Center.
 #
-# One-time setup, so the package matches the app reserved in Partner Center:
+# The package identity below matches EF Komanda in Partner Center (Store ID 9NBZSL43Q3M2).
+# To change it without editing this file, set these repository variables:
 # GitHub repo > Settings > Secrets and variables > Actions > Variables tab > New repository variable
 #   STORE_IDENTITY_NAME   = Package/Identity/Name           (e.g. 12345EyalFilkovsky.EFKomanda)
 #   STORE_PUBLISHER       = Package/Identity/Publisher      (e.g. CN=ABCD1234-....)
 #   STORE_PUBLISHER_NAME  = Package/Properties/PublisherDisplayName
 # Find all three in Partner Center > Apps and games > EF Komanda > Product management > Product identity.
-# Without them the build still runs, but the package is marked TEST and Partner Center will refuse it.
 name: Build Microsoft Store package
 on:
   workflow_dispatch:
@@ -17,9 +17,9 @@ jobs:
   msix:
     runs-on: windows-latest
     env:
-      ID_NAME: ${{ vars.STORE_IDENTITY_NAME }}
-      ID_PUB: ${{ vars.STORE_PUBLISHER }}
-      ID_PUBNAME: ${{ vars.STORE_PUBLISHER_NAME }}
+      ID_NAME: ${{ vars.STORE_IDENTITY_NAME || 'EyalFilkovsky.EFKomanda' }}
+      ID_PUB: ${{ vars.STORE_PUBLISHER || 'CN=42F8227F-22E7-4846-A1FC-18944E0CC0E3' }}
+      ID_PUBNAME: ${{ vars.STORE_PUBLISHER_NAME || 'Eyal Filkovsky' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
