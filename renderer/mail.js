@@ -1,7 +1,7 @@
 // 1.7: My profile, signatures, a small rich-text editor, and the "Send call sheet" dialog.
 const FONTS_RT = ['Inter', 'Georgia', 'Arial', 'Verdana', 'Times New Roman', 'Courier New', 'Trebuchet MS'];
 const SIZES_RT = [['1', 'Small'], ['3', 'Normal'], ['4', 'Large'], ['5', 'Larger'], ['6', 'Big']];
-const RT_COLORS = ['#000000', '#c8412b', '#1b4f9c', '#1f7a3d', '#7a7a7a'];
+const RT_COLORS = ['#c8412b', '#1b4f9c', '#1f7a3d', '#7a7a7a'];
 const escH = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Rich text editor: font, size, B I U S, color, align, bullets, numbers, indent, link, clear, undo, redo.
@@ -88,13 +88,13 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
   const allBox = h('input', { type: 'checkbox', onChange: (e) => { for (const r of shown()) if (r.email) e.target.checked ? S.to.add(key(r)) : S.to.delete(key(r)); drawList(); } });
   const search = h('input', { placeholder: 'Search', style: { width: '100%' }, onInput: (e) => { S.q = e.target.value; drawList(); } });
   const subj = h('input', { value: S.subject, style: { width: '100%' }, onInput: (e) => (S.subject = e.target.value) });
-  const ed = richEditor({ html: S.body, height: 150, onChange: (v) => (S.body = v) });
+  const ed = richEditor({ html: S.body, height: 120, onChange: (v) => (S.body = v) });
   const sigSel = h('select', { onChange: (e) => { P.sigId = e.target.value; drawSigPrev(); } }, ...(P.sigs.length ? P.sigs : [{ id: '', name: 'Default' }]).map((s) => h('option', { value: s.id, selected: s.id === P.sigId ? true : null }, s.name)));
   const sigPrev = h('div', { class: 'sd-sig' }); const drawSigPrev = () => { sigPrev.innerHTML = S.addSig ? sig().html : ''; sigPrev.style.display = S.addSig ? '' : 'none'; };
   const cbx = (label, k, extra) => h('label', { class: 'cb', style: { display: 'block', margin: '5px 0' } }, h('input', { type: 'checkbox', checked: S[k] ? true : null, onChange: (e) => { S[k] = e.target.checked; if (k === 'addSig') drawSigPrev(); } }), ' ' + label, extra || null);
-  const how = h('div', {}); const drawHow = () => how.replaceChildren(h('label', { class: 'cb', style: { display: 'block' } }, h('input', { type: 'radio', name: 'sdhow', checked: S.how === 'app' ? true : null, onChange: () => (S.how = 'app') }), ' Open my email app', h('div', { class: 'hint', style: { marginLeft: '24px' } }, 'Komanda saves the files, copies your message, and opens a ready email. Paste the message and drag the PDF in.')),
-    h('label', { class: 'cb', style: { display: 'block', marginTop: '6px' } }, h('input', { type: 'radio', name: 'sdhow', checked: S.how === 'direct' ? true : null, disabled: P.smtp && P.smtp.hasPass ? null : true, onChange: () => (S.how = 'direct') }), ' Send from my own email', h('div', { class: 'hint', style: { marginLeft: '24px' } }, P.smtp && P.smtp.hasPass ? 'Sends the email with the PDF attached, right now.' : 'Set it up in Settings, My profile. ', P.smtp && P.smtp.hasPass ? null : h('a', { onClick: () => { close(); K.stab = 'me'; go('settings'); } }, 'Open My profile'))));
-  const msg = h('div', { class: 'hint', style: { minHeight: '18px', marginTop: '6px' } });
+  const how = h('div', { class: 'sd-hw' }); const drawHow = () => how.replaceChildren(h('label', { class: 'cb', title: 'Komanda saves the files, copies your message, and opens a ready email. Paste the message and drag the PDF in.' }, h('input', { type: 'radio', name: 'sdhow', checked: S.how === 'app' ? true : null, onChange: () => (S.how = 'app') }), ' Open my email app'),
+    h('label', { class: 'cb', title: 'Sends the email with the PDF attached, right now.' }, h('input', { type: 'radio', name: 'sdhow', checked: S.how === 'direct' ? true : null, disabled: P.smtp && P.smtp.hasPass ? null : true, onChange: () => (S.how = 'direct') }), ' Send from my own email'), P.smtp && P.smtp.hasPass ? null : h('a', { class: 'hint', onClick: () => { close(); K.stab = 'me'; go('settings'); } }, 'Set up sending'));
+  const msg = h('div', { class: 'hint sd-msg' });
   const sendBtn = h('button', { class: 'go', onClick: () => doSend() }, 'Send');
   async function doSend() {
     if (!P.email) { msg.textContent = 'Add your email in Settings, My profile first. A copy always goes to you.'; msg.style.color = '#ee6a52'; return; }
@@ -105,12 +105,12 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
     try { const rich = new Blob([html], { type: 'text/html' }); await navigator.clipboard.write([new ClipboardItem({ 'text/html': rich, 'text/plain': new Blob([ed.area.innerText + (S.addSig ? '\n' + sigPrev.innerText : '')], { type: 'text/plain' }) })]); } catch (e) { await navigator.clipboard.writeText(ed.area.innerText).catch(() => {}); }
     const r = await api('mailOpen', o, a.files); if (r.ok) { toast('Your email is open. Paste the message (Ctrl+V) and drag in the PDF.', 7000); close(); if (r.trimmed) { const all = [...(r.to || []), ...(r.bcc || [])].join(', '); const ta = h('textarea', { readonly: true, style: { width: '100%', height: '110px' } }, all); modal('Too many people for one link', h('div', {}, h('p', { class: 'sub' }, 'Your email app cannot take this many addresses in one go. Copy them here and paste them into the Bcc box.'), ta, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => copyText(all) }, 'Copy the addresses')))); } } else { msg.textContent = r.error; msg.style.color = '#ee6a52'; upd(); }
   }
-  const left = h('div', { class: 'sd-left' }, h('div', { class: 'l', style: { marginBottom: '6px' } }, 'Send to'), chips, search, h('label', { class: 'cb', style: { margin: '8px 0 4px' } }, allBox, ' Select all (skips anyone with no email)'), list, count, h('div', { class: 'l', style: { margin: '12px 0 4px' } }, 'How to send'), how);
-  const right = h('div', { class: 'sd-right' }, h('div', { class: 'l', style: { marginBottom: '6px' } }, 'Message'), h('div', { class: 'hint' }, 'Subject'), subj, ed.el,
-    h('div', { class: 'sd-opts' }, h('label', {}, h('span', { class: 'hint' }, 'Signature '), sigSel), cbx('Add my signature', 'addSig')), sigPrev,
-    h('div', { class: 'sd-opts' }, cbx('Attach PDF', 'pdf'), cbx('Attach Word', 'doc'), cbx('Hide names from each other (BCC)', 'bcc')),
-    h('label', { class: 'cb', style: { display: 'block', margin: '5px 0' } }, h('input', { type: 'checkbox', checked: true, disabled: true }), ' ', h('b', {}, 'A copy always goes to me'), h('span', { class: 'hint' }, ' ' + (P.email || 'add your email in My profile'))));
-  const body = h('div', {}, h('div', { class: 'sd' }, left, right), msg, h('div', { class: 'btns' }, sendBtn, h('button', { class: 'ob2', onClick: () => close() }, 'Cancel')));
+  const copyMe = h('label', { class: 'cb sd-copy', title: 'A copy always goes to you, so you keep a record.' }, h('input', { type: 'checkbox', checked: true, disabled: true }), ' Send a copy to myself', h('div', { class: 'hint' }, P.email || 'Add your email in My profile'));
+  const left = h('div', { class: 'sd-left' }, h('div', { class: 'sd-lh' }, h('div', { class: 'l' }, 'Send to'), copyMe), chips, search, h('label', { class: 'cb', style: { margin: '8px 0 4px' } }, allBox, ' Select all (skips anyone with no email)'), list, count);
+  const right = h('div', { class: 'sd-right' }, h('div', { class: 'l', style: { marginBottom: '6px' } }, 'Message'), subj, ed.el, sigPrev);
+  const foot = h('div', { class: 'sd-foot' }, h('div', { class: 'sd-opts' }, h('label', {}, h('span', { class: 'hint' }, 'Signature '), sigSel), cbx('Add my signature', 'addSig'), cbx('Attach PDF', 'pdf'), cbx('Attach Word', 'doc'), cbx('Hide names from each other (BCC)', 'bcc')),
+    h('div', { class: 'sd-how' }, h('span', { class: 'l' }, 'How to send'), how, h('span', { class: 'sp' }), msg, h('button', { class: 'ob2', onClick: () => close() }, 'Cancel'), sendBtn));
+  const body = h('div', { class: 'sdwrap' }, h('div', { class: 'sd' }, left, right), foot);
   const close = modal('Send call sheet', body, { wide: true }); document.querySelector('.modal.wide').classList.add('sendwide');
   drawChips(); drawList(); drawHow(); drawSigPrev();
 }
