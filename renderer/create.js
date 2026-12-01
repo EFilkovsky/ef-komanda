@@ -26,7 +26,7 @@ function dropList(anchor, rows, { footer } = {}) {
   document.body.append(m); setTimeout(() => document.addEventListener('mousedown', function f(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', f); } }), 0); return m;
 }
 // Remember which project each Create page was last on.
-const lastProject = (key, list) => { const id = Number(localStorage.getItem('mk_proj_' + key)); const hit = list.find((p) => p.id === id); return hit || list[0] || null; };
+const lastProject = (key, list) => { const id = String(localStorage.getItem('mk_proj_' + key) || ''); const hit = list.find((p) => String(p.id) === id); return hit || list[0] || null; };
 const rememberProject = (key, id) => localStorage.setItem('mk_proj_' + key, String(id));
 const projSub = (p) => [p.days ? plural(p.days, 'day') : 'No days yet', p.people ? plural(p.people, 'person', 'people') : 'No crew yet'].join(' \u00b7 ');
 // The header both Create pages share: title, project picker, Edit details, and a spot for the day picker and save buttons.

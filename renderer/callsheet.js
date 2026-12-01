@@ -17,7 +17,7 @@ async function pageMakeSheet() {
   S.data = await api('csGet', proj.id, S.date);
   const frame = h('iframe', { class: 'sheetframe' }); const pager = h('span', { class: 'hint' }); let timer = null;
   const prev = () => api('csHtml', proj.id, S.date, S.data, { ...S.opts, time24: is24() }).then((html) => { frame.srcdoc = html; });
-  const changed = () => { clearTimeout(timer); timer = setTimeout(async () => { await api('csSave', proj.id, S.date, S.data); S.days = await api('csDays', proj.id); }, 500); prev(); };
+  const changed = () => { clearTimeout(timer); timer = setTimeout(async () => { timer = null; await api('csSave', proj.id, S.date, S.data); S.days = await api('csDays', proj.id); }, 500); prev(); };
   const pgInfo = () => { try { const doc = frame.contentDocument; const p = doc.querySelector('.paper'); if (!p) return; const ph = parseFloat(doc.defaultView.getComputedStyle(p).minHeight) || p.offsetHeight; const n = Math.max(1, Math.ceil((p.offsetHeight - 4) / ph)); S.pages = n; pager.textContent = `Page ${S.cur || 1} of ${n}`; } catch (_) { /* wait */ } };
   frame.addEventListener('load', () => { const doc = frame.contentDocument; frame.style.height = '100%'; fit(); pgInfo(); });
   const fit = () => { try { const doc = frame.contentDocument; const p = doc.querySelector('.paper'); if (!p) return; const wrapW = frame.parentElement.clientWidth - 24; const z = S.zoom || Math.min(1.2, wrapW / p.offsetWidth); doc.body.style.zoom = z; } catch (_) { /* wait */ } };
@@ -37,8 +37,8 @@ async function pageMakeSheet() {
   const dl = (id, items) => h('datalist', { id }, items.map((t) => h('option', { value: t })));
   const panes = {
     times: () => h('div', {}, h('div', { class: 'tgrid' }, CS_TIMES.map(([k, l]) => field(l, timeBox(S.data.times, k)))),
-      h('div', { class: 'filled' }, h('b', {}, 'Filled in for you'), h('div', { class: 'hint' }, 'Sunrise, sunset, weather and the closest ER come from the shoot location and the date.'),
-        h('div', { class: 'tgrid' }, [['sunrise', 'Sunrise'], ['sunset', 'Sunset']].map(([k, l]) => field(l, timeBox(S.data.auto, k))), [['weather', 'Weather'], ['er', 'Closest ER']].map(([k, l]) => field(l, input(S.data.auto, k, 'Type it, or fill it for me')))),
+      h('div', { class: 'filled' }, h('b', {}, 'Filled in for you'), h('div', { class: 'hint' }, 'Sunrise, sunset, weather and the nearest hospital come from the shoot location and the date. Call the hospital to check it has an ER before you print.'),
+        h('div', { class: 'tgrid' }, [['sunrise', 'Sunrise'], ['sunset', 'Sunset']].map(([k, l]) => field(l, timeBox(S.data.auto, k))), [['weather', 'Weather'], ['er', 'Nearest hospital']].map(([k, l]) => field(l, input(S.data.auto, k, 'Type it, or fill it for me')))),
         h('button', { class: 'ob2 sm', onClick: fillAuto }, 'Fill these in for me'))),
     locs: () => h('div', {}, h('div', { class: 'hint' }, 'Pick from your Locations list, or type a new one.'), dl('dlloc', locs.map((l) => l.name)),
       rows(S.data.locations, [['name', 'Location', '46%', 'text', 'dlloc'], ['address', 'Address', '46%'], ['parking', 'Parking', '46%'], ['notes', 'Notes', '46%']], () => ({ name: '', address: '', parking: '', notes: '' }), 'Add a location', (r, k, draw) => { if (k === 'name') { const l = locs.find((x) => x.name === r.name); if (l && !r.address) { r.address = [l.address, l.city, l.state].filter(Boolean).join(', '); draw(); } } }),
@@ -55,7 +55,7 @@ async function pageMakeSheet() {
   const drawLeft = () => { left.replaceChildren(h('div', { class: 'tabs' }, CS_TABS.map(([k, t]) => h('button', { class: 'tab' + (k === S.tab ? ' on' : ''), onClick: () => { S.tab = k; drawLeft(); } }, t))), h('div', { class: 'csbody' }, panes[S.tab]())); };
   right.append(h('div', { class: 'pvbar' }, h('button', { class: 'ob2 sm', title: 'Previous page', onClick: () => go2(-1) }, '\u2039'), pager, h('button', { class: 'ob2 sm', title: 'Next page', onClick: () => go2(1) }, '\u203a'), h('span', { class: 'sp' }), h('button', { class: 'ob2 sm', title: 'Zoom out', onClick: () => zoom(1 / 1.15) }, '\u2212'), h('button', { class: 'ob2 sm', onClick: () => zoom(0) }, 'Fit'), h('button', { class: 'ob2 sm', title: 'Zoom in', onClick: () => zoom(1.15) }, '+')), h('div', { class: 'pvwrap' }, frame));
 
-  const reload = async (date) => { S.date = date; localStorage.setItem('cs_date_' + proj.id, date); S.data = await api('csGet', proj.id, date); S.cur = 1; drawLeft(); prev(); drawHead(); };
+  const reload = async (date) => { if (timer) { clearTimeout(timer); timer = null; await api('csSave', proj.id, S.date, S.data); } S.date = date; localStorage.setItem('cs_date_' + proj.id, date); S.data = await api('csGet', proj.id, date); S.cur = 1; drawLeft(); prev(); drawHead(); };
   const dayBtn = () => bigPicker({ label: 'Day \u00b7 click to change', value: niceDay(S.date), min: 190, onClick: (e) => calendar(e.currentTarget) });
   function calendar(anchor) {
     document.querySelectorAll('.pdd').forEach((m) => m.remove()); const [y0, m0] = S.date.split('-').map(Number); let y = y0, mo = m0 - 1;

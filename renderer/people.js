@@ -303,7 +303,7 @@ async function pagePerson(id) {
   // Unsaved work is kept on this PC every few seconds. If Komanda closes by surprise, it offers it back.
   const dkey = 'draft_person_' + (isNew ? 'new' : id); K.draftKey = dkey; clearInterval(K.draftTimer);
   K.draftTimer = setInterval(() => { if (!page.isConnected) { clearInterval(K.draftTimer); return; }
-    try { if (K.guard && K.guard.root === page && K.guard.dirty()) localStorage.setItem(dkey, JSON.stringify({ at: Date.now(), p: { first: p.first, mi: p.mi, last: p.last, credit: p.credit, phone: p.phone, email: p.email }, pf: p.unlocked ? pf : null, jobs, photo: false })); else localStorage.removeItem(dkey); } catch { /* storage full */ } }, 3000);
+    try { if (K.guard && K.guard.root === page && K.guard.dirty()) localStorage.setItem(dkey, JSON.stringify({ at: Date.now(), p: { first: p.first, mi: p.mi, last: p.last, credit: p.credit, phone: p.phone, email: p.email }, pf: null, jobs, photo: false })); else localStorage.removeItem(dkey); } catch { /* storage full */ } }, 3000);
   let draft = null; try { draft = JSON.parse(localStorage.getItem(dkey) || 'null'); } catch { /* ignore */ }
   if (draft && Date.now() - draft.at < 7 * 864e5) {
     const bar = h('div', { class: 'note draftbar' }, `Komanda kept changes you had not saved (${new Date(draft.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}). `,

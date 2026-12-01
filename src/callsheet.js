@@ -49,7 +49,7 @@ function html(pid, date, data, o = {}) {
   const tbl = (head, rows) => rows.length ? `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>` : '';
   const sec = (title, body) => body ? `<h3>${title}</h3>${body}` : '';
   const times = TIMES.filter(([k]) => d.times[k]).map(([k, l]) => `<div class="t"><small>${l}</small><b>${tf(d.times[k])}</b></div>`).join('');
-  const a = d.auto; const fill = [['Sunrise', tf(a.sunrise)], ['Sunset', tf(a.sunset)], ['Weather', a.weather], ['Closest ER', a.er]].filter((x) => x[1]).map(([l, v]) => `<div class="t w"><small>${l}</small><b>${esc(v)}</b></div>`).join('');
+  const a = d.auto; const fill = [['Sunrise', tf(a.sunrise)], ['Sunset', tf(a.sunset)], ['Weather', a.weather], ['Nearest hospital', a.er]].filter((x) => x[1]).map(([l, v]) => `<div class="t w"><small>${l}</small><b>${esc(v)}</b></div>`).join('');
   const crewBy = {}; for (const c of d.crew) (crewBy[c.dept || 'Other'] ||= []).push(c);
   const css = `@page{size:${pg[0]} ${pg[1]};margin:0}*{box-sizing:border-box}body{margin:0;background:${o.print ? '#fff' : '#d8d6d2'};font:${L.fs}pt Inter,Helvetica,Arial,sans-serif;color:#111}
 .paper{width:${pg[0]};min-height:${pg[1]};background:#fff;margin:${o.print ? 0 : '0 auto'};padding:0.5in;position:relative}

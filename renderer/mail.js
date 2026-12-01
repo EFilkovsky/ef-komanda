@@ -17,7 +17,7 @@ function richEditor({ html, onChange, height = 260, dark = false }) {
     ...RT_COLORS.map((c) => h('i', { class: 'rt-c', title: 'Text color', style: { background: c }, onMouseDown: (e) => e.preventDefault(), onClick: () => cmd('foreColor', c) })),
     b('Left', 'Align left', () => cmd('justifyLeft')), b('Center', 'Center', () => cmd('justifyCenter')), b('Right', 'Align right', () => cmd('justifyRight')), b('Justify', 'Justify', () => cmd('justifyFull')),
     b('Bullets', 'Bulleted list', () => cmd('insertUnorderedList')), b('Numbers', 'Numbered list', () => cmd('insertOrderedList')), b('Indent', 'Indent', () => cmd('indent')), b('Outdent', 'Outdent', () => cmd('outdent')),
-    b('Link', 'Add a link', () => { const u = prompt('Web address (https://...)'); if (u && /^https?:\/\//i.test(u)) cmd('createLink', u); }), b('Clear', 'Remove formatting', () => cmd('removeFormat')), b('Undo', 'Undo', () => cmd('undo')), b('Redo', 'Redo', () => cmd('redo')));
+    b('Link', 'Add a link', () => { { const sl = getSelection(); const rg = sl.rangeCount ? sl.getRangeAt(0).cloneRange() : null; askBox('Add a link', 'Web address', 'https://').then((u) => { if (u && /^https?:\/\//i.test(u)) { if (rg) { sl.removeAllRanges(); sl.addRange(rg); } cmd('createLink', u); } }); } }), b('Clear', 'Remove formatting', () => cmd('removeFormat')), b('Undo', 'Undo', () => cmd('undo')), b('Redo', 'Redo', () => cmd('redo')));
   area.addEventListener('input', fire);
   return { el: h('div', { class: 'rt' }, bar, area), area, get html() { return area.innerHTML; }, set html(v) { area.innerHTML = v; } };
 }
@@ -30,7 +30,7 @@ const defaultSigHtml = (p) => `Thank you,<br><b>${escH(sigName(p) || 'Your name'
 const newSig = (p, name = 'My signature') => ({ id: Math.random().toString(36).slice(2, 8), name, html: defaultSigHtml(p) });
 
 async function profileTab(sec) {
-  const P = await api('profileGet'); let t; const save = (patch) => { Object.assign(P, patch); clearTimeout(t); t = setTimeout(() => api('profileSave', patch), 300); };
+  const P = await api('profileGet'); let t; let pend = {}; const save = (patch) => { Object.assign(P, patch); Object.assign(pend, patch); clearTimeout(t); t = setTimeout(() => { const o = pend; pend = {}; api('profileSave', o); }, 300); };
   if (!P.sigs.length) { const s = newSig(P); P.sigs = [s]; P.sigId = s.id; api('profileSave', { sigs: P.sigs, sigId: P.sigId }); }
   const fld = (label, k, w, ph) => h('label', { class: 'pf', style: { width: w || '100%' } }, h('span', { class: 'hint' }, label), h('input', { value: P[k] || '', placeholder: ph || '', onInput: (e) => save({ [k]: e.target.value }) }));
   const about = sec('About me', 'Komanda uses this when you send call sheets. It stays on this computer.', h('div', { class: 'pfrow' }, fld('First name', 'first', '36%'), fld('MI', 'mi', '12%'), fld('Last name', 'last', '40%')),

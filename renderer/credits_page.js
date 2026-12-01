@@ -42,7 +42,7 @@ async function pageMakeCredits() {
   if (!proj) { page.append(createHeader({ title: 'Credits for', key, list, proj, onPick: redraw }), h('div', { class: 'empty big' }, h('h3', {}, 'No projects yet'), h('p', {}, 'Make a project first. Then its credits show up here.'), h('button', { class: 'go', onClick: () => go('projects') }, 'Go to Projects'))); return page; }
   const R = await api('rollGet', proj.id); const lines = await api('creditsFlat', proj.id);
   const S = { look: { ...DEF_LOOK, ...(R.look || {}) }, shape: SHAPES[R.shape] ? R.shape : '16:9', layout: R.layout || 'center', colors: R.colors || [], t: 0, dir: 1, playing: false, speed: 1, loop: false };
-  let saveT; const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => { R.look = S.look; R.shape = S.shape; R.layout = S.layout; R.colors = S.colors; api('rollSave', proj.id, R); }, 400); };
+  let saveT; const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => { R.look = S.look; R.shape = S.shape; R.layout = S.layout; R.colors = S.colors; api('rollSave', proj.id, R).then((r) => { if (r && r.ok === false && !S.warned) { S.warned = true; toast('Sign in to keep these changes. They show now but will not be saved.'); } }); }, 400); };
   const cv = h('canvas', { class: 'crcv' }); const stage = h('div', { class: 'crstage' }, cv);
   let total = 1;
   function layoutLines(ctx, W) {

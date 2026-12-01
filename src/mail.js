@@ -24,11 +24,13 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').re
 // Everyone on the call sheet, with an email when we can find one in People.
 function recipients(data) {
   const all = D.q('SELECT id,name,first,mi,last,email FROM people WHERE archived=0'); const byName = new Map();
-  for (const p of all) { byName.set(norm(p.name), p); byName.set(norm(`${p.first} ${p.last}`), p); }
+  const put = (k, p) => { if (!k) return; const a = byName.get(k) || []; if (!a.includes(p)) a.push(p); byName.set(k, a); };
+  for (const p of all) { put(norm(p.name), p); put(norm([p.first, p.mi, p.last].filter(Boolean).join(' ')), p); put(norm(`${p.first} ${p.last}`), p); }
+  const find = (k) => { const a = byName.get(k); return a && a.length === 1 ? a[0] : null; };
   const rows = [];
   const add = (r, kind) => {
     const full = [r.first, r.mi, r.last].filter(Boolean).join(' '); const name = full || r.pick || ''; if (!name) return;
-    const p = byName.get(norm(r.pick)) || byName.get(norm(`${r.first} ${r.last}`)) || byName.get(norm(full));
+    const p = find(norm(full)) || find(norm(r.pick)) || find(norm(`${r.first} ${r.last}`));
     rows.push({ kind, name, job: kind === 'cast' ? (r.character || 'Cast') : (r.position || r.dept || 'Crew'), email: ((p && p.email) || r.email || '').trim() });
   };
   for (const r of data.cast || []) add(r, 'cast'); for (const r of data.crew || []) add(r, 'crew');
