@@ -1,5 +1,8 @@
 // Desktop habits and little helpers: side bar, shortcuts, command palette, drag in, updates, what is new, report a problem.
 const VERSION_NOTES = [
+  'New in 1.7: Create Call Sheet and Create Credits are built in. Make a call sheet for any shoot day, save it as PDF or Word, and send it from the app.',
+  'New in 1.7: Send to cast and crew from Komanda, with a copy to you. Set up My profile and signatures in Settings.',
+  'New in 1.7: credits you can play, style and save as a picture, or send to an editor as a file.',
   'New in 1.6.1: Undo for deletes, merges, bulk changes and saves, even with no backup place. Press Ctrl+Z or the Undo link.',
   'New in 1.6.1: type shoot days in plain words, like "next fri to sun". A crew filled bar. Add shoot days to your calendar (.ics).',
   'New in 1.6.1: move your book to another folder. If an EF app cannot find the book, it asks you where it is, and never starts an empty one.',
@@ -15,7 +18,7 @@ const VERSION_NOTES = [
   'Quick add, starred people, saved views, Ctrl+K search for anything, and a keyboard shortcuts list (press ?).',
   'Zoom, full screen, a real menu bar, and Komanda remembers where you left its window.',
 ];
-const SHORTCUTS = [['Ctrl+N', 'Add a person'], ['Ctrl+F or /', 'Search this list'], ['Ctrl+K', 'Find anything'], ['Ctrl+S', 'Save the person you are editing'], ['Ctrl+Z', 'Undo the last archive'], ['Ctrl+B', 'Show or hide the side bar'],
+const SHORTCUTS = [['Ctrl+S', 'On Create Call Sheet: save PDF. On Create Credits: save picture'], ['Ctrl+E', 'On Create Call Sheet: send by email'], ['Ctrl+P', 'On Create Call Sheet: save PDF'], ['Ctrl+N', 'Add a person'], ['Ctrl+F or /', 'Search this list'], ['Ctrl+K', 'Find anything'], ['Ctrl+S', 'Save the person you are editing'], ['Ctrl+Z', 'Undo the last archive'], ['Ctrl+B', 'Show or hide the side bar'],
   ['Ctrl + and Ctrl -', 'Zoom in and out'], ['Ctrl+0', 'Reset zoom'], ['F11', 'Full screen'], ['Ctrl+Shift+V', 'Paste without formatting'], ['Esc', 'Close a box'], ['?', 'Show this list'], ['Alt+F, E, V, W, H', 'Open a menu']];
 function shortcutsSheet() { modal('Keyboard shortcuts', h('div', {}, h('div', { class: 'keys' }, SHORTCUTS.map(([k, t]) => h('div', { class: 'krow' }, h('kbd', {}, k), h('span', {}, t)))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => $('.shade') && $('.shade').remove() }, 'Close')))); }
 function whatsNew() { modal('What is new', h('div', {}, h('ul', { class: 'wn' }, VERSION_NOTES.map((x) => h('li', {}, x))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => $('.shade') && $('.shade').remove() }, 'Close')))); }
@@ -38,7 +41,7 @@ const _toast = toast; window.toast = function (msg, ms, action) { if (action) K.
 // ---- command palette ----
 async function palette() {
   if ($('.palette')) return; const people = await api('peopleSimple'); let close; const inp = h('input', { placeholder: 'Type to find a person, a page or a setting' }); const list = h('div', { class: 'pml', style: { maxHeight: '340px' } }); let items = [], idx = 0;
-  const cmds = [['Go to People', () => go('people')], ['Go to Projects', () => go('projects')], ['Go to Locations', () => go('places')], ['Go to Backups', () => go('backups')], ['Go to Settings', () => go('settings')], ['Create a call sheet', () => go('mkcs')], ['Create credits', () => go('mkcr')], ['Add a person', () => go('person', 'new')], ['Quick add a person', () => { go('people').then(() => quickAdd(() => go('people'))); }],
+  const cmds = [['Go to People', () => go('people')], ['Go to Projects', () => go('projects')], ['Go to Locations', () => go('places')], ['Go to Backups', () => go('backups')], ['Go to Settings', () => go('settings')], ['Create a call sheet', () => go('mkcs')], ['Create credits', () => go('mkcr')], ['Save the call sheet as PDF', () => pressOn('mkcs', 'Save PDF')], ['Send the call sheet by email', () => pressOn('mkcs', 'Send')], ['Save the credits picture', () => pressOn('mkcr', 'Save picture')], ['Settings: My profile', () => { K.stab = 'me'; go('settings'); }], ['Add a person', () => go('person', 'new')], ['Quick add a person', () => { go('people').then(() => quickAdd(() => go('people'))); }],
     ['Find doubles', () => go('dupes')], ['Open a backup file', () => restoreFlow()], ['Lock now', () => lockNow(false)], ['Zoom in', () => api('zoomSet', 1.1)], ['Reset zoom', () => api('zoomSet', 1)], ['Show or hide the side bar', toggleSide], ['Keyboard shortcuts', shortcutsSheet], ['What is new', whatsNew], ['Report a problem', reportProblem],
     ['Settings: Look', () => { K.stab = 'look'; go('settings'); }], ['Settings: This computer', () => { K.stab = 'pc'; go('settings'); }], ['Settings: Password', () => { K.stab = 'pass'; go('settings'); }], ['Settings: My lists', () => { K.stab = 'lists'; go('settings'); }]];
   const draw = () => { const t = inp.value.trim().toLowerCase(); const pe = people.filter((p) => !t || (p.name + ' ' + p.email + ' ' + p.phone).toLowerCase().includes(t)).slice(0, t ? 8 : 0).map((p) => ({ text: p.name, sub: 'Person', run: () => go('person', p.id) }));
@@ -48,6 +51,15 @@ async function palette() {
   inp.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { idx = (idx + 1) % items.length; draw(); e.preventDefault(); } else if (e.key === 'ArrowUp') { idx = (idx - 1 + items.length) % items.length; draw(); e.preventDefault(); } else if (e.key === 'Enter' && items[idx]) { const x = items[idx]; close(); x.run(); } });
   close = modal('Find anything', h('div', { class: 'palette' }, inp, list)); draw(); setTimeout(() => inp.focus(), 20);
 }
+// ---- Create screens: press a button by its words, shortcuts, and screen-reader labels ----
+async function pressOn(page, label) { if (K.page !== page) await go(page); setTimeout(() => { const b = [...document.querySelectorAll('.page button')].find((x) => x.textContent.trim() === label); if (b) b.click(); else toast('Pick a project first.'); }, 400); }
+document.addEventListener('keydown', (e) => {
+  const c = e.ctrlKey || e.metaKey; if (!c || !$('.side') || $('.shade')) return; const k = e.key.toLowerCase();
+  if (K.page === 'mkcs' && (k === 'p' || k === 's')) { e.preventDefault(); pressOn('mkcs', 'Save PDF'); }
+  else if (K.page === 'mkcs' && k === 'e') { e.preventDefault(); pressOn('mkcs', 'Send'); }
+  else if (K.page === 'mkcr' && k === 's') { e.preventDefault(); pressOn('mkcr', 'Save picture'); }
+}, true);
+new MutationObserver(() => { document.querySelectorAll('button:not([aria-label]),input:not([aria-label]):not([type=checkbox]):not([type=radio]),select:not([aria-label]),textarea:not([aria-label])').forEach((el) => { const t = el.title || el.placeholder || (el.tagName === 'BUTTON' ? el.textContent.trim() : '') || (el.closest('label') && el.closest('label').textContent.trim().slice(0, 60)); if (t) el.setAttribute('aria-label', t); if (el.tagName === 'BUTTON' && !el.title && el.textContent.trim().length <= 2 && t) el.title = t; }); }).observe(document.body, { childList: true, subtree: true });
 // ---- keyboard ----
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName) || (e.target && e.target.isContentEditable); const c = e.ctrlKey || e.metaKey;
@@ -72,7 +84,7 @@ async function afterStart() {
   gentleNotes();
 }
 if (window.komanda && window.komanda.on) window.komanda.on(async (ch, a) => {
-  if (ch === 'new-person') go('person', 'new'); else if (ch === 'goto') go(a); else if (ch === 'find') { const s = $('.page .top input'); if (s) { s.focus(); s.select(); } }
+  if (ch === 'new-person') go('person', 'new'); else if (ch === 'goto') { if (a === 'myprofile') { K.stab = 'me'; go('settings'); } else go(a); } else if (ch === 'find') { const s = $('.page .top input'); if (s) { s.focus(); s.select(); } }
   else if (ch === 'toggle-side') toggleSide(); else if (ch === 'palette') palette(); else if (ch === 'shortcuts') shortcutsSheet(); else if (ch === 'whatsnew') whatsNew(); else if (ch === 'report') reportProblem();
   else if (ch === 'open-backup') restoreFlow(typeof a === 'string' ? a : undefined);
   else if (ch === 'update-ready') updateBanner(a);

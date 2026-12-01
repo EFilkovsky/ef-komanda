@@ -31,7 +31,7 @@ function initCore() {
 const ui = {
   pickFile: async (o) => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], ...o }); return r.canceled ? null : r.filePaths[0]; },
   pickFolder: async (def) => { const r = await dialog.showOpenDialog(win, { defaultPath: def && fs.existsSync(def) ? def : app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; },
-  saveFile: async (o) => { const r = await dialog.showSaveDialog(win, o); return r.canceled ? null : r.filePath; },
+  saveFile: async (o) => { if (process.env.EF_TEST_SAVEDIR) return require("path").join(process.env.EF_TEST_SAVEDIR, require("path").basename(o.defaultPath)); const r = await dialog.showSaveDialog(win, o); return r.canceled ? null : r.filePath; },
   openPath: (p) => shell.openPath(p).then((e) => ({ ok: !e, error: e })),
   openUrl: (u) => { if (/^https:\/\//.test(u)) shell.openExternal(u); return { ok: true }; },
   openMail: (u) => { if (/^mailto:/.test(u)) shell.openExternal(u); return { ok: true }; },
@@ -98,7 +98,7 @@ function placeFor(st) {
 function send(ch, ...a) { if (win && !win.isDestroyed()) win.webContents.send('ev', ch, ...a); }
 function buildMenu() {
   const t = [
-    { label: '&File', submenu: [{ label: '&New person', accelerator: 'CmdOrCtrl+N', click: () => send('new-person') }, { label: '&Import / Export...', accelerator: 'CmdOrCtrl+Shift+I', click: () => send('goto', 'backups') }, { label: '&Open a backup file...', click: () => send('open-backup') }, { type: 'separator' }, { label: 'E&xit', role: 'quit' }] },
+    { label: '&File', submenu: [{ label: 'Create &call sheet', click: () => send('goto', 'mkcs') }, { label: 'Create c&redits', click: () => send('goto', 'mkcr') }, { label: 'My &profile and signature', click: () => send('goto', 'myprofile') }, { type: 'separator' }, { label: '&New person', accelerator: 'CmdOrCtrl+N', click: () => send('new-person') }, { label: '&Import / Export...', accelerator: 'CmdOrCtrl+Shift+I', click: () => send('goto', 'backups') }, { label: '&Open a backup file...', click: () => send('open-backup') }, { type: 'separator' }, { label: 'E&xit', role: 'quit' }] },
     { label: '&Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { label: 'Paste without formatting', accelerator: 'CmdOrCtrl+Shift+V', role: 'pasteAndMatchStyle' }, { role: 'selectAll' }, { type: 'separator' }, { label: '&Find', accelerator: 'CmdOrCtrl+F', click: () => send('find') }] },
     { label: '&View', submenu: [{ label: 'Zoom &in', accelerator: 'CmdOrCtrl+=', click: () => ui.zoomSet(ui.zoomGet() + 0.1) }, { label: 'Zoom &out', accelerator: 'CmdOrCtrl+-', click: () => ui.zoomSet(ui.zoomGet() - 0.1) }, { label: '&Reset zoom', accelerator: 'CmdOrCtrl+0', click: () => ui.zoomSet(1) }, { type: 'separator' },
       { label: '&Full screen', accelerator: 'F11', click: () => ui.fullscreen() }, { label: 'Show or hide the &side bar', accelerator: 'CmdOrCtrl+B', click: () => send('toggle-side') }, { label: '&Command palette', accelerator: 'CmdOrCtrl+K', click: () => send('palette') }] },
