@@ -34,6 +34,7 @@ const ui = {
   saveFile: async (o) => { const r = await dialog.showSaveDialog(win, o); return r.canceled ? null : r.filePath; },
   openPath: (p) => shell.openPath(p).then((e) => ({ ok: !e, error: e })),
   openUrl: (u) => { if (/^https:\/\//.test(u)) shell.openExternal(u); return { ok: true }; },
+  openMail: (u) => { if (/^mailto:/.test(u)) shell.openExternal(u); return { ok: true }; },
   showItem: (f) => { shell.showItemInFolder(f); return { ok: true }; },
   pdf: async (html, file) => { const w = new BrowserWindow({ show: false }); await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
     const buf = await w.webContents.printToPDF({ printBackground: true, landscape: /landscape/.test(html) }); fs.writeFileSync(file, buf); w.destroy(); },

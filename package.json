@@ -10,7 +10,8 @@
  },
  "dependencies": {
   "better-sqlite3": "^11.7.0",
-  "electron-updater": "^6.3.9"
+  "electron-updater": "^6.3.9",
+  "nodemailer": "^10.6.2"
  },
  "build": {
   "appId": "com.eyalf.komanda",

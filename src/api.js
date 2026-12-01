@@ -4,6 +4,7 @@ const core = require('./core');
 const D = require('./data');
 const B = require('./backup');
 const CR = require('./credits');
+const ML = require('./mail');
 const CS = require('./callsheet');
 const IO = require('./io');
 const CSV = require('./csvio');
@@ -72,6 +73,24 @@ function build(ui) {
       if (o.otio) { fs.writeFileSync(base + '.otio', CR.otio(id, o)); made.push(base + '.otio'); }
       if (o.txt) { fs.writeFileSync(base + ' text.txt', CR.rollText(id) + '\nFont: ' + ((o.look || {}).font || '') + '\n'); made.push(base + ' text.txt'); }
       return { ok: true, files: made, dir };
+    },
+    // mail
+    profileGet: () => ML.profileGet(api), profileSave: (p) => ML.profileSave(api, p),
+    mailRecipients: (pid, date, data) => ML.recipients(data),
+    mailAttach: async (pid, date, data, o, kinds) => {
+      const os = require('os'); const path = require('path'); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'komanda-mail-')); const proj = D.projectGet(pid); const base = `${proj.name} call sheet ${date}`.replace(/[\\/:*?"<>|]/g, ' '); const files = [];
+      const html = CS.html(pid, date, data, { ...o, print: true });
+      if (kinds.pdf) { const f = path.join(dir, base + '.pdf'); await ui.pdf(html, f); files.push(f); }
+      if (kinds.doc) { const f = path.join(dir, base + '.doc'); fs.writeFileSync(f, html); files.push(f); }
+      return { ok: true, files };
+    },
+    mailSend: async (o) => { const r = await ML.sendSmtp(api, o); return r; },
+    mailTest: async (smtp, me) => { const prof = api.prefGet('profile') || {}; const addr = me || prof.email || (smtp && smtp.user); return ML.sendSmtp(api, { smtp, me: addr, to: [addr], bcc: false, copyMe: false, subject: 'EF Komanda test', html: '<p>This is a test from EF Komanda. If you can read this, sending works.</p>' }); },
+    mailOpen: async (o, files) => {
+      const m = ML.mailtoUrl(o); if (m.error) return { ok: false, error: m.error };
+      let saved = []; const path = require('path');
+      if (files && files.length) { const dest = await ui.pickFolder(); if (dest) for (const f of files) { const t = path.join(dest, path.basename(f)); fs.copyFileSync(f, t); saved.push(t); } if (saved.length) ui.showItem(saved[0]); }
+      ui.openMail(m.url); return { ok: true, trimmed: m.trimmed, saved, to: m.to, bcc: m.bcc };
     },
     // call sheets
     csGet: (pid, date) => CS.get(pid, date), csSave: (pid, date, data) => CS.save(pid, date, data), csDays: (pid) => CS.days(pid), csHtml: (pid, date, data, o) => CS.html(pid, date, data, o),
