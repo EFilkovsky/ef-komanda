@@ -94,7 +94,7 @@ function build(ui) {
     },
     // call sheets
     csGet: (pid, date) => CS.get(pid, date), csSave: (pid, date, data) => CS.save(pid, date, data), csDays: (pid) => CS.days(pid), csHtml: (pid, date, data, o) => CS.html(pid, date, data, o),
-    csCopy: (pid, from, to) => CS.copy(pid, from, to), csStudio: (pid, date) => require('./sync').callSheetDay((D.projectGet(pid) || {}).name, date, require('./names').splitName), csLookup: (pid, date, data) => CS.lookup(pid, date, data),
+    csCopy: (pid, from, to) => CS.copy(pid, from, to), csStudioImport: (pid, replace) => { const S = require('./sync'); const P = D.projectGet(pid); if (!P) return { ok: false, error: 'Pick a project first.' }; const r = S.callSheetDays(P.name); if (!r.found) return { ok: false, error: 'Call Sheet Studio has no project called "' + P.name + '".' }; const have = new Set(P.dayRows.map((x) => x.date)); let made = 0, skipped = 0; for (const d of r.dates) { if (!have.has(d)) D.dayAdd(pid, d, 'Call Sheet Studio'); if (CS.get(pid, d).saved && !replace) { skipped++; continue; } const x = S.callSheetDay(P.name, d, require('./names').splitName); if (x.ok) { CS.save(pid, d, { ...CS.get(pid, d), ...x.data }); made++; } } return { ok: true, made, skipped, total: r.dates.length }; }, csLookup: (pid, date, data) => CS.lookup(pid, date, data),
     csExport: async (pid, date, data, o, fmt) => {
       const proj = D.projectGet(pid); const ext = fmt === 'doc' ? 'doc' : 'pdf';
       const file = await ui.saveFile({ defaultPath: `${proj.name} call sheet ${date}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] }); if (!file) return { ok: false, cancelled: true };
