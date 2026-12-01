@@ -4,6 +4,8 @@ const q = (sql, ...a) => require('./core').state.db.prepare(sql).all(...a);
 const one = (sql, ...a) => require('./core').state.db.prepare(sql).get(...a);
 const run = (sql, ...a) => require('./core').state.db.prepare(sql).run(...a);
 
+const N = require('./names');
+const fullName = (x) => N.joinName(x.first, x.mi, x.last) || x.name || '';
 const TIMES = [['crew_call', 'Crew call'], ['shoot_call', 'Shooting call'], ['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['second_meal', 'Second meal'], ['first_shot', 'First shot'], ['wrap', 'Estimated wrap'], ['out', 'Out of location']];
 const blank = () => ({ times: {}, auto: { sunrise: '', sunset: '', weather: '', er: '' }, locations: [], scenes: [], cast: [], crew: [], notes: '', safety: '', seeded: false });
 
@@ -12,19 +14,19 @@ function seed(pid, date) {
   const onDay = new Set(q('SELECT h.id FROM history h JOIN history_days hd ON hd.history_id=h.id WHERE h.production_id=? AND hd.date=?', pid, date).map((r) => r.id));
   const lines = P.lines.filter((l) => l.include_credit !== 0); const pick = onDay.size ? lines.filter((l) => onDay.has(l.id)) : lines;
   for (const l of pick) {
-    if (/^cast$/i.test(l.dept)) d.cast.push({ name: l.name, character: l.character || '', call: '', status: 'W', phone: l.phone || '' });
-    else d.crew.push({ dept: l.dept || 'Other', position: l.position || '', name: l.name, call: '', phone: l.phone || '' });
+    if (/^cast$/i.test(l.dept)) d.cast.push({ ...N.splitName(l.name), character: l.character || '', call: '', status: 'W', phone: l.phone || '' });
+    else d.crew.push({ dept: l.dept || 'Other', position: l.position || '', ...N.splitName(l.name), call: '', phone: l.phone || '' });
   }
   d.locations = P.places.slice(0, 3).map((x) => ({ name: x.name, address: [x.city, x.state].filter(Boolean).join(', '), parking: '', notes: '' }));
   return d;
 }
 function get(pid, date) {
   const r = one('SELECT data FROM callsheets WHERE production_id=? AND date=?', pid, date);
-  if (r) return { ...blank(), ...JSON.parse(r.data), saved: true };
+  if (r) { const d = { ...blank(), ...JSON.parse(r.data), saved: true }; for (const k of ['cast', 'crew']) d[k] = d[k].map((x) => (x.first || x.last || !x.name) ? x : { ...N.splitName(x.name), ...x, name: undefined }); return d; }
   return { ...seed(pid, date), saved: false };
 }
 function save(pid, date, data) {
-  const { saved, ...rest } = data; run('INSERT INTO callsheets(production_id,date,data,updated) VALUES(?,?,?,?) ON CONFLICT(production_id,date) DO UPDATE SET data=excluded.data, updated=excluded.updated', pid, date, JSON.stringify({ ...rest, seeded: true }), new Date().toISOString());
+  const { saved, ...rest } = data; for (const k of ['cast', 'crew']) rest[k] = (rest[k] || []).map(({ pick, ...x }) => x); run('INSERT INTO callsheets(production_id,date,data,updated) VALUES(?,?,?,?) ON CONFLICT(production_id,date) DO UPDATE SET data=excluded.data, updated=excluded.updated', pid, date, JSON.stringify({ ...rest, seeded: true }), new Date().toISOString());
   D.dayAdd(pid, date, 'Call sheet'); return { ok: true };
 }
 function days(pid) {
@@ -60,8 +62,8 @@ ${times || fill ? `<div class="times">${times}${fill}</div>` : ''}
 ${sec('Locations', tbl(['Location', 'Address', 'Parking', 'Notes'], d.locations.filter((x) => x.name || x.address).map((x) => [x.name, x.address, x.parking, x.notes])))}
 ${d.safety ? `<div class="safe"><b>Safety</b><div class="note">${esc(d.safety)}</div></div>` : ''}
 ${sec('Scenes', tbl(['Scene', 'Set', 'D/N', 'Pages', 'Cast', 'Location'], d.scenes.filter((x) => x.scene || x.set).map((x) => [x.scene, x.set, x.dn, x.pages, x.cast, x.location])))}
-${sec('Cast', tbl(['Name', 'Character', 'Status', 'Call', 'Phone'], d.cast.filter((x) => x.name).map((x) => [x.name, x.character, x.status, t12(x.call), x.phone])))}
-${Object.keys(crewBy).length ? '<h3>Crew</h3>' + Object.entries(crewBy).map(([k, v]) => tbl([esc(k), 'Name', 'Call', 'Phone'], v.map((x) => [x.position, x.name, t12(x.call), x.phone]))).join('') : ''}
+${sec('Cast', tbl(['Name', 'Character', 'Status', 'Call', 'Phone'], d.cast.filter((x) => fullName(x)).map((x) => [fullName(x), x.character, x.status, t12(x.call), x.phone])))}
+${Object.keys(crewBy).length ? '<h3>Crew</h3>' + Object.entries(crewBy).map(([k, v]) => tbl([esc(k), 'Name', 'Call', 'Phone'], v.map((x) => [x.position, fullName(x), t12(x.call), x.phone]))).join('') : ''}
 ${sec('Notes', d.notes ? `<div class="note">${esc(d.notes)}</div>` : '')}
 <div class="foot"><span>${esc(P.name)} \u00b7 ${date}</span><span>Made with EF Komanda \u00b7 eyalf.com</span></div></div>`;
   return `<html><head><meta charset="utf-8"><style>${css}</style></head><body>${body}</body></html>`;
