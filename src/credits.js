@@ -100,9 +100,9 @@ function rollGet(prodId) {
     else if (c.type === 'custom') sub = c.text || '';
     return { ...c, sub };
   });
-  return { cards: full, shape: saved.shape || '16:9', style: saved.style || 'cards', roles: saved.roles !== false, safe: saved.safe !== false, project: proj.name };
+  return { cards: full, shape: saved.shape || '16:9', style: saved.style || 'cards', roles: saved.roles !== false, safe: saved.safe !== false, project: proj.name, look: saved.look || null, layout: saved.layout || 'center', colors: saved.colors || [] };
 }
-function rollSave(prodId, data) { core.setPriv(prodId, 'credits', { cards: data.cards.map(({ sub, ...c }) => c), shape: data.shape, style: data.style, roles: data.roles, safe: data.safe }); return { ok: true }; }
+function rollSave(prodId, data) { core.setPriv(prodId, 'credits', { cards: data.cards.map(({ sub, ...c }) => c), shape: data.shape, style: data.style, roles: data.roles, safe: data.safe, look: data.look, layout: data.layout, colors: data.colors }); return { ok: true }; }
 function rollCardText(prodId, card, roles = true) {
   const g = imdbList(prodId); const proj = D.projectGet(prodId);
   if (card.type === 'title') return [{ big: card.text || proj.name }];
@@ -134,4 +134,30 @@ function creditsHtml(prodId, kind) {
 }
 function creditsAdd(prodId, { personId, historyId, group, title }) { return { ok: true }; }
 
-module.exports = { ORDER, mapJob, mapSet, imdbTitle, imdbList, imdbText, rollGet, rollSave, rollText, rollCardText, creditsHtml, defaultCards };
+// Flat list of credit lines for the picture, the player and editor files.
+function flat(prodId) {
+  const r = rollGet(prodId); const out = [];
+  for (const c of r.cards) {
+    if (!c.include) continue;
+    if (c.type === 'title') { out.push({ k: 'title', t: c.text || r.project }); continue; }
+    out.push({ k: 'head', t: c.title });
+    for (const l of rollCardText(prodId, c, r.roles)) out.push(l.big ? { k: 'title', t: l.big } : l.line ? { k: 'line', t: l.line } : { k: 'row', role: l.role || '', name: l.name });
+    out.push({ k: 'gap' });
+  }
+  return out;
+}
+const xe = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const lineText = (l) => (l.k === 'row' ? (l.role ? l.role + '   ' : '') + l.name : l.t || '');
+function fcpxml(prodId, o) {
+  const proj = D.projectGet(prodId); const fps = Number(o.fps) || 24; const [w, h] = String(o.size || '1920x1080').split('x').map(Number);
+  const fd = fps === 23.976 ? '1001/24000s' : fps === 29.97 ? '1001/30000s' : `1/${fps}s`; const dur = (sec) => { const f = Math.round(sec * fps); return fps === 23.976 ? `${f * 1001}/24000s` : fps === 29.97 ? `${f * 1001}/30000s` : `${f}/${fps}s`; };
+  const L = flat(prodId); const secs = Math.max(10, L.length * 0.9); const text = L.map((l) => lineText(l)).join('\n');
+  const look = o.look || {};
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n<fcpxml version="1.9">\n <resources>\n  <format id="r1" name="FFVideoFormat${h}p${fps}" frameDuration="${fd}" width="${w}" height="${h}"/>\n  <effect id="r2" name="Basic Title" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti"/>\n </resources>\n <library>\n  <event name="${xe(proj.name)}">\n   <project name="${xe(proj.name)} end credits">\n    <sequence format="r1" duration="${dur(secs)}" tcStart="0s" tcFormat="NDF">\n     <spine>\n      <title ref="r2" name="End credits" offset="0s" duration="${dur(secs)}" start="3600s">\n       <text><text-style ref="ts1">${xe(text)}</text-style></text>\n       <text-style-def id="ts1"><text-style font="${xe(look.font || 'Helvetica')}" fontSize="${Math.round((look.names || 30) * 1.4)}" fontColor="1 1 1 1" alignment="center"/></text-style-def>\n      </title>\n     </spine>\n    </sequence>\n   </project>\n  </event>\n </library>\n</fcpxml>\n`;
+}
+function otio(prodId, o) {
+  const proj = D.projectGet(prodId); const fps = Number(o.fps) || 24; const L = flat(prodId).filter((l) => l.k !== 'gap'); const per = 1;
+  const clips = L.map((l) => ({ OTIO_SCHEMA: 'Clip.2', name: lineText(l).slice(0, 60), source_range: { OTIO_SCHEMA: 'TimeRange.1', duration: { OTIO_SCHEMA: 'RationalTime.1', rate: fps, value: Math.round(fps * per) }, start_time: { OTIO_SCHEMA: 'RationalTime.1', rate: fps, value: 0 } }, media_reference: { OTIO_SCHEMA: 'GeneratorReference.1', name: 'Text', generator_kind: 'text', parameters: { text: lineText(l), kind: l.k }, metadata: {} }, metadata: { komanda: { kind: l.k } } }));
+  return JSON.stringify({ OTIO_SCHEMA: 'Timeline.1', name: proj.name + ' end credits', global_start_time: null, metadata: {}, tracks: { OTIO_SCHEMA: 'Stack.1', name: 'tracks', metadata: {}, children: [{ OTIO_SCHEMA: 'Track.1', name: 'Credits', kind: 'Video', metadata: {}, children: clips }] } }, null, 2);
+}
+module.exports = { flat, fcpxml, otio, lineText, ORDER, mapJob, mapSet, imdbTitle, imdbList, imdbText, rollGet, rollSave, rollText, rollCardText, creditsHtml, defaultCards };

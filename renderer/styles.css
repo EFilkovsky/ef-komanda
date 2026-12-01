@@ -225,3 +225,13 @@ body.resizing{cursor:col-resize;user-select:none}
 .csbody .ob2.sm{margin-top:4px}
 .csleft input.bad{border-color:#d33}
 .rrow span input{width:100%}
+
+.crrow{display:flex;align-items:center;gap:8px;flex:none;margin:2px 0}
+.crleft{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}.crleft .crstage{flex:1;min-height:0}
+.crstage{display:flex;align-items:center;justify-content:center;background:#050506;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.crcv{box-shadow:0 0 0 1px #333,0 8px 30px #000a}
+.crbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none}.crscrub{flex:1;min-width:120px;accent-color:#c8412b}
+.crside{min-height:0;overflow:auto}.crlook{background:var(--card,#111);border:1px solid var(--line);border-radius:12px;padding:14px}
+.crsl{display:grid;grid-template-columns:130px 1fr 34px;gap:8px;align-items:center;margin:8px 0;font-size:13px}.crsl input{accent-color:#c8412b}
+.crsw{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.crsw i{width:24px;height:24px;border-radius:50%;border:2px solid #333;cursor:pointer}.crsw i.on{border-color:#ee6a52}
+.crsw input[type=color]{width:30px;height:28px;padding:0;border:0;background:none;cursor:pointer}

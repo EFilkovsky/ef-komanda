@@ -64,6 +64,15 @@ function build(ui) {
       else await ui.pdf(CR.creditsHtml(id, kind), file);
       return { ok: true, file };
     },
+    creditsFlat: (id) => CR.flat(id),
+    savePng: async (name, dataUrl) => { const file = await ui.saveFile({ defaultPath: name + '.png', filters: [{ name: 'PNG', extensions: ['png'] }] }); if (!file) return { ok: false, cancelled: true }; fs.writeFileSync(file, Buffer.from(String(dataUrl).split(',')[1], 'base64')); return { ok: true, file }; },
+    creditsEditor: async (id, o) => {
+      const dir = await ui.pickFolder(); if (!dir) return { ok: false, cancelled: true }; const proj = D.projectGet(id); const base = require('path').join(dir, proj.name.replace(/[\\/:*?"<>|]/g, ' ') + ' credits'); const made = [];
+      if (o.fcp) { fs.writeFileSync(base + '.fcpxml', CR.fcpxml(id, o)); made.push(base + '.fcpxml'); }
+      if (o.otio) { fs.writeFileSync(base + '.otio', CR.otio(id, o)); made.push(base + '.otio'); }
+      if (o.txt) { fs.writeFileSync(base + ' text.txt', CR.rollText(id) + '\nFont: ' + ((o.look || {}).font || '') + '\n'); made.push(base + ' text.txt'); }
+      return { ok: true, files: made, dir };
+    },
     // call sheets
     csGet: (pid, date) => CS.get(pid, date), csSave: (pid, date, data) => CS.save(pid, date, data), csDays: (pid) => CS.days(pid), csHtml: (pid, date, data, o) => CS.html(pid, date, data, o),
     csCopy: (pid, from, to) => CS.copy(pid, from, to), csLookup: (pid, date, data) => CS.lookup(pid, date, data),

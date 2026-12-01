@@ -53,7 +53,6 @@ function splitter({ left, right, key, def = 400, min = 300, minRight = 320, side
   new ResizeObserver(() => apply(parseInt(fixed.style.width, 10) || get())).observe(wrap); setTimeout(() => apply(get()), 0);
   return wrap;
 }
-async function pageMakeCredits() { return makeFrame('mkcr', 'Credits for', 'credits'); }
 async function makeFrame(key, title, word) {
   const list = await api('projectsAll', {}); const proj = lastProject(key, list); const page = h('div', { class: 'page' });
   const redraw = () => go(key);
