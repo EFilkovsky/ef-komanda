@@ -106,11 +106,22 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
     const r = await api('mailOpen', o, a.files); if (r.ok) { toast('Your email is open. Paste the message (Ctrl+V) and drag in the PDF.', 7000); close(); if (r.trimmed) { const all = [...(r.to || []), ...(r.bcc || [])].join(', '); const ta = h('textarea', { readonly: true, style: { width: '100%', height: '110px' } }, all); modal('Too many people for one link', h('div', {}, h('p', { class: 'sub' }, 'Your email app cannot take this many addresses in one go. Copy them here and paste them into the Bcc box.'), ta, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => copyText(all) }, 'Copy the addresses')))); } } else { msg.textContent = r.error; msg.style.color = '#ee6a52'; upd(); }
   }
   const copyMe = h('label', { class: 'cb sd-copy', title: 'A copy always goes to you, so you keep a record.' }, h('input', { type: 'checkbox', checked: true, disabled: true }), ' Send a copy to myself', h('div', { class: 'hint' }, P.email || 'Add your email in My profile'));
+  // Adjustable bars. Drag to move, double-click to put back.
+  const bar = (cls, tip) => h('div', { class: 'sbar ' + cls, title: tip }, h('i'));
+  const vbar = bar('v', 'Drag to resize. Double-click to reset.'); const hbar = bar('hz', 'Drag to resize. Double-click to reset.');
+  const grab = (el, onMove, onReset) => { let on = false; el.addEventListener('mousedown', (e) => { on = true; document.body.classList.add('resizing'); e.preventDefault(); }); window.addEventListener('mousemove', (e) => on && onMove(e)); window.addEventListener('mouseup', () => { if (on) { on = false; document.body.classList.remove('resizing'); } }); el.addEventListener('dblclick', onReset); };
+  const LW = 'send_left_w', SH = 'send_sig_h';
+  const setLeft = (w, keep) => { w = Math.max(240, Math.min(w, 640)); sdEl.style.gridTemplateColumns = w + 'px 10px 1fr'; if (keep) localStorage.setItem(LW, String(w)); };
+  const setSig = (px, keep) => { px = Math.max(40, Math.min(px, 420)); sigPrev.style.height = px + 'px'; sigPrev.style.maxHeight = 'none'; if (keep) localStorage.setItem(SH, String(px)); };
+  const sdEl = h('div', { class: 'sd' });
+  grab(vbar, (e) => setLeft(e.clientX - sdEl.getBoundingClientRect().left, true), () => { localStorage.removeItem(LW); setLeft(360); });
+  grab(hbar, (e) => setSig(sigPrev.getBoundingClientRect().bottom - e.clientY, true), () => { localStorage.removeItem(SH); setSig(84); });
   const left = h('div', { class: 'sd-left' }, h('div', { class: 'sd-lh' }, h('div', { class: 'l' }, 'Send to'), copyMe), chips, search, h('label', { class: 'cb', style: { margin: '8px 0 4px' } }, allBox, ' Select all (skips anyone with no email)'), list, count);
-  const right = h('div', { class: 'sd-right' }, h('div', { class: 'l', style: { marginBottom: '6px' } }, 'Message'), subj, ed.el, sigPrev);
+  const right = h('div', { class: 'sd-right' }, h('div', { class: 'l', style: { marginBottom: '6px' } }, 'Message'), subj, ed.el, hbar, sigPrev);
   const foot = h('div', { class: 'sd-foot' }, h('div', { class: 'sd-opts' }, h('label', {}, h('span', { class: 'hint' }, 'Signature '), sigSel), cbx('Add my signature', 'addSig'), cbx('Attach PDF', 'pdf'), cbx('Attach Word', 'doc'), cbx('Hide names from each other (BCC)', 'bcc')),
     h('div', { class: 'sd-how' }, h('span', { class: 'l' }, 'How to send'), how, h('span', { class: 'sp' }), msg, h('button', { class: 'ob2', onClick: () => close() }, 'Cancel'), sendBtn));
-  const body = h('div', { class: 'sdwrap' }, h('div', { class: 'sd' }, left, right), foot);
+  const body = h('div', { class: 'sdwrap' }, sdEl, foot);
   const close = modal('Send call sheet', body, { wide: true }); document.querySelector('.modal.wide').classList.add('sendwide');
+  sdEl.append(left, vbar, right); setLeft(Number(localStorage.getItem(LW)) || 360); setSig(Number(localStorage.getItem(SH)) || 84);
   drawChips(); drawList(); drawHow(); drawSigPrev();
 }
