@@ -4,7 +4,7 @@ const VERSION_NOTES = [
   'New in 1.6.1: type shoot days in plain words, like "next fri to sun". A crew filled bar. Add shoot days to your calendar (.ics).',
   'New in 1.6.1: move your book to another folder. If an EF app cannot find the book, it asks you where it is, and never starts an empty one.',
   'New in 1.6.1: save everything to a folder, match columns when importing from Google or Outlook, recent searches, "?" help, and unsaved work comes back after a crash.',
-  'Names are now First, MI and Last. Komanda can tell "Kasey Orr" and "Kasey M Orr" may be the same person.',
+  'Names are now First, MI and Last. Komanda can tell "Eyal Filkovsky" and "Eyal M Filkovsky" may be the same person.',
   'Tick boxes on People, Projects and Locations. Edit, archive, delete or export many at once. Undo brings archived ones back.',
   'A Job filter on the People list, with a search box.',
   'Import and export as CSV, Excel, PDF, contact cards, or print. Works for people, projects and locations.',

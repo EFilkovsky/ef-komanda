@@ -3,6 +3,9 @@ const CS_TIMES = [['crew_call', 'Crew call'], ['shoot_call', 'Shooting call'], [
 const CS_TABS = [['times', 'Call Times'], ['locs', 'Locations'], ['scenes', 'Scenes'], ['cast', 'Cast'], ['crew', 'Crew'], ['notes', 'Notes']];
 const isoOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const niceDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
+const is24 = () => localStorage.getItem('time_fmt') === '24';
+const fmtT = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); if (!m) return v || ''; if (is24()) return m[1].padStart(2, '0') + ':' + m[2]; const hh = +m[1]; return (hh % 12 || 12) + ':' + m[2] + ' ' + (hh >= 12 ? 'PM' : 'AM'); };
+const parseT = (t) => { const m = /^\s*(\d{1,2})(?::?(\d{2}))?\s*([ap])?\.?m?\.?\s*$/i.exec(t || ''); if (!m) return null; let hh = +m[1]; const mm = +(m[2] || 0); if (mm > 59 || hh > 24) return null; if (m[3]) { if (hh > 12 || hh < 1) return null; hh = hh % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0); } else if (hh === 24) hh = 0; return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
 const seg = (opts, cur, on) => h('div', { class: 'seg' }, opts.map(([k, t]) => h('button', { class: k === cur ? 'on' : '', onClick: () => on(k) }, t)));
 
 async function pageMakeSheet() {
@@ -13,7 +16,7 @@ async function pageMakeSheet() {
   const stored = localStorage.getItem('cs_date_' + proj.id); S.date = stored || (S.days.find((d) => !d.made) || S.days[0] || { date: isoOf(new Date()) }).date;
   S.data = await api('csGet', proj.id, S.date);
   const frame = h('iframe', { class: 'sheetframe' }); const pager = h('span', { class: 'hint' }); let timer = null;
-  const prev = () => api('csHtml', proj.id, S.date, S.data, S.opts).then((html) => { frame.srcdoc = html; });
+  const prev = () => api('csHtml', proj.id, S.date, S.data, { ...S.opts, time24: is24() }).then((html) => { frame.srcdoc = html; });
   const changed = () => { clearTimeout(timer); timer = setTimeout(async () => { await api('csSave', proj.id, S.date, S.data); S.days = await api('csDays', proj.id); }, 500); prev(); };
   const pgInfo = () => { try { const doc = frame.contentDocument; const p = doc.querySelector('.paper'); if (!p) return; const n = Math.max(1, Math.round(doc.documentElement.scrollHeight / p.offsetHeight)); S.pages = n; pager.textContent = `Page ${S.cur || 1} of ${n}`; } catch (_) { /* wait */ } };
   frame.addEventListener('load', () => { const doc = frame.contentDocument; frame.style.height = '100%'; fit(); pgInfo(); });
@@ -21,20 +24,21 @@ async function pageMakeSheet() {
   const go2 = (d) => { S.cur = Math.max(1, Math.min(S.pages || 1, (S.cur || 1) + d)); const doc = frame.contentDocument; const p = doc.querySelector('.paper'); frame.contentWindow.scrollTo(0, (S.cur - 1) * p.offsetHeight * (parseFloat(doc.body.style.zoom) || 1)); pgInfo(); };
   const zoom = (f) => { const doc = frame.contentDocument; const cur = parseFloat(doc.body.style.zoom) || 1; S.zoom = f === 0 ? 0 : Math.max(0.3, Math.min(2, cur * f)); fit(); };
 
+  const timeBox = (obj, k) => h('input', { type: 'text', value: fmtT(obj[k]), placeholder: is24() ? '18:30' : '6:30 PM', title: 'Type a time like 6:30 pm or 18:30', onInput: (e) => { const v = parseT(e.target.value); e.target.classList.toggle('bad', !!e.target.value && !v); if (v || !e.target.value) { obj[k] = v || ''; changed(); } }, onBlur: (e) => { if (obj[k]) e.target.value = fmtT(obj[k]); } });
   const input = (obj, k, ph, type = 'text', extra = {}) => h('input', { type, value: obj[k] || '', placeholder: ph || '', ...extra, onInput: (e) => { obj[k] = e.target.value; changed(); } });
   const field = (label, ...kids) => h('label', { class: 'fld' }, h('span', {}, label), ...kids);
   const rows = (arr, cols, blank, addLabel, after) => {
     const box = h('div', { class: 'rows' });
-    const draw = () => { box.replaceChildren(...arr.map((r, i) => h('div', { class: 'rrow' }, ...cols.map(([k, ph, w, type, dl]) => h('input', { type: type || 'text', value: r[k] || '', placeholder: ph, style: { flex: '1 1 ' + w }, list: dl || null,
+    const draw = () => { box.replaceChildren(...arr.map((r, i) => h('div', { class: 'rrow' }, ...cols.map(([k, ph, w, type, dl]) => type === 'time' ? h('span', { style: { flex: '1 1 ' + w, display: 'flex' } }, timeBox(r, k)) : h('input', { type: type || 'text', value: r[k] || '', placeholder: ph, style: { flex: '1 1 ' + w }, list: dl || null,
       onInput: (e) => { r[k] = e.target.value; if (after) after(r, k, draw); changed(); } })), h('button', { class: 'x', title: 'Remove', onClick: () => { arr.splice(i, 1); draw(); changed(); } }, '\u00d7'))),
       h('button', { class: 'ob2 sm', onClick: () => { arr.push(blank()); draw(); changed(); } }, '+ ' + addLabel)); };
     draw(); return box;
   };
   const dl = (id, items) => h('datalist', { id }, items.map((t) => h('option', { value: t })));
   const panes = {
-    times: () => h('div', {}, h('div', { class: 'tgrid' }, CS_TIMES.map(([k, l]) => field(l, input(S.data.times, k, '', 'time')))),
+    times: () => h('div', {}, h('div', { class: 'tgrid' }, CS_TIMES.map(([k, l]) => field(l, timeBox(S.data.times, k)))),
       h('div', { class: 'filled' }, h('b', {}, 'Filled in for you'), h('div', { class: 'hint' }, 'Sunrise, sunset, weather and the closest ER come from the shoot location and the date.'),
-        h('div', { class: 'tgrid' }, [['sunrise', 'Sunrise'], ['sunset', 'Sunset'], ['weather', 'Weather'], ['er', 'Closest ER']].map(([k, l]) => field(l, input(S.data.auto, k, 'Type it, or fill it for me')))),
+        h('div', { class: 'tgrid' }, [['sunrise', 'Sunrise'], ['sunset', 'Sunset']].map(([k, l]) => field(l, timeBox(S.data.auto, k))), [['weather', 'Weather'], ['er', 'Closest ER']].map(([k, l]) => field(l, input(S.data.auto, k, 'Type it, or fill it for me')))),
         h('button', { class: 'ob2 sm', onClick: fillAuto }, 'Fill these in for me'))),
     locs: () => h('div', {}, h('div', { class: 'hint' }, 'Pick from your Locations list, or type a new one.'), dl('dlloc', locs.map((l) => l.name)),
       rows(S.data.locations, [['name', 'Location', '46%', 'text', 'dlloc'], ['address', 'Address', '46%'], ['parking', 'Parking', '46%'], ['notes', 'Notes', '46%']], () => ({ name: '', address: '', parking: '', notes: '' }), 'Add a location', (r, k, draw) => { if (k === 'name') { const l = locs.find((x) => x.name === r.name); if (l && !r.address) { r.address = [l.address, l.city, l.state].filter(Boolean).join(', '); draw(); } } }),
@@ -65,7 +69,7 @@ async function pageMakeSheet() {
   }
   const head = h('div', {}); const optrow = h('div', { class: 'optrow' });
   const setOpts = (k, v) => { S.opts[k] = v; localStorage.setItem('cs_opts', JSON.stringify(S.opts)); drawOpts(); prev(); };
-  const saveAs = async (fmt) => { await api('csSave', proj.id, S.date, S.data); const r = await api('csExport', proj.id, S.date, S.data, S.opts, fmt); if (r && r.ok) toast('Saved.'); else if (r && !r.cancelled) toast(r.error || 'Could not save.'); };
+  const saveAs = async (fmt) => { await api('csSave', proj.id, S.date, S.data); const r = await api('csExport', proj.id, S.date, S.data, { ...S.opts, time24: is24() }, fmt); if (r && r.ok) toast('Saved.'); else if (r && !r.cancelled) toast(r.error || 'Could not save.'); };
   const copyDay = async () => { const free = S.days.filter((d) => !d.made && d.date !== S.date); if (!free.length) return toast('Add another shoot day on the Project first.'); dropList(copyBtn, free.map((d) => ({ title: niceDay(d.date), sub: 'Day ' + d.n, run: async () => { await api('csCopy', proj.id, S.date, d.date); S.days = await api('csDays', proj.id); toast('Copied to ' + niceDay(d.date)); reload(d.date); } }))); };
   const copyBtn = h('button', { class: 'ob2', onClick: copyDay }, 'Copy to a new day');
   const drawOpts = () => optrow.replaceChildren(h('span', { class: 'hint' }, 'Page'), seg([['letter', 'Letter'], ['a4', 'A4'], ['legal', 'Legal']], S.opts.page, (k) => setOpts('page', k)), h('span', { class: 'hint' }, 'Layout'), seg([['classic', 'Classic'], ['compact', 'Compact'], ['big', 'Big print']], S.opts.layout, (k) => setOpts('layout', k)), copyBtn);

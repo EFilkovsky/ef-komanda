@@ -45,10 +45,11 @@ const LAYOUT = { classic: { fs: 10.5, pad: 7, gap: 14 }, compact: { fs: 9, pad: 
 function html(pid, date, data, o = {}) {
   const P = D.projectGet(pid) || { name: '' }; const d = { ...blank(), ...data }; const pg = PAGES[o.page] || PAGES.letter; const L = LAYOUT[o.layout] || LAYOUT.classic;
   const dayNo = (days(pid).find((x) => x.date === date) || {}).n; const total = days(pid).length;
+  const tf = (v) => o.time24 ? (/^\d{1,2}:\d{2}$/.test(v || '') ? v.padStart(5, '0') : (v || '')) : t12(v);
   const tbl = (head, rows) => rows.length ? `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>` : '';
   const sec = (title, body) => body ? `<h3>${title}</h3>${body}` : '';
-  const times = TIMES.filter(([k]) => d.times[k]).map(([k, l]) => `<div class="t"><small>${l}</small><b>${t12(d.times[k])}</b></div>`).join('');
-  const a = d.auto; const fill = [['Sunrise', a.sunrise], ['Sunset', a.sunset], ['Weather', a.weather], ['Closest ER', a.er]].filter((x) => x[1]).map(([l, v]) => `<div class="t w"><small>${l}</small><b>${esc(v)}</b></div>`).join('');
+  const times = TIMES.filter(([k]) => d.times[k]).map(([k, l]) => `<div class="t"><small>${l}</small><b>${tf(d.times[k])}</b></div>`).join('');
+  const a = d.auto; const fill = [['Sunrise', tf(a.sunrise)], ['Sunset', tf(a.sunset)], ['Weather', a.weather], ['Closest ER', a.er]].filter((x) => x[1]).map(([l, v]) => `<div class="t w"><small>${l}</small><b>${esc(v)}</b></div>`).join('');
   const crewBy = {}; for (const c of d.crew) (crewBy[c.dept || 'Other'] ||= []).push(c);
   const css = `@page{size:${pg[0]} ${pg[1]};margin:0}*{box-sizing:border-box}body{margin:0;background:${o.print ? '#fff' : '#d8d6d2'};font:${L.fs}pt Inter,Helvetica,Arial,sans-serif;color:#111}
 .paper{width:${pg[0]};min-height:${pg[1]};background:#fff;margin:${o.print ? 0 : '0 auto'};padding:0.5in;position:relative}
@@ -62,8 +63,8 @@ ${times || fill ? `<div class="times">${times}${fill}</div>` : ''}
 ${sec('Locations', tbl(['Location', 'Address', 'Parking', 'Notes'], d.locations.filter((x) => x.name || x.address).map((x) => [x.name, x.address, x.parking, x.notes])))}
 ${d.safety ? `<div class="safe"><b>Safety</b><div class="note">${esc(d.safety)}</div></div>` : ''}
 ${sec('Scenes', tbl(['Scene', 'Set', 'D/N', 'Pages', 'Cast', 'Location'], d.scenes.filter((x) => x.scene || x.set).map((x) => [x.scene, x.set, x.dn, x.pages, x.cast, x.location])))}
-${sec('Cast', tbl(['Name', 'Character', 'Status', 'Call', 'Phone'], d.cast.filter((x) => fullName(x)).map((x) => [fullName(x), x.character, x.status, t12(x.call), x.phone])))}
-${Object.keys(crewBy).length ? '<h3>Crew</h3>' + Object.entries(crewBy).map(([k, v]) => tbl([esc(k), 'Name', 'Call', 'Phone'], v.map((x) => [x.position, fullName(x), t12(x.call), x.phone]))).join('') : ''}
+${sec('Cast', tbl(['Name', 'Character', 'Status', 'Call', 'Phone'], d.cast.filter((x) => fullName(x)).map((x) => [fullName(x), x.character, x.status, tf(x.call), x.phone])))}
+${Object.keys(crewBy).length ? '<h3>Crew</h3>' + Object.entries(crewBy).map(([k, v]) => tbl([esc(k), 'Name', 'Call', 'Phone'], v.map((x) => [x.position, fullName(x), tf(x.call), x.phone]))).join('') : ''}
 ${sec('Notes', d.notes ? `<div class="note">${esc(d.notes)}</div>` : '')}
 <div class="foot"><span>${esc(P.name)} \u00b7 ${date}</span><span>Made with EF Komanda \u00b7 eyalf.com</span></div></div>`;
   return `<html><head><meta charset="utf-8"><style>${css}</style></head><body>${body}</body></html>`;
@@ -82,7 +83,7 @@ async function lookup(pid, date, data) {
     const lat = +g[0].lat, lon = +g[0].lon; const auto = {};
     const today = new Date().toISOString().slice(0, 10); const base = date < today ? 'https://archive-api.open-meteo.com/v1/archive?' : 'https://api.open-meteo.com/v1/forecast?';
     try { const w = await jget(base + new URLSearchParams({ latitude: lat, longitude: lon, start_date: date, end_date: date, daily: 'sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', temperature_unit: 'fahrenheit', timezone: 'auto' })); const dd = w.daily || {};
-      const tm = (s) => s ? t12(String(s).slice(11, 16)) : ''; auto.sunrise = tm((dd.sunrise || [])[0]); auto.sunset = tm((dd.sunset || [])[0]);
+      const tm = (s) => s ? String(s).slice(11, 16) : ''; auto.sunrise = tm((dd.sunrise || [])[0]); auto.sunset = tm((dd.sunset || [])[0]);
       if ((dd.weather_code || [])[0] != null) auto.weather = `${WX[dd.weather_code[0]] || 'Weather'}, high ${Math.round(dd.temperature_2m_max[0])}\u00b0 low ${Math.round(dd.temperature_2m_min[0])}\u00b0F` + (dd.precipitation_probability_max && dd.precipitation_probability_max[0] != null ? `, ${dd.precipitation_probability_max[0]}% rain` : ''); } catch (_) { /* weather is optional */ }
     try { const o = await jget('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(`[out:json][timeout:15];nwr["amenity"="hospital"]["emergency"!="no"](around:40000,${lat},${lon});out center 40;`), headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' } });
       let best = null; for (const e of o.elements || []) { const la = e.lat || (e.center || {}).lat, lo = e.lon || (e.center || {}).lon; if (la == null || !(e.tags || {}).name) continue; const dist = hav(lat, lon, la, lo); if (!best || dist < best.d) best = { d: dist, t: e.tags }; }
