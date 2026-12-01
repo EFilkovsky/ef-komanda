@@ -14,7 +14,7 @@ async function go(page, param) {
 }
 const APP_ICON = { callsheet: 'EF_Call_Sheet_Studio_512.png', wrangler: 'EF_Wrangler_512.png', imagetool: 'EF_Image_Tool_512.png' };
 async function sideBits() {
-  const apps = (await api('otherApps')).filter((a) => a.id !== 'callsheet'); const bo = await api('backupOverview'); const worst = bo.places.find((p) => p.color === 'red') || bo.places.find((p) => p.color === 'amber');
+  const apps = (await api('otherApps')).filter((a) => a.id === 'imagetool'); const bo = await api('backupOverview'); const worst = bo.places.find((p) => p.color === 'red') || bo.places.find((p) => p.color === 'amber');
   return [h('h4', {}, 'Open'), ...apps.map((a) => h('button', { class: 'ob' + (a.found ? '' : ' off'), title: a.found ? 'Open ' + a.name + ' (or bring it to the front)' : a.name + ' is not on this PC. Click to get it.', onClick: () => (a.found ? api('openApp', a.path) : api('openUrl', a.page)) },
       h('img', { src: 'appicons/' + APP_ICON[a.id], alt: '' }), h('span', {}, a.name.replace('EF ', '')))),
     h('div', { class: 'stat' }, K.status.unlocked ? h('b', {}, 'Unlocked') : h('b', { class: 'amber' }, K.status.hasPassword ? 'Locked view' : 'No password'), h('br'), bo.places.length ? (worst ? h('b', { class: worst.color }, 'Backup needs a look') : h('b', {}, 'Backups are fine')) : h('b', { class: 'amber' }, 'No backup location yet'))];
