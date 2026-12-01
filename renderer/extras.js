@@ -27,7 +27,7 @@ async function reportProblem() {
 }
 // ---- side bar ----
 let slimUser = localStorage.getItem('side_slim');
-function applySide() { const s = $('.side'); if (!s) return; const slim = slimUser != null ? slimUser === '1' : innerWidth < 1100; s.classList.toggle('slim', slim); }
+function applySide() { const s = $('.side'); if (!s) return; const slim = slimUser != null ? slimUser === '1' : innerWidth < 1100; s.classList.toggle('slim', slim); const b = $('.colb', s); if (b) { b.replaceChildren(SV(slim ? '<polyline points="9 6 15 12 9 18"/>' : '<polyline points="15 6 9 12 15 18"/>', 15), slim ? '' : ' Collapse menu'); b.title = slim ? 'Show the full menu (Ctrl+B)' : 'Make the menu narrow (Ctrl+B)'; } }
 function toggleSide() { const s = $('.side'); if (!s) return; slimUser = s.classList.contains('slim') ? '0' : '1'; localStorage.setItem('side_slim', slimUser); applySide(); }
 window.addEventListener('resize', debounce(applySide, 100));
 // ---- look: density and calm motion ----
@@ -38,7 +38,7 @@ const _toast = toast; window.toast = function (msg, ms, action) { if (action) K.
 // ---- command palette ----
 async function palette() {
   if ($('.palette')) return; const people = await api('peopleSimple'); let close; const inp = h('input', { placeholder: 'Type to find a person, a page or a setting' }); const list = h('div', { class: 'pml', style: { maxHeight: '340px' } }); let items = [], idx = 0;
-  const cmds = [['Go to People', () => go('people')], ['Go to Projects', () => go('projects')], ['Go to Locations', () => go('places')], ['Go to Backups', () => go('backups')], ['Go to Settings', () => go('settings')], ['Add a person', () => go('person', 'new')], ['Quick add a person', () => { go('people').then(() => quickAdd(() => go('people'))); }],
+  const cmds = [['Go to People', () => go('people')], ['Go to Projects', () => go('projects')], ['Go to Locations', () => go('places')], ['Go to Backups', () => go('backups')], ['Go to Settings', () => go('settings')], ['Create a call sheet', () => go('mkcs')], ['Create credits', () => go('mkcr')], ['Add a person', () => go('person', 'new')], ['Quick add a person', () => { go('people').then(() => quickAdd(() => go('people'))); }],
     ['Find doubles', () => go('dupes')], ['Open a backup file', () => restoreFlow()], ['Lock now', () => lockNow(false)], ['Zoom in', () => api('zoomSet', 1.1)], ['Reset zoom', () => api('zoomSet', 1)], ['Show or hide the side bar', toggleSide], ['Keyboard shortcuts', shortcutsSheet], ['What is new', whatsNew], ['Report a problem', reportProblem],
     ['Settings: Look', () => { K.stab = 'look'; go('settings'); }], ['Settings: This computer', () => { K.stab = 'pc'; go('settings'); }], ['Settings: Password', () => { K.stab = 'pass'; go('settings'); }], ['Settings: My lists', () => { K.stab = 'lists'; go('settings'); }]];
   const draw = () => { const t = inp.value.trim().toLowerCase(); const pe = people.filter((p) => !t || (p.name + ' ' + p.email + ' ' + p.phone).toLowerCase().includes(t)).slice(0, t ? 8 : 0).map((p) => ({ text: p.name, sub: 'Person', run: () => go('person', p.id) }));

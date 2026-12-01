@@ -1,6 +1,6 @@
 // Starts the app and moves between screens.
 function applyTheme() { document.body.classList.toggle('light', K.theme === 'light'); document.body.classList.toggle('dark', K.theme === 'dark'); }
-const PAGES = { people: pagePeople, projects: pageProjects, places: pagePlaces, backups: pageBackups, settings: pageSettings, dupes: pageDupes };
+const PAGES = { people: pagePeople, projects: pageProjects, places: pagePlaces, backups: pageBackups, settings: pageSettings, dupes: pageDupes, mkcs: pageMakeSheet, mkcr: pageMakeCredits };
 const NAVS = [['people', 'People'], ['projects', 'Projects'], ['places', 'Locations'], ['backups', 'Backups'], ['settings', 'Settings']];
 let navToken = 0;
 async function go(page, param) {
@@ -14,7 +14,7 @@ async function go(page, param) {
 }
 const APP_ICON = { callsheet: 'EF_Call_Sheet_Studio_512.png', wrangler: 'EF_Wrangler_512.png', imagetool: 'EF_Image_Tool_512.png' };
 async function sideBits() {
-  const apps = await api('otherApps'); const bo = await api('backupOverview'); const worst = bo.places.find((p) => p.color === 'red') || bo.places.find((p) => p.color === 'amber');
+  const apps = (await api('otherApps')).filter((a) => a.id !== 'callsheet'); const bo = await api('backupOverview'); const worst = bo.places.find((p) => p.color === 'red') || bo.places.find((p) => p.color === 'amber');
   return [h('h4', {}, 'Open'), ...apps.map((a) => h('button', { class: 'ob' + (a.found ? '' : ' off'), title: a.found ? 'Open ' + a.name + ' (or bring it to the front)' : a.name + ' is not on this PC. Click to get it.', onClick: () => (a.found ? api('openApp', a.path) : api('openUrl', a.page)) },
       h('img', { src: 'appicons/' + APP_ICON[a.id], alt: '' }), h('span', {}, a.name.replace('EF ', '')))),
     h('div', { class: 'stat' }, K.status.unlocked ? h('b', {}, 'Unlocked') : h('b', { class: 'amber' }, K.status.hasPassword ? 'Locked view' : 'No password'), h('br'), bo.places.length ? (worst ? h('b', { class: worst.color }, 'Backup needs a look') : h('b', {}, 'Backups are fine')) : h('b', { class: 'amber' }, 'No backup location yet'))];
@@ -22,13 +22,16 @@ async function sideBits() {
 async function refreshSide() { const o = $('.open'); if (o) o.replaceChildren(...(await sideBits())); }
 async function lockNow(forget) { if (!(await leaveOk())) return; await api('lockNow', forget); K.status = await api('status'); K.skipRemember = true; start(); }
 async function shell() {
+  const navBtn = ([k, t]) => h('button', { class: 'n', 'data-k': k, title: t, onClick: () => go(k) }, navIcon(k), h('span', { class: 'lb' }, t));
+  const colb = h('button', { class: 'colb', title: 'Make the menu narrow or wide again (Ctrl+B)', onClick: toggleSide });
   const side = h('div', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: 'logo.png' }), h('div', {}, h('b', {}, 'EF Komanda'), h('small', {}, 'Your crew book'))),
-    h('div', { class: 'nav' }, NAVS.map(([k, t]) => h('button', { class: 'n', 'data-k': k, title: t, onClick: () => go(k) }, h('span', { class: 'lb' }, t), h('span', { class: 'sh' }, t.slice(0, 2))))), h('div', { class: 'open' }, ...(await sideBits())));
+    h('div', { class: 'nav' }, NAVS.map(navBtn)), h('div', { class: 'create' }, h('h4', {}, 'Create'), h('div', { class: 'nav' }, CREATES.map(navBtn))), h('div', { class: 'open' }, ...(await sideBits())), colb);
   const hasPw = K.status.hasPassword;
   const top = h('div', { class: 'topbar' }, h('span', { class: 'sp' }), K.status.unlocked ? h('span', { class: 'pill ok' }, 'Unlocked') : null,
     hasPw ? h('button', { class: 'ob2 sm', title: 'Lock now. Your sign in stays remembered for next time.', onClick: () => lockNow(false) }, 'Lock') : h('button', { class: 'ob2 sm', onClick: () => go('settings') }, 'Make a password'),
-    hasPw ? h('button', { class: 'ob2 sm', title: 'Lock and forget my saved sign in', onClick: () => lockNow(true) }, 'Log out') : null);
-  const foot = h('div', { class: 'foot' }, h('span', {}, 'EF Komanda is free. Made by Eyal Filkovsky.'), link('https://www.eyalf.com', 'eyalf.com'), h('span', { class: 'sp' }), link(DONATE_URL, 'Donate'));
+    hasPw ? h('button', { class: 'ob2 sm', title: 'Lock and forget my saved sign in', onClick: () => lockNow(true) }, 'Log out') : null,
+    h('button', { class: 'ob2 sm acc', title: 'EF Komanda is free. Chip in if it helps you.', onClick: () => api('openUrl', DONATE_URL) }, 'Donate'));
+  const foot = h('div', { class: 'foot' }, h('span', {}, 'EF Komanda is free. Made by Eyal Filkovsky.'), link('https://www.eyalf.com', 'eyalf.com'));
   mount(h('div', { style: { display: 'flex', width: '100%', height: '100%' } }, side, h('div', { class: 'col' }, top, h('div', { class: 'main' }), foot)));
 }
 async function start() {
