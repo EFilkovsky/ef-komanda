@@ -126,7 +126,7 @@ function argAction(argv) {
 async function createWindow() {
   const st = loadState(); const pl = placeFor(st);
   win = new BrowserWindow({ ...pl, show: false, minWidth: 980, minHeight: 640, backgroundColor: '#09090a', title: 'EF Komanda',
-    icon: path.join(__dirname, 'assets', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: true } });
+    icon: path.join(__dirname, 'assets', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true } });
   buildMenu(); if (st.max) win.maximize();
   win.once('ready-to-show', () => { if (!process.argv.includes('--hidden-start')) win.show(); else win.showInactive(); });
   for (const e of ['resize', 'move', 'maximize', 'unmaximize']) win.on(e, saveState);
