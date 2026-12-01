@@ -9,7 +9,7 @@ async function pageProjects() {
   let all = await api('projectsAll'); let q = '';
   const search = recentSearches(h('input', { placeholder: 'Search projects, years, places, or people' }), 'projects');
   const rows = () => all.filter((p) => !q || q.split(/\s+/).every((t) => p.search.includes(t)));
-  const lv = listView({ id: 'projects', cols: PCOLS, defs: ['name', 'type', 'year', 'days', 'people', 'places'], rows, bulk: bulkFor('projects', 'projectsBulk', () => av.archived(), () => av.reload()), empty: 'No projects yet. Add your first one.', onDetails: (p) => go('project', p.id) });
+  const bf = bulkFor('projects', 'projectsBulk', () => av.archived(), () => av.reload()); const lv = listView({ id: 'projects', rowMenu: (p, x) => bf.menuFor(p.id, x), cols: PCOLS, defs: ['name', 'type', 'year', 'days', 'people', 'places'], rows, bulk: bf, empty: 'No projects yet. Add your first one.', onDetails: (p) => go('project', p.id) });
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); }));
   const av = archiveView({ word: 'projects', listCall: 'projectsAll', archiveCall: 'projectArchive', countKey: 'projects', lv, setAll: (x) => { all = x; lv.redraw(); } });
   return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: newProject }, '+ Add project'), ioButton('projects', () => go('projects'), () => lv.selected()), lv.custom), h('div', { class: 'top' }, av.chips), av.banner, lv.el);

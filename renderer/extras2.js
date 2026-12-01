@@ -24,7 +24,7 @@ const HELP = {
 function helpFor(k) { const x = HELP[k]; return helpDot(x[0], x[1]); }
 
 // ---- recent searches under a search box ----
-const ASK_IDEAS = { people: ['who worked on Night Train', 'gaffers in Scranton', 'who has a truck'], projects: ['projects in 2026', 'shorts with more than 5 days'], places: ['locations in Pennsylvania', 'places with parking'] };
+const ASK_IDEAS = { people: ['who worked on Night Train', 'gaffers in Denver', 'who has a truck'], projects: ['projects in 2026', 'shorts with more than 5 days'], places: ['locations in Pennsylvania', 'places with parking'] };
 function recentSearches(input, key, onPick) {
   const store = 'recent_q_' + key; const get = () => { try { return JSON.parse(localStorage.getItem(store) || '[]'); } catch { return []; } };
   let pop = null, idx = -1, items = [];

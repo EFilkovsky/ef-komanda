@@ -15,7 +15,7 @@ function colorPopup(anchor, start, { live, use }) {
   const fromHex = (c) => { const m = /^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(c.trim()); if (!m) return false; const n = parseInt(m[1], 16); const r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let H = 0; if (d) H = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hsv.h = H * 60; hsv.s = mx ? d / mx : 0; hsv.v = mx; hsv.a = m[2] ? parseInt(m[2], 16) / 255 : 1; return true; };
   fromHex(start || '#ffffff');
   const D = 180; const cv = h('canvas', { width: D, height: D, style: { cursor: 'crosshair', borderRadius: '50%' } });
-  const bright = h('input', { type: 'range', min: 0, max: 100, style: { width: '100%', accentColor: '#c8412b' } }); const opac = h('input', { type: 'range', min: 0, max: 100, style: { flex: 1, accentColor: '#c8412b' } }); const opn = h('input', { style: { width: '52px' } });
+  const bright = h('input', { type: 'range', 'aria-label': 'Brightness', min: 0, max: 100, style: { width: '100%', accentColor: '#c8412b' } }); const opac = h('input', { type: 'range', 'aria-label': 'Opacity', min: 0, max: 100, style: { flex: 1, accentColor: '#c8412b' } }); const opn = h('input', { 'aria-label': 'Opacity number', style: { width: '52px' } });
   const hexI = h('input', { style: { width: '96px' } }); const rgbI = h('input', { style: { width: '120px' } }); const cmykI = h('input', { style: { width: '150px' } }); const prev = h('div', { style: { width: '100%', height: '26px', borderRadius: '8px', border: '1px solid #444' } });
   function paintWheel() { const c = cv.getContext('2d'); const img = c.createImageData(D, D); const R = D / 2; for (let y = 0; y < D; y++) for (let x = 0; x < D; x++) { const dx = x - R, dy = y - R, r = Math.hypot(dx, dy); const i = (y * D + x) * 4; if (r > R) { img.data[i + 3] = 0; continue; } const H = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360; const sv = { ...hsv, h: H, s: r / R }; const k = (n) => { const q = (n + H / 60) % 6; return sv.v - sv.v * sv.s * Math.max(0, Math.min(q, 4 - q, 1)); }; img.data[i] = k(5) * 255; img.data[i + 1] = k(3) * 255; img.data[i + 2] = k(1) * 255; img.data[i + 3] = 255; } c.putImageData(img, 0, 0); const a = hsv.h * Math.PI / 180, rr = hsv.s * R; c.beginPath(); c.arc(R + Math.cos(a) * rr, R + Math.sin(a) * rr, 7, 0, 7); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke(); c.beginPath(); c.arc(R + Math.cos(a) * rr, R + Math.sin(a) * rr, 8, 0, 7); c.lineWidth = 1; c.strokeStyle = '#000'; c.stroke(); }
   function cmyk() { const [r, g, b] = toRgb().map((x) => x / 255); const k = 1 - Math.max(r, g, b); if (k >= 1) return [0, 0, 0, 100]; return [(1 - r - k) / (1 - k), (1 - g - k) / (1 - k), (1 - b - k) / (1 - k), k].map((x) => Math.round(x * 100)); }
@@ -27,11 +27,12 @@ function colorPopup(anchor, start, { live, use }) {
   hexI.addEventListener('change', () => { if (fromHex(hexI.value)) refresh('hex'); });
   rgbI.addEventListener('change', () => { const n = rgbI.value.split(/[ ,]+/).map(Number); if (n.length === 3 && n.every((x) => x >= 0 && x <= 255)) { fromHex('#' + n.map((x) => hx(Math.round(x))).join('')); refresh('rgb'); } });
   cmykI.addEventListener('change', () => { const n = cmykI.value.split(/[ ,%]+/).map(Number); if (n.length === 4 && n.every((x) => x >= 0 && x <= 100)) { const [c, m, y, k] = n.map((x) => x / 100); fromHex('#' + [c, m, y].map((x) => hx(Math.round(255 * (1 - x) * (1 - k)))).join('')); refresh('cmyk'); } });
-  const lab = (t, el) => h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center', margin: '6px 0', fontSize: '12px' } }, h('span', { style: { width: '46px', color: '#9a968f' } }, t), el);
+  const lab = (t, el) => h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center', margin: '6px 0', fontSize: '12px' } }, h('span', { style: { width: '46px', color: 'var(--soft)' } }, t), el);
   const r = anchor.getBoundingClientRect(); const pop = h('div', { class: 'cpop', style: { left: Math.max(8, Math.min(r.left, innerWidth - 270)) + 'px', top: Math.max(8, Math.min(r.bottom + 6, innerHeight - 470)) + 'px' } },
     h('div', { style: { display: 'flex', justifyContent: 'center' } }, cv), lab('Bright', bright), lab('Opacity', h('div', { style: { display: 'flex', gap: '6px', flex: 1 } }, opac, opn)), prev, lab('HEX', hexI), lab('RGB', rgbI), lab('CMYK', cmykI),
     h('div', { class: 'btns', style: { marginTop: '8px' } }, h('button', { class: 'go', style: { width: '100%' }, onClick: () => { use(toHex()); close(); } }, 'Use and save to my colors')));
-  function close() { pop.remove(); window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); document.removeEventListener('mousedown', outside); }
+  function close() { pop.remove(); window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); document.removeEventListener('mousedown', outside); document.removeEventListener('keydown', escK, true); anchor.focus && anchor.focus(); }
+  const escK = (e) => { if (e.key === 'Escape' && !document.querySelector('.shade')) { e.stopPropagation(); close(); } }; document.addEventListener('keydown', escK, true);
   const outside = (e) => { if (!pop.contains(e.target) && !anchor.contains(e.target)) close(); };
   document.body.append(pop); pop.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - pop.offsetHeight - 8)) + 'px'; refresh('init', false); setTimeout(() => document.addEventListener('mousedown', outside), 0);
 }
@@ -71,7 +72,7 @@ async function pageMakeCredits() {
     ctx.globalAlpha = 1;
   }
   function fit() { const w = stage.clientWidth, hh = stage.clientHeight; const [W, H] = SHAPES[S.shape]; const k = Math.min((w - 24) / W, (hh - 24) / H, 1.4); cv.style.width = W * k + 'px'; cv.style.height = H * k + 'px'; }
-  const scrub = h('input', { type: 'range', min: 0, max: 1000, value: 0, class: 'crscrub' }); const tlab = h('span', { class: 'hint', style: { minWidth: '88px', textAlign: 'right' } }, '0:00');
+  const scrub = h('input', { type: 'range', 'aria-label': 'Where you are in the credits', min: 0, max: 1000, value: 0, class: 'crscrub' }); const tlab = h('span', { class: 'hint', style: { minWidth: '88px', textAlign: 'right' } }, '0:00');
   const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   const secsTotal = () => Math.max(8, total / 70 / S.speed);
   let last = 0; const playBtn = h('button', { class: 'ob2 sm acc', onClick: () => { S.dir = 1; if (S.t >= 1) S.t = 0; setPlay(true); } }, 'Play');
@@ -91,7 +92,7 @@ async function pageMakeCredits() {
   // --- Look panel ---
   const look = h('div', { class: 'crlook' });
   const rerender = () => { fit(); sync(); persist(); };
-  const slider = (label, k, min, max) => { const v = h('b', {}, String(S.look[k])); return h('div', { class: 'crsl' }, h('span', {}, label), h('input', { type: 'range', min, max, value: S.look[k], onInput: (e) => { S.look[k] = Number(e.target.value); v.textContent = e.target.value; rerender(); } }), v); };
+  const slider = (label, k, min, max) => { const v = h('b', {}, String(S.look[k])); return h('div', { class: 'crsl' }, h('span', {}, label), h('input', { type: 'range', 'aria-label': label, min, max, value: S.look[k], onInput: (e) => { S.look[k] = Number(e.target.value); v.textContent = e.target.value; rerender(); } }), v); };
   const colorRow = (label, k) => {
     const row = h('div', { class: 'crsw' }); const hex = h('input', { value: S.look[k], style: { width: '88px' }, onChange: (e) => { if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(e.target.value)) set(e.target.value); } });
     const pick = h('button', { class: 'cpbtn', title: 'Add a color with the color wheel', onClick: (e) => colorPopup(e.currentTarget, S.look[k], { live: (c) => set(c, true), use: (c) => { if (!S.colors.includes(c) && !SWATCH.includes(c)) S.colors.push(c); set(c); } }) }, '+');

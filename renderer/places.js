@@ -7,7 +7,7 @@ const LCOLS = {
 async function pagePlaces() {
   let all = await api('locationsAll'); let q = ''; const search = recentSearches(h('input', { placeholder: 'Search locations by name, address, city, state, ZIP, or contact' }), 'places');
   const rows = () => all.filter((l) => !q || q.split(/\s+/).every((t) => l.search.includes(t)));
-  const lv = listView({ id: 'places', cols: LCOLS, defs: ['name', 'address', 'city', 'state', 'contact', 'lastUsed'], rows, bulk: bulkFor('locations', 'locationsBulk', () => av.archived(), () => av.reload()), empty: 'No locations yet. Add the first one.', onDetails: (l) => go('place', l.id) });
+  const bf = bulkFor('locations', 'locationsBulk', () => av.archived(), () => av.reload()); const lv = listView({ id: 'places', rowMenu: (p, x) => bf.menuFor(p.id, x), cols: LCOLS, defs: ['name', 'address', 'city', 'state', 'contact', 'lastUsed'], rows, bulk: bf, empty: 'No locations yet. Add the first one.', onDetails: (l) => go('place', l.id) });
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); }));
   const av = archiveView({ word: 'locations', listCall: 'locationsAll', archiveCall: 'locationArchive', countKey: 'locations', lv, setAll: (x) => { all = x; lv.redraw(); } });
   return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: () => go('place', 'new') }, '+ Add location'), ioButton('locations', () => go('places'), () => lv.selected()), lv.custom), h('div', { class: 'top' }, av.chips), av.banner, lv.el);

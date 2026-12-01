@@ -36,8 +36,8 @@ const ui = {
   openUrl: (u) => { if (/^https:\/\//.test(u)) shell.openExternal(u); return { ok: true }; },
   openMail: (u) => { if (/^mailto:/.test(u)) shell.openExternal(u); return { ok: true }; },
   showItem: (f) => { shell.showItemInFolder(f); return { ok: true }; },
-  pdf: async (html, file) => { const w = new BrowserWindow({ show: false }); await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
-    const buf = await w.webContents.printToPDF({ printBackground: true, landscape: /landscape/.test(html) }); fs.writeFileSync(file, buf); w.destroy(); },
+  pdf: async (html, file) => { const w = new BrowserWindow({ show: false }); try { await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    const buf = await w.webContents.printToPDF({ printBackground: true, landscape: /landscape/.test(html) }); fs.writeFileSync(file, buf); } finally { if (!w.isDestroyed()) w.destroy(); } },
   quit: () => app.quit(),
   relaunch: () => { quitting = true; app.relaunch(); app.exit(0); },
   zoomGet: () => (win ? win.webContents.getZoomFactor() : 1),

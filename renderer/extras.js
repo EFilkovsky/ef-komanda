@@ -59,12 +59,12 @@ document.addEventListener('keydown', (e) => {
   else if (K.page === 'mkcs' && k === 'e') { e.preventDefault(); pressOn('mkcs', 'Send'); }
   else if (K.page === 'mkcr' && k === 's') { e.preventDefault(); pressOn('mkcr', 'Save picture'); }
 }, true);
-new MutationObserver(() => { document.querySelectorAll('button:not([aria-label]),input:not([aria-label]):not([type=checkbox]):not([type=radio]),select:not([aria-label]),textarea:not([aria-label])').forEach((el) => { const t = el.title || el.placeholder || (el.tagName === 'BUTTON' ? el.textContent.trim() : '') || (el.closest('label') && el.closest('label').textContent.trim().slice(0, 60)); if (t) el.setAttribute('aria-label', t); if (el.tagName === 'BUTTON' && !el.title && el.textContent.trim().length <= 2 && t) el.title = t; }); }).observe(document.body, { childList: true, subtree: true });
+let ariaT = 0; new MutationObserver(() => { if (ariaT) return; ariaT = requestAnimationFrame(() => { ariaT = 0; document.querySelectorAll('button:not([aria-label]),input:not([aria-label]):not([type=checkbox]):not([type=radio]),select:not([aria-label]),textarea:not([aria-label])').forEach((el) => { const t = el.title || el.placeholder || (el.tagName === 'BUTTON' ? el.textContent.trim() : '') || (el.closest('label') && el.closest('label').textContent.trim().slice(0, 60)); if (t) el.setAttribute('aria-label', t); if (el.tagName === 'BUTTON' && !el.title && el.textContent.trim().length <= 2 && t) el.title = t; }); }); }).observe(document.body, { childList: true, subtree: true });
 // ---- keyboard ----
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName) || (e.target && e.target.isContentEditable); const c = e.ctrlKey || e.metaKey;
   if (!$('.side')) return;
-  if (c && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); }
+  if (c && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!$('.shade')) palette(); }
   else if (c && e.key.toLowerCase() === 'n') { e.preventDefault(); go('person', 'new'); }
   else if (c && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSide(); }
   else if (c && e.key.toLowerCase() === 'f') { const s = $('.page .top input'); if (s) { e.preventDefault(); s.focus(); s.select(); } }
@@ -85,7 +85,7 @@ async function afterStart() {
 }
 if (window.komanda && window.komanda.on) window.komanda.on(async (ch, a) => {
   if (ch === 'new-person') go('person', 'new'); else if (ch === 'import-studio') studioImport(); else if (ch === 'goto') { if (a === 'myprofile') { K.stab = 'me'; go('settings'); } else go(a); } else if (ch === 'find') { const s = $('.page .top input'); if (s) { s.focus(); s.select(); } }
-  else if (ch === 'toggle-side') toggleSide(); else if (ch === 'palette') palette(); else if (ch === 'shortcuts') shortcutsSheet(); else if (ch === 'whatsnew') whatsNew(); else if (ch === 'report') reportProblem();
+  else if (ch === 'toggle-side') toggleSide(); else if (ch === 'palette') { if (!$('.shade')) palette(); } else if (ch === 'shortcuts') shortcutsSheet(); else if (ch === 'whatsnew') whatsNew(); else if (ch === 'report') reportProblem();
   else if (ch === 'open-backup') restoreFlow(typeof a === 'string' ? a : undefined);
   else if (ch === 'update-ready') updateBanner(a);
   else if (ch === 'wake') { if (['people', 'projects', 'places'].includes(K.page) && !(K.guard && K.guard.dirty()) && !$('.shade')) go(K.page); }

@@ -124,8 +124,11 @@ function exportContacts(file, ids) {
 function findDuplicates() {
   const people = D.q('SELECT id,name,first,mi,last,phone,email FROM people WHERE archived=0'); const not = new Set(D.q('SELECT a,b FROM not_same').map((r) => r.a + '|' + r.b));
   const pairs = []; const seen = new Set();
-  for (let i = 0; i < people.length; i++) for (let j = i + 1; j < people.length; j++) {
-    const a = people[i], b = people[j]; const key = [a.id, b.id].sort().join('|'); if (not.has(key) || seen.has(key)) continue;
+  const buckets = new Map(); const add = (k, i) => { if (!k) return; const l = buckets.get(k); if (l) l.push(i); else buckets.set(k, [i]); };
+  people.forEach((p, i) => { const kf = N.key(p.first), kl = N.key(p.last); if (kf) add('n:' + kf + '|' + kl, i); add('a:' + N.key(p.name), i); if (p.email) add('e:' + p.email.toLowerCase(), i); if (digits(p.phone).length >= 10) add('p:' + digits(p.phone), i); });
+  const cand = new Set(); for (const l of buckets.values()) for (let x = 0; x < l.length; x++) for (let y = x + 1; y < l.length; y++) cand.add(l[x] * 1e6 + l[y]);
+  for (const c of [...cand].sort((m, n) => m - n)) {
+    const i = Math.floor(c / 1e6), j = c % 1e6; const a = people[i], b = people[j]; const key = [a.id, b.id].sort().join('|'); if (not.has(key) || seen.has(key)) continue;
     const why = []; const sn = N.sameName(a, b);
     if (sn === 'exact') why.push('same name'); else if (sn === 'initial') why.push('same first and last name, one has a middle initial');
     if (a.email && b.email && a.email.toLowerCase() === b.email.toLowerCase()) why.push('same email');

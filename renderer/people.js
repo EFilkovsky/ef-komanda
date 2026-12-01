@@ -30,6 +30,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
     bar.replaceChildren(...[h('b', {}, `${n} ticked`), n < list.length ? h('a', { onClick: () => { list.forEach((r) => sel.add(r.id)); sync(); } }, `Tick all ${list.length.toLocaleString('en-US')}`) : null, h('span', { style: { flex: 1 } }),
       ...bulk.actions.map((a) => h('button', { class: (a.cls || 'ob2') + ' sm', onClick: () => a.run(selIds(), () => { sel.clear(); sync(); }) }, a.label)), h('a', { onClick: () => { sel.clear(); sync(); } }, 'Clear')].filter(Boolean));
   }
+  let anchorId = null; function rangeTo(id, on) { const ids = list.map((x) => x.id); const a = ids.indexOf(anchorId), b = ids.indexOf(id); if (a < 0 || b < 0) return; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) on ? sel.add(ids[i]) : sel.delete(ids[i]); }
   function sync() { body.querySelectorAll('.r').forEach((r) => { const on = sel.has(r.dataset.id); r.classList.toggle('ticked', on); const c = r.querySelector('.tk'); if (c) c.checked = on; }); const hc = hd.querySelector('.tkall'); if (hc) { hc.checked = list.length > 0 && sel.size >= list.length; hc.indeterminate = sel.size > 0 && sel.size < list.length; } drawBar(); }
   function draw() {
     const live = new Set(); const all = rows(); all.forEach((r) => live.add(r.id)); for (const x of [...sel]) if (!live.has(x)) sel.delete(x);
@@ -48,10 +49,11 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
     list = all.slice().sort((a, b) => { const x = kf(a), y = kf(b); const r = sc.num ? (Number(x) || 0) - (Number(y) || 0) : String(x || '').localeCompare(String(y || ''), undefined, { numeric: true, sensitivity: 'base' }); return r * P.sort.d; });
     const part = list.slice(0, shown);
     const rowEl = (p) => { const r = h('div', { class: 'r' + (sel.has(p.id) ? ' ticked' : ''), 'data-id': p.id, title: 'Double-click to open details', onDblclick: () => onDetails(p) },
-      bulk ? h('div', { class: 'ck', style: { width: '34px', flex: 'none' }, onClick: (e) => e.stopPropagation(), onDblclick: (e) => e.stopPropagation() }, h('input', { type: 'checkbox', class: 'tk', checked: sel.has(p.id) ? true : null, onClick: (e) => { e.target.checked ? sel.add(p.id) : sel.delete(p.id); r.classList.toggle('ticked', e.target.checked); sync(); } })) : null,
+      bulk ? h('div', { class: 'ck', style: { width: '34px', flex: 'none' }, onClick: (e) => e.stopPropagation(), onDblclick: (e) => e.stopPropagation() }, h('input', { type: 'checkbox', class: 'tk', 'aria-label': 'Tick ' + (p.name || p.title || 'this row'), checked: sel.has(p.id) ? true : null, onClick: (e) => { if (e.shiftKey && anchorId) { rangeTo(p.id, e.target.checked); } else { e.target.checked ? sel.add(p.id) : sel.delete(p.id); } anchorId = p.id; sync(); } })) : null,
       star ? h('div', { class: 'stc' + (star.has(p.id) ? ' on' : ''), style: { width: '28px', flex: 'none' }, title: star.has(p.id) ? 'Starred. Click to unstar.' : 'Click to star', onClick: (e) => { e.stopPropagation(); star.toggle(p.id); e.currentTarget.classList.toggle('on', star.has(p.id)); e.currentTarget.textContent = star.has(p.id) ? '★' : '☆'; }, onDblclick: (e) => e.stopPropagation() }, star.has(p.id) ? '★' : '☆') : null,
       ...P.order.map((k) => { const v = cols[k].get(p); return h('div', { 'data-c': k, style: { width: w(k) + 'px', flex: 'none' }, title: String(v) }, cols[k].b ? h('b', {}, v) : v); }),
       RA ? h('div', { class: 'act', style: { width: actW() + 'px', flex: 'none' } }, h('button', { class: 'ob2 sm', onClick: (e) => { e.stopPropagation(); RA.run(p); }, onDblclick: (e) => e.stopPropagation() }, RA.label)) : null);
+      if (bulk) r.addEventListener('click', (e) => { if (!(e.ctrlKey || e.metaKey || e.shiftKey) || e.target.closest('button,a,input')) return; e.preventDefault(); if (e.shiftKey && anchorId) rangeTo(p.id, true); else sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id); anchorId = p.id; sync(); });
       if (rowMenu) r.addEventListener('contextmenu', (e) => { e.preventDefault(); const m = menu({ getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY, top: e.clientY, width: 0 }) }, rowMenu(p, { tick: () => { sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id); sync(); } })); void m; });
       return r; };
     body.replaceChildren(...(list.length ? part.map(rowEl) : [h('div', { class: 'empty' }, typeof empty === 'function' ? empty() : empty || 'Nothing here yet.')]),
@@ -122,10 +124,12 @@ async function bulkDeletePeople(ids, done) {
 // Bulk bar for Projects and Locations
 function bulkFor(kind, call, isArch, reload) {
   const word = kind === 'locations' ? 'locations' : 'projects';
-  return { word, actions: [
+  const self = { word, actions: [
     { label: 'Export', run: (ids) => { const it = [['csv', 'CSV'], ['xlsx', 'Excel sheet'], ['pdf', 'PDF'], ['print', 'Print']].map(([f, t]) => ({ label: `Export ticked as ${t}`, run: () => exportAs(kind, f, ids) })); menu(document.querySelector('.bulkbar'), it); } },
     { label: 'Archive or restore', run: async (ids, done) => { const on = !isArch(); const r = await api(call, ids, on ? 'archive' : 'restore'); if (await need(r)) { done(); await reload(); toast(`${on ? 'Archived' : 'Restored'} ${plural(ids.length, word.slice(0, -1), word)}.`, 6000, { label: 'Undo', run: async () => { await api(call, ids, on ? 'restore' : 'archive'); await reload(); toast('Undone.'); } }); } } },
     { label: 'Delete', cls: 'ob2 danger', run: async (ids, done) => { if (!(await confirmBox(`Delete ${plural(ids.length, word.slice(0, -1), word)} for good?`, 'Everything inside goes too. A safety copy is saved first if you have a backup location. Archive hides them and keeps everything.', 'Delete for good', 'Cancel'))) return; const r = await api(call, ids, 'delete'); if (await need(r)) { done(); await reload(); toast('Deleted.'); } } }] };
+  self.menuFor = (id, x) => [{ label: 'Open', run: () => go(kind === 'locations' ? 'place' : 'project', id) }, { label: 'Tick this row', run: x.tick }, ...self.actions.slice(1).map((a) => ({ label: a.label, run: () => a.run([id], () => {}) }))];
+  return self;
 }
 async function pagePeople() {
   const last = (() => { try { return JSON.parse(localStorage.getItem('last_people')) || {}; } catch { return {}; } })();
@@ -171,7 +175,7 @@ async function pagePeople() {
 }
 // Quick add: paste or type anything and Komanda fills in the boxes
 function quickAdd(after) {
-  let close; const box = h('textarea', { placeholder: 'Example: Maria L Santos, Gaffer, 570-555-0142, maria@site.com, Scranton PA', style: { minHeight: '90px' } }); const out = h('div', { class: 'hint' });
+  let close; const box = h('textarea', { placeholder: 'Example: Eyal M Filkovsky, Gaffer, 570-555-0142, eyal@site.com, Scranton PA', style: { minHeight: '90px' } }); const out = h('div', { class: 'hint' });
   const parse = (t) => { const r = { email: '', phone: '', city: '', state: '', zip: '' }; let s = ' ' + t + ' ';
     s = s.replace(/[^\s,;]+@[^\s,;]+\.[a-z]{2,}/i, (m) => { r.email = m.toLowerCase(); return ' '; }); s = s.replace(/(\+?\d[\d\-\s().]{8,}\d)/, (m) => { r.phone = phoneFmt(m); return ' '; });
     s = s.replace(/\b([A-Za-z .'-]+?),?\s+([A-Z]{2})\s*(\d{5})?\b(?=\s*$|,)/, (m, c, st, z) => { if (!STATES[st]) return m; r.city = c.trim(); r.state = st; r.zip = z || ''; return ' '; });

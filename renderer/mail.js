@@ -67,7 +67,10 @@ async function profileTab(sec) {
     h('div', { class: 'pfrow' }, h('label', { class: 'pf', style: { width: '48%' } }, h('span', { class: 'hint' }, 'Email company'), provider), h('label', { class: 'pf', style: { width: '48%' } }, h('span', { class: 'hint' }, 'Sign-in email (if not the same as My email)'), h('input', { value: S.user || '', placeholder: P.email || '', onInput: (e) => sm({ user: e.target.value }) }))),
     other, h('label', { class: 'pf' }, h('span', { class: 'hint' }, 'App password'), pass), hintP, h('div', { class: 'btns', style: { marginTop: '8px' } }, test), res,
     S.canSave ? null : h('div', { class: 'hint' }, 'This computer cannot keep passwords safely, so Komanda will not save it. Type it each time.'));
-  return [h('div', { class: 'pfgrid' }, h('div', {}, about, when), h('div', {}, signature, sendbox))];
+  const parts = [['About me', about], ['When I send', when], ['My signature', signature], ['Send from my own email', sendbox]]; const pane = h('div', { class: 'pfpane' }); const bar = h('div', { class: 'pfsub' });
+  const pick = (i) => { K.pfsub = i; [...bar.children].forEach((b, j) => b.classList.toggle('on', j === i)); pane.replaceChildren(parts[i][1]); };
+  parts.forEach(([t], i) => bar.append(h('button', { class: 'c', onClick: () => pick(i) }, t))); pick(K.pfsub || 0);
+  return [bar, pane];
 }
 
 // ---- Send call sheet dialog ----

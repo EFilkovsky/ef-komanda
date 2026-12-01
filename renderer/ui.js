@@ -33,20 +33,31 @@ const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');
 const fdate = (d) => { if (!d) return ''; const x = new Date(d.length === 10 ? d + 'T12:00:00' : d); return x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b || a + 's'}`;
 function modal(title, body, { wide, onClose } = {}) {
-  const shade = h('div', { class: 'shade' }); const box = h('div', { class: 'modal' + (wide ? ' wide' : '') }, h('h3', {}, title), body);
+  const prev = document.activeElement; const shade = h('div', { class: 'shade' }); const box = h('div', { class: 'modal' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h3', {}, title), body);
   shade.append(box); document.body.append(shade);
-  let done = false; const close = () => { if (done) return; done = true; shade.remove(); document.removeEventListener('keydown', esc); };
+  let done = false; const close = () => { if (done) return; done = true; shade.remove(); document.removeEventListener('keydown', key, true); if (prev && prev.isConnected) try { prev.focus(); } catch (e) { /* gone */ } };
   const dismiss = () => { if (done) return; close(); onClose && onClose(); };
-  const esc = (e) => { if (e.key === 'Escape') dismiss(); }; document.addEventListener('keydown', esc);
-  shade.addEventListener('mousedown', (e) => { if (e.target === shade) dismiss(); });
+  const top = () => { const all = document.querySelectorAll('.shade'); return all[all.length - 1] === shade; };
+  const key = (e) => {
+    if (!top()) return;
+    if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); dismiss(); return; }
+    if (e.key !== 'Tab') return;
+    const f = [...box.querySelectorAll('button,a[onclick],a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.offsetParent !== null);
+    if (!f.length) { e.preventDefault(); return; }
+    const a = document.activeElement, i = f.indexOf(a);
+    if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+  };
+  document.addEventListener('keydown', key, true);
+  shade.addEventListener('mousedown', (e) => { if (e.target === shade && top()) dismiss(); });
+  setTimeout(() => { if (!box.contains(document.activeElement)) { const f = box.querySelector('input,textarea,select,button'); if (f) f.focus(); } }, 30);
   return close;
 }
 function confirmBox(title, text, yes = 'Yes', no = 'Cancel') {
   return new Promise((res) => { let close; const body = h('div', {}, h('p', { class: 'sub' }, text), h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => { close(); res(true); } }, yes), h('a', { class: 'lnk', onClick: () => { close(); res(false); } }, no)));
     close = modal(title, body, { onClose: () => res(false) }); });
 }
-function askBox(title, label, value = '', ok = 'Save') {
-  return new Promise((res) => { let close; const inp = h('input', { value, onKeydown: (e) => { if (e.key === 'Enter') { close(); res(inp.value.trim()); } } });
+function askBox(title, label, value = '', ok = 'Save', secret = false) {
+  return new Promise((res) => { let close; const inp = h('input', { value, type: secret ? 'password' : 'text', autocomplete: 'off', onKeydown: (e) => { if (e.key === 'Enter') { close(); res(inp.value.trim()); } } });
     close = modal(title, h('div', {}, h('label', {}, label), inp, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => { close(); res(inp.value.trim()); } }, ok), h('a', { class: 'lnk', onClick: () => { close(); res(null); } }, 'Cancel'))), { onClose: () => res(null) });
     setTimeout(() => inp.focus(), 30); });
 }
