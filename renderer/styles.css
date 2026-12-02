@@ -286,3 +286,11 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible,select:focus-visib
 
 .rc{display:flex;flex-direction:column;gap:2px;min-width:0}.rc small{font-size:11px;color:var(--mute)}.rc input{width:100%}
 .pfsub{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.pfsub .c{border:1px solid var(--line);background:var(--panel);color:var(--soft);border-radius:999px;padding:6px 14px;cursor:pointer;font:inherit;font-size:13px}.pfsub .c.on{border-color:var(--accent);color:var(--txt);background:var(--row)}
+
+/* An input that sits inside a table cell: no chrome until you touch it, so a table of editable
+   cells still reads as a table rather than as a wall of boxes. */
+.cellin{width:100%;background:transparent;border:1px solid transparent;border-radius:4px;padding:2px 4px;color:inherit;font:inherit}
+.cellin:hover{border-color:var(--line)}
+.cellin:focus{border-color:var(--accent);background:var(--deep);outline:none}
+.tbl{border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.tbl .r:last-child{border-bottom:0}

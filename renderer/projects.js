@@ -62,9 +62,38 @@ async function pageProject(id, tab0) {
     const cf = crewFilled(P.lines); const bar = P.lines.length ? h('div', { class: 'card crewbar' }, h('div', { class: 'row', style: { alignItems: 'baseline', justifyContent: 'space-between' } }, h('b', {}, `${cf.filled} of ${cf.total} key jobs have a person`), cf.open.length ? h('span', { class: 'hint' }, 'Still open: ' + cf.open.join(', ')) : h('span', { class: 'hint' }, 'Every key job has someone.')), h('div', { class: 'meter' }, h('i', { style: { width: Math.round(100 * cf.filled / cf.total) + '%' } }))) : null;
     if (!P.lines.length) return h('div', {}, sumBoxes(), h('div', { class: 'empty big' }, h('h3', {}, 'Quiet on set. Nobody here yet.'), h('p', { class: 'sub' }, `Add the first person and the cast and crew list for ${P.name} starts to fill in.`), h('button', { class: 'go', onClick: addPerson }, `Add people to ${P.name}`)));
     return h('div', {}, sumBoxes(), bar, h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'go sm', onClick: addPerson }, '+ Add person'), h('span', { class: 'hint' }, 'Each line is one role. A person with two jobs has two lines.')),
-      P.lines.length ? P.lines.map((l) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, l.name), h('span', { class: 'p' }, `${l.position || l.dept || 'No job'}  ·  ${plural(l.days, 'day')}  ·  ${l.phone || ''}`)),
-        h('a', { onClick: () => daysModal(l) }, 'Days'), h('a', { onClick: () => go('person', l.person_id) }, 'Open'),
-        h('button', { class: 'trash', title: 'Remove this role', onClick: async () => { if (await confirmBox('Remove this role?', `${l.name} as ${l.position || l.dept || 'this role'} will be taken off ${P.name}. The person stays in your book.`, 'Remove')) { await api('historyRemove', l.id); refresh(); } } }, trashSvg()))) : h('div', { class: 'empty' }, 'No one on this project yet.'));
+      peopleTable()); }
+
+  // One compact row per role, sortable by any column, job and department editable in place.
+  // This used to be a stack of cards two lines tall, which on a 40-person crew was a very long
+  // scroll for very little information.
+  function peopleTable() {
+    K.plsort ||= { k: 'name', dir: 1 };
+    const COLS = [['name', 'Name', '26%'], ['position', 'Job', '24%'], ['dept', 'Department', '18%'], ['days', 'Days', '8%'], ['phone', 'Phone', '16%'], ['', '', '8%']];
+    const box = h('div', { class: 'tbl' });
+    const draw = () => {
+      const { k, dir } = K.plsort;
+      const rows = [...P.lines].sort((a, b) => {
+        const av = k === 'days' ? a.days : String(a[k] || '').toLowerCase();
+        const bv = k === 'days' ? b.days : String(b[k] || '').toLowerCase();
+        return (av > bv ? 1 : av < bv ? -1 : 0) * dir;
+      });
+      const head = h('div', { class: 'hd' }, COLS.map(([key, label, w]) => h('div', { style: { width: w, cursor: key ? 'pointer' : 'default' },
+        onClick: key ? () => { K.plsort = { k: key, dir: K.plsort.k === key ? -K.plsort.dir : 1 }; draw(); } : null },
+        label + (key && K.plsort.k === key ? (K.plsort.dir > 0 ? ' \u25b2' : ' \u25bc') : ''))));
+      const cell = (l, key, w, list) => h('div', { style: { width: w } }, h('input', {
+        value: l[key] || '', list, class: 'cellin',
+        onChange: async (e) => { l[key] = e.target.value; await api('historyUpdate', l.id, { [key]: e.target.value }); toast('Saved.'); } }));
+      box.replaceChildren(dl('dldept2', DEPTS), head, ...rows.map((l) => h('div', { class: 'r' },
+        h('div', { style: { width: '26%' } }, h('a', { onClick: () => go('person', l.person_id), title: 'Open this person' }, l.name)),
+        cell(l, 'position', '24%'), cell(l, 'dept', '18%', 'dldept2'),
+        h('div', { style: { width: '8%' } }, h('a', { onClick: () => daysModal(l), title: 'Shoot days on this project' }, String(l.days))),
+        h('div', { style: { width: '16%' } }, l.phone || ''),
+        h('div', { style: { width: '8%', textAlign: 'right' } }, h('button', { class: 'trash', title: 'Remove this role',
+          onClick: async () => { if (await confirmBox('Remove this role?', `${l.name} as ${l.position || l.dept || 'this role'} will be taken off ${P.name}. The person stays in your book.`, 'Remove')) { await api('historyRemove', l.id); P = await api('projectGet', id); draw(); } } }, '\u00d7')))));
+    };
+    draw();
+    return box;
   }
   async function daysModal(l) {
     const det = await api('personGet', l.person_id); const mine = new Set((det.history.find((x) => x.id === l.id) || { dates: [] }).dates); const cbs = P.dayRows.map((d) => h('input', { type: 'checkbox', checked: mine.has(d.date) ? true : null, 'data-d': d.date }));

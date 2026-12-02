@@ -11,7 +11,7 @@ const seg = (opts, cur, on) => h('div', { class: 'seg' }, opts.map(([k, t]) => h
 async function pageMakeSheet() {
   const list = await api('projectsAll', {}); const proj = lastProject('mkcs', list); const page = h('div', { class: 'page cs' });
   if (!proj) { page.append(h('div', { class: 'mkhead' }, h('h2', {}, 'Call sheet')), h('div', { class: 'empty big' }, h('h3', {}, 'No projects yet'), h('p', {}, 'Make a project first. Then come back here.'), h('button', { class: 'go', onClick: () => go('projects') }, 'Go to Projects'))); return page; }
-  const people = (await api('peopleAll', {})) || []; const locs = (await api('locationsAll', {})) || [];
+  let people = (await api('peopleAll', {})) || []; const locs = (await api('locationsAll', {})) || [];
   const S = { tab: 'times', days: await api('csDays', proj.id), opts: JSON.parse(localStorage.getItem('cs_opts') || '{"page":"letter","layout":"classic"}'), zoom: 0 };
   const stored = localStorage.getItem('cs_date_' + proj.id); S.date = stored || (S.days.find((d) => !d.made) || S.days[0] || { date: isoOf(new Date()) }).date;
   S.data = await api('csGet', proj.id, S.date);
@@ -39,17 +39,79 @@ async function pageMakeSheet() {
     times: () => h('div', {}, h('div', { class: 'tgrid' }, CS_TIMES.map(([k, l]) => field(l, timeBox(S.data.times, k)))),
       h('div', { class: 'filled' }, h('b', {}, 'Filled in for you'), h('div', { class: 'hint' }, 'Sunrise, sunset, weather and the nearest hospital come from the shoot location and the date. Call the hospital to check it has an ER before you print. When you press the button, the address and date go to free map and weather sites on the internet.'),
         h('div', { class: 'tgrid' }, [['sunrise', 'Sunrise'], ['sunset', 'Sunset']].map(([k, l]) => field(l, timeBox(S.data.auto, k))), [['weather', 'Weather'], ['er', 'Nearest hospital']].map(([k, l]) => field(l, input(S.data.auto, k, 'Type it, or fill it for me')))),
-        h('button', { class: 'ob2 sm', onClick: fillAuto }, 'Fill these in for me'))),
+        fillButton('Fill these in for me'))),
     locs: () => h('div', {}, h('div', { class: 'hint' }, 'Pick from your Locations list, or type a new one.'), dl('dlloc', locs.map((l) => l.name)),
       rows(S.data.locations, [['name', 'Location', '46%', 'text', 'dlloc'], ['address', 'Address', '46%'], ['parking', 'Parking', '46%'], ['notes', 'Notes', '46%']], () => ({ name: '', address: '', parking: '', notes: '' }), 'Add a location', (r, k, draw) => { if (k === 'name') { const l = locs.find((x) => x.name === r.name); if (l && !r.address) { r.address = [l.address, l.city, l.state].filter(Boolean).join(', '); draw(); } } }),
+      h('div', { class: 'filled' }, h('b', {}, S.filling ? 'Looking this up...' : 'From this location'),
+        h('div', { class: 'hint' }, 'Sunrise, sunset, weather and the nearest hospital, worked out from the address above and the date. Call the hospital to check it has an ER before you print. Type over any of it.'),
+        h('div', { class: 'tgrid' }, [['sunrise', 'Sunrise'], ['sunset', 'Sunset']].map(([k, l]) => field(l, timeBox(S.data.auto, k))),
+          [['weather', 'Weather'], ['er', 'Nearest hospital']].map(([k, l]) => field(l, input(S.data.auto, k, 'Type it, or fill it for me')))),
+        fillButton('Fill these in again')),
       field('Safety notes', h('textarea', { rows: 4, placeholder: 'Nearest hospital, fire, stunts, anything people must know.', onInput: (e) => { S.data.safety = e.target.value; changed(); } }, S.data.safety || ''))),
     scenes: () => h('div', {}, rows(S.data.scenes, [['scene', 'Scene', '12%'], ['set', 'Set', '50%'], ['dn', 'D/N', '10%'], ['pages', 'Pages', '16%'], ['cast', 'Cast', '46%'], ['location', 'Location', '46%']], () => ({ scene: '', set: '', dn: 'D', pages: '', cast: '', location: '' }), 'Add a scene')),
-    cast: () => h('div', {}, dl('dlpeople', people.map((p) => p.name)), rows(S.data.cast, [['pick', 'Pick from People', '96%', 'text', 'dlpeople'], ['first', 'First name', '40%'], ['mi', 'MI', '12%'], ['last', 'Last name', '40%'], ['character', 'Character', '46%'], ['status', 'Status (W, SW, SWF)', '26%'], ['call', 'Call', '30%', 'time'], ['phone', 'Phone', '46%']], () => ({ first: '', mi: '', last: '', character: '', status: 'W', call: '', phone: '' }), 'Add a person', fillPerson)),
-    crew: () => h('div', {}, dl('dlpeople', people.map((p) => p.name)), rows(S.data.crew, [['pick', 'Pick from People', '96%', 'text', 'dlpeople'], ['first', 'First name', '40%'], ['mi', 'MI', '12%'], ['last', 'Last name', '40%'], ['position', 'Job', '46%'], ['dept', 'Department', '46%'], ['call', 'Call', '30%', 'time'], ['phone', 'Phone', '46%']], () => ({ first: '', mi: '', last: '', position: '', dept: '', call: '', phone: '' }), 'Add a person', fillPerson)),
+    cast: () => h('div', {}, dl('dlpeople', people.map((p) => p.name)), addPersonBtn('cast'), rows(S.data.cast, [['pick', 'Pick from People', '96%', 'text', 'dlpeople'], ['first', 'First name', '40%'], ['mi', 'MI', '12%'], ['last', 'Last name', '40%'], ['character', 'Character', '46%'], ['status', 'Status (W, SW, SWF)', '26%'], ['call', 'Call', '30%', 'time'], ['phone', 'Phone', '46%']], () => ({ first: '', mi: '', last: '', character: '', status: 'W', call: '', phone: '' }), 'Add a person', fillPerson)),
+    crew: () => h('div', {}, dl('dlpeople', people.map((p) => p.name)), addPersonBtn('crew'), rows(S.data.crew, [['pick', 'Pick from People', '96%', 'text', 'dlpeople'], ['first', 'First name', '40%'], ['mi', 'MI', '12%'], ['last', 'Last name', '40%'], ['position', 'Job', '46%'], ['dept', 'Department', '46%'], ['call', 'Call', '30%', 'time'], ['phone', 'Phone', '46%']], () => ({ first: '', mi: '', last: '', position: '', dept: '', call: '', phone: '' }), 'Add a person', fillPerson)),
     notes: () => h('div', {}, field('Notes for everyone', h('textarea', { rows: 12, placeholder: 'Lunch, parking, weather plans, reminders.', onInput: (e) => { S.data.notes = e.target.value; changed(); } }, S.data.notes || ''))),
   };
   function fillPerson(r, k, draw) { if (k !== 'pick') return; const p = people.find((x) => x.name === r.pick); if (!p) return; Object.assign(r, { first: p.first || '', mi: p.mi || '', last: p.last || '', phone: r.phone || p.phone || '', pick: '' }); if (!p.first && !p.last) { const t = p.name.split(' '); r.first = t[0]; r.last = t.slice(1).join(' '); } if ('position' in r && !r.position) { const j = (p.jobs || [])[0]; if (j) { r.position = j.position || ''; r.dept = r.dept || j.dept || ''; } } draw(); }
-  async function fillAuto() { const r = await api('csLookup', proj.id, S.date, S.data); if (r && r.ok) { Object.assign(S.data.auto, r.auto); drawLeft(); changed(); } else toast((r && r.error) || 'Could not look that up. Check your internet.'); }
+  // Shared by the Call Times panel and the Locations tab. S.filling drives the "Looking this
+  // up..." state so the button is not silent for the ten seconds the three services can take.
+  async function fillAuto({ quiet = false } = {}) {
+    if (S.filling) return;
+    S.filling = true; drawLeft();
+    try {
+      const r = await api('csLookup', proj.id, S.date, S.data);
+      if (r && r.ok) { Object.assign(S.data.auto, r.auto); changed(); if (!quiet) toast('Filled in from the location.'); }
+      else if (!quiet) toast((r && r.error) || 'Could not look that up. Check your internet.');
+      S.autoTried = true;
+    } finally { S.filling = false; drawLeft(); }
+  }
+  // Once a location with an address is on the sheet, fetch quietly the first time. Anything
+  // already typed is kept - csLookup only fills blanks - and a failure stays silent.
+  function maybeAutoFill() {
+    if (S.filling || S.autoTried) return;
+    const a = S.data.auto || {};
+    if (a.sunrise || a.sunset || a.weather || a.er) { S.autoTried = true; return; }
+    if (!(S.data.locations || []).some((l) => (l.address || '').trim() || (l.name || '').trim())) return;
+    S.autoTried = true; fillAuto({ quiet: true });
+  }
+  const fillButton = (label) => h('button', { class: 'ob2 sm', disabled: S.filling ? true : null, onClick: () => fillAuto() },
+    S.filling ? 'Looking this up...' : label);
+
+  // Add somebody without leaving the call sheet. They go into People, onto this project and
+  // onto this sheet in one go, which is what you actually want when you spot a gap at 11pm.
+  function addPersonHere(kind) {
+    const f = { first: '', mi: '', last: '', position: '', dept: kind === 'cast' ? 'Cast' : '', phone: '', character: '', call: '' };
+    const bind = (k) => h('input', { value: f[k], onInput: (e) => (f[k] = e.target.value) });
+    const first = bind('first'), last = bind('last'), job = bind('position'), phone = bind('phone'), ch = bind('character');
+    const dept = h('input', { value: f.dept, list: 'dldept', placeholder: 'Department', onInput: (e) => (f.dept = e.target.value) });
+    const body = h('div', {}, dl('dldept', DEPTS),
+      h('div', { class: 'tgrid' }, field('First name', first), field('Last name', last)),
+      kind === 'cast' ? field('Character', ch) : h('div', { class: 'tgrid' }, field('Job', job), field('Department', dept)),
+      field('Phone', phone),
+      h('div', { class: 'hint' }, 'They are added to your People list, put on this project, and added to this call sheet.'),
+      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: save }, 'Add them'),
+        h('a', { class: 'lnk', onClick: () => { const c = $('.shade'); if (c) c.remove(); } }, 'Cancel')));
+    async function save() {
+      if (!f.first.trim() && !f.last.trim()) return toast('Give them a name first.');
+      const dpt = kind === 'cast' ? 'Cast' : (f.dept.trim() || 'Other');
+      const pos = kind === 'cast' ? 'Actor' : (f.position.trim() || 'Crew');
+      const r = await api('personSave', { first: f.first.trim(), mi: f.mi.trim(), last: f.last.trim(), phone: f.phone.trim(), jobs: [{ dept: dpt, position: pos }] });
+      if (!r || !r.id) return toast((r && r.error) || 'Could not add them.');
+      await api('historyAddMany', { personId: r.id, productionIds: [proj.id], jobs: [{ dept: dpt, position: pos }] });
+      if (kind === 'cast') S.data.cast.push({ first: f.first.trim(), mi: f.mi.trim(), last: f.last.trim(), character: f.character.trim(), status: 'W', call: '', phone: f.phone.trim() });
+      else S.data.crew.push({ dept: dpt, position: pos, first: f.first.trim(), mi: f.mi.trim(), last: f.last.trim(), call: '', phone: f.phone.trim() });
+      S.data.newPeople = (S.data.newPeople || []).filter((x) => x.last !== f.last.trim() || x.first !== f.first.trim());
+      await api('csSave', proj.id, S.date, S.data);
+      people = (await api('peopleAll', {})) || [];
+      const c = $('.shade'); if (c) c.remove();
+      drawLeft(); prev(); toast('Added.');
+    }
+    modal(kind === 'cast' ? 'Add a cast member' : 'Add a crew member', body);
+  }
+  const addPersonBtn = (kind) => h('div', { class: 'btns', style: { marginTop: '8px' } },
+    h('button', { class: 'ob2 sm', onClick: () => addPersonHere(kind) }, kind === 'cast' ? '+ New cast member' : '+ New crew member'),
+    h('span', { class: 'hint' }, 'Adds them to People and to this project too.'));
 
   const left = h('div', { class: 'csleft' }); const right = h('div', { class: 'csright' });
   // Anyone put on the project after this sheet was saved. The sheet keeps what you typed, so
@@ -74,7 +136,7 @@ async function pageMakeSheet() {
         h('button', { class: 'go sm', onClick: addNewPeople }, 'Add them'),
         h('a', { class: 'lnk', onClick: () => { S.data.newPeople = []; drawLeft(); } }, 'Not now')));
   };
-  const drawLeft = () => { left.replaceChildren(h('div', { class: 'tabs' }, CS_TABS.map(([k, t]) => h('button', { class: 'tab' + (k === S.tab ? ' on' : ''), onClick: () => { S.tab = k; drawLeft(); } }, t))), h('div', { class: 'csbody' }, newBanner(), panes[S.tab]())); };
+  const drawLeft = () => { setTimeout(maybeAutoFill, 0); left.replaceChildren(h('div', { class: 'tabs' }, CS_TABS.map(([k, t]) => h('button', { class: 'tab' + (k === S.tab ? ' on' : ''), onClick: () => { S.tab = k; drawLeft(); } }, t))), h('div', { class: 'csbody' }, newBanner(), panes[S.tab]())); };
   right.append(h('div', { class: 'pvbar' }, h('button', { class: 'ob2 sm', title: 'Previous page', onClick: () => go2(-1) }, '\u2039'), pager, h('button', { class: 'ob2 sm', title: 'Next page', onClick: () => go2(1) }, '\u203a'), h('span', { class: 'sp' }), h('button', { class: 'ob2 sm', title: 'Zoom out', onClick: () => zoom(1 / 1.15) }, '\u2212'), h('button', { class: 'ob2 sm', onClick: () => zoom(0) }, 'Fit'), h('button', { class: 'ob2 sm', title: 'Zoom in', onClick: () => zoom(1.15) }, '+')), h('div', { class: 'pvwrap' }, frame));
 
   const reload = async (date) => { if (timer) { clearTimeout(timer); timer = null; await api('csSave', proj.id, S.date, S.data); } S.date = date; localStorage.setItem('cs_date_' + proj.id, date); S.data = await api('csGet', proj.id, date); S.cur = 1; drawLeft(); prev(); drawHead(); };
