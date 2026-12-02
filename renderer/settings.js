@@ -18,6 +18,7 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
   const LN = [['kinds', 'Location kinds'], ['tagsPlaces', 'Location tags'], ['tagsPeople', 'People tags'], ['jobs', 'Jobs'], ['depts', 'Departments']];
   const listBox = h('div', { class: 'lcols' });
   const picked = new Map(LN.map(([k]) => [k, new Set()]));
+  K.lists ||= { custom: {} };
   K.lsort ||= {};
   const label = (k, x) => (k === 'jobs' ? x.replace(/^\|/, '').replace('|', ' \u00b7 ') : x);
 
@@ -28,45 +29,59 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
     toast(r.touched ? `${what}. Changed on ${plural(r.touched, 'entry', 'entries')}.` : what + '.');
   }
   function renameTag(k, x) {
+    let close;
     const inp = h('input', { value: label(k, x), style: { width: '100%' } });
-    const body = h('div', {}, h('label', {}, 'New wording'), inp,
+    const save = async () => { const v = inp.value.trim(); close(); if (v && v !== label(k, x)) await retag(k, x, k === 'jobs' ? '|' + v : v, 'Renamed'); };
+    const body = h('div', {}, h('label', {}, 'New wording'), h('div', {}, inp),
       h('div', { class: 'hint', style: { marginTop: '6px' } }, 'Everything already using this word is changed to the new one. If something already uses the new word, the two are merged.'),
-      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { const v = inp.value.trim(); const c = $('.shade'); if (c) c.remove(); if (v && v !== label(k, x)) await retag(k, x, k === 'jobs' ? '|' + v : v, 'Renamed'); } }, 'Rename'),
-        h('a', { class: 'lnk', onClick: () => { const c = $('.shade'); if (c) c.remove(); } }, 'Cancel')));
-    modal('Rename', body);
+      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: save }, 'Rename'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')));
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+    close = modal('Rename', body);
     setTimeout(() => inp.select(), 30);
   }
   function mergeTags(k) {
     const chosen = [...picked.get(k)];
     if (chosen.length < 2) return toast('Tick two or more first.');
+    let close;
     const sel = h('select', { style: { width: '100%' } }, chosen.map((x) => h('option', { value: x }, label(k, x))));
-    const body = h('div', {}, h('div', { class: 'sub' }, `Fold ${plural(chosen.length, 'entry', 'entries')} into one. Keep which wording?`), sel,
+    const body = h('div', {}, h('div', { class: 'sub' }, `Fold ${plural(chosen.length, 'entry', 'entries')} into one. Keep which wording?`), h('div', {}, sel),
       h('div', { class: 'hint', style: { marginTop: '6px' } }, 'Everything using the others is changed to the one you keep. This cannot be undone from here.'),
-      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { const keep = sel.value; const c = $('.shade'); if (c) c.remove(); await retag(k, chosen.filter((x) => x !== keep), keep, 'Merged'); } }, 'Merge'),
-        h('a', { class: 'lnk', onClick: () => { const c = $('.shade'); if (c) c.remove(); } }, 'Cancel')));
-    modal('Merge entries', body);
+      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { const keep = sel.value; close(); await retag(k, chosen.filter((x) => x !== keep), keep, 'Merged'); } }, 'Merge'),
+        h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')));
+    close = modal('Merge entries', body);
   }
 
   const drawLists = () => {
     listBox.replaceChildren(...LN.map(([k, title]) => {
       const dir = K.lsort[k] === 'desc' ? -1 : 1;
-      const items = ((K.lists.custom || {})[k] || []).slice().sort((a, b) => label(k, a).localeCompare(label(k, b)) * dir);
+      const cnt = (K.lists.counts || {})[k] || {};
+      // Everything in this book: words typed into the list, and words actually in use on
+      // locations, jobs or people. A word only in use still needs renaming and merging.
+      const items = [...new Set([...((K.lists.custom || {})[k] || []), ...((K.lists.used || {})[k] || [])])]
+        .sort((a, b) => (K.lsort[k] === 'most' ? (cnt[b] || 0) - (cnt[a] || 0) || label(k, a).localeCompare(label(k, b)) : label(k, a).localeCompare(label(k, b)) * dir));
       const sel = picked.get(k);
+      // The merge button is a lasting element whose label is updated in place. Rebuilding the
+      // column on every tick would pull the checkbox out from under the pointer mid-click.
+      const mbtn = h('button', { class: 'ob2 sm lmg', onClick: () => mergeTags(k) }, 'Merge');
+      const sync = () => { mbtn.textContent = `Merge ${sel.size}`; mbtn.style.display = sel.size > 1 ? '' : 'none'; };
       const add = h('input', { placeholder: 'Add', onKeyDown: async (e) => { if (e.key !== 'Enter') return; const v = e.target.value.trim(); if (!v) return; await listAdd(k, k === 'jobs' ? '|' + v : v); e.target.value = ''; drawLists(); } });
       const body = items.length ? items.map((x) => h('div', { class: 'lrow' },
-        h('input', { type: 'checkbox', checked: sel.has(x) ? true : null, onChange: (e) => { if (e.target.checked) sel.add(x); else sel.delete(x); drawLists(); } }),
+        h('input', { type: 'checkbox', checked: sel.has(x) ? true : null, onChange: (e) => { if (e.target.checked) sel.add(x); else sel.delete(x); sync(); } }),
         h('span', { class: 'lw', title: 'Click to rename', onClick: () => renameTag(k, x) }, label(k, x)),
-        h('button', { class: 'trash', title: 'Remove from this list', onClick: async () => { await api('listRemove', k, x); await loadLists(); sel.delete(x); drawLists(); } }, '\u00d7')))
-        : [h('div', { class: 'hint' }, 'Nothing added yet.')];
+        cnt[x] ? h('span', { class: 'lct', title: plural(cnt[x], 'use', 'uses') }, String(cnt[x])) : null,
+        cnt[x] ? null : h('button', { class: 'trash', title: 'Remove from this list', onClick: async () => { await api('listRemove', k, x); await loadLists(); sel.delete(x); drawLists(); } }, '\u00d7')))
+        : [h('div', { class: 'hint' }, 'Nothing here yet.')];
+      sync();
       return h('div', { class: 'lcol' },
         h('div', { class: 'lhead' }, h('b', {}, title),
-          h('a', { class: 'lnk', title: 'Sort the other way', onClick: () => { K.lsort[k] = dir === 1 ? 'desc' : 'asc'; drawLists(); } }, dir === 1 ? 'A\u2013Z' : 'Z\u2013A')),
-        add,
-        sel.size > 1 ? h('button', { class: 'ob2 sm', style: { margin: '6px 0' }, onClick: () => mergeTags(k) }, `Merge ${sel.size}`) : null,
+          h('a', { class: 'lnk', title: 'Change the order', onClick: () => { K.lsort[k] = K.lsort[k] === 'asc' || !K.lsort[k] ? 'desc' : K.lsort[k] === 'desc' ? 'most' : 'asc'; drawLists(); } },
+            K.lsort[k] === 'desc' ? 'Z\u2013A' : K.lsort[k] === 'most' ? 'Most used' : 'A\u2013Z')),
+        add, mbtn,
         h('div', { class: 'lbody' }, ...body));
     }));
   };
   drawLists();
+  loadLists().then(drawLists);   // people tags only arrive once the book is unlocked
   const alw = h('input', { type: 'checkbox', checked: alwaysSave() ? true : null, onChange: (e) => localStorage.setItem('always_save', e.target.checked ? '1' : '0') });
   const sec = (title, sub, ...kids) => h('div', { class: 'card sset' }, h('h3', {}, title), sub ? h('div', { class: 'hint', style: { marginBottom: '8px' } }, sub) : null, ...kids);
   const reset = h('button', { class: 'ob2 sm', onClick: async () => { if (!(await confirmBox('Reset all settings?', 'This puts the look, saving choices and table column layouts back the way they were at the start. Your people, projects, locations, password, backups and My lists stay as they are.', 'Reset settings', 'Cancel'))) return;
@@ -99,9 +114,76 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
     pass: () => [sec('Password and recovery key', null, pwBox)],
     lists: () => [sec('My lists', 'Kinds, tags, jobs and departments you have added. Click a word to rename it everywhere it is used, tick two or more to merge them, or remove one you typed by mistake. Drag the edge of a column to widen it.', listBox)],
     apps: () => [sec('Your other apps', 'All EF apps share one people book, so a person you add in one shows up in the others.', ...apps.map((a) => h('div', { class: 'pl' }, h('span', { class: 'dot ' + (a.found ? '' : 'amber') }), h('div', { class: 't' }, h('b', {}, a.name), h('span', { class: 'p' }, a.found ? 'Found on this PC' : 'Not found on this PC')), a.found ? h('a', { onClick: () => api('openApp', a.path) }, 'Open') : h('a', { onClick: () => api('openUrl', a.page) }, 'Get it'))))],
-    about: () => [sec('About', null, h('div', { class: 'head' }, h('img', { src: 'logo.png', style: { height: '54px' } }), h('div', {}, h('h3', {}, 'EF Komanda'), h('div', { class: 'hint' }, `Version ${about.version}  ·  Made by Eyal Filkovsky`))),
-        h('p', { class: 'sub' }, 'EF Komanda is a free crew and locations book for film and video people. It keeps everything on your PC. No server. No account.'),
-        h('div', { class: 'btns', style: { marginTop: 0 } }, link('https://www.eyalf.com', 'eyalf.com'), h('a', { onClick: () => api('showData') }, 'Show my data file'), h('a', { onClick: whatsNew }, 'What is new'), h('a', { onClick: reportProblem }, 'Report a problem')), h('div', { class: 'hint', style: { marginTop: '6px' } }, about.file))] };
+    about: () => {
+      const grp = (title, lines) => h('div', { class: 'abgrp' }, h('h4', {}, title), h('ul', { class: 'ab' }, lines.map((t) => h('li', {}, t))));
+      return [
+        sec('About', null, h('div', { class: 'head' }, h('img', { src: 'logo.png', style: { height: '54px' } }), h('div', {}, h('h3', {}, 'EF Komanda'), h('div', { class: 'hint' }, `Version ${about.version}  \u00b7  Made by Eyal Filkovsky`))),
+          h('p', { class: 'sub' }, 'A free crew, cast and locations book for people who make films. Everything lives on your own computer. There is no server, no account and no subscription, and there never will be.'),
+          h('div', { class: 'btns', style: { marginTop: 0 } }, link('https://www.eyalf.com', 'eyalf.com'), h('a', { onClick: () => api('showData') }, 'Show my data file'), h('a', { onClick: whatsNew }, 'What is new'), h('a', { onClick: () => checkUpdatesBox() }, 'Check for updates'), h('a', { onClick: reportProblem }, 'Report a problem')),
+          h('div', { class: 'hint', style: { marginTop: '6px' } }, about.file)),
+
+        sec('What it does', null,
+          grp('People', [
+            'Your whole crew and cast in one book, with phone, email, photo and the jobs each person does.',
+            'Every person carries their history: which productions, which role, which days, so you can see who you have worked with and how often.',
+            'Find people by job, department, tag or anything typed about them.',
+            'Spot the same person entered twice and join the two records together.',
+            'Bring people in from a spreadsheet, a CSV or a phone contact card, and send them back out the same way.',
+          ]),
+          grp('Projects', [
+            'A production holds its shoot days, its crew and cast, its locations and what each is costing.',
+            'Day rates and totals per person and per project, so a budget line is a lookup rather than a guess.',
+            'Export the shoot days to a calendar file that Outlook, Apple Calendar or Google Calendar will read.',
+          ]),
+          grp('Call sheets', [
+            'Build a call sheet for any shoot day. Crew, cast and locations arrive already filled in from the project.',
+            'Sunrise, sunset, the weather and the nearest hospital are worked out from the location and the date.',
+            'Scenes, call times, parking, safety notes, and a live preview of the printed page as you type.',
+            'Three paper sizes and three layouts, including a big-print one for people reading it on set.',
+            'Save as PDF or Word, or send it to the whole unit with a copy to yourself.',
+            'Copy a day to make the next one, so day two takes a minute rather than an hour.',
+          ]),
+          grp('Credits', [
+            'End credits built from the people who actually worked on the production, in billing order, with their real titles.',
+            'A cast and crew list in the order and wording IMDb expects, ready to paste into a submission.',
+            'Design the roll on screen: your own fonts, colours, card order and shape, from 16:9 to 9:16 to square.',
+            'Send the roll to your editor as a file they can still edit on the timeline - Final Cut Pro XML or OpenTimelineIO - or export plain text or a picture.',
+          ]),
+          grp('Locations', [
+            'Addresses, parking, access notes, photos and who to call, with the owner or manager attached to the place.',
+            'See a location on a map before you send the unit there.',
+            'Which productions have used a place, and how many days.',
+          ])),
+
+        sec('Safety and privacy', 'What keeps a book full of other people\u2019s phone numbers out of trouble.',
+          grp('Your data stays yours', [
+            'Everything is in one file on your computer. Nothing is uploaded, and EF Komanda has no server to upload it to.',
+            'No account, no sign-in, no telemetry, no adverts, nothing counting what you do.',
+            'The only time anything leaves your PC is when you ask: looking up an address, the weather or the nearest hospital, checking for an update, or sending an email you wrote. Each is a button you press.',
+          ]),
+          grp('The private half of the book', [
+            'Pay rates, addresses, union status and personal notes are encrypted with AES-256-GCM and unlocked by your password.',
+            'The password is turned into a key with scrypt and is never stored, so nobody - including the app - can read the private part without it.',
+            'A printed recovery key is made once, at setup, as the only way back in if the password is lost.',
+            'Lock the book from the menu or let it lock itself; the private fields go dark and the rest keeps working.',
+          ]),
+          grp('Not losing the work', [
+            'Backups run on a schedule, when the app starts and when it closes, to as many folders as you like.',
+            'Every backup is encrypted, verified against its own checksum after it is written, and older ones are thinned out rather than piling up.',
+            'A safety copy is taken before anything destructive, and Undo puts the book back as it was.',
+            'The book can be moved to another folder - a NAS, a synced drive - and the other EF tools follow it.',
+          ])),
+
+        sec('Where this is going', null,
+          h('p', { class: 'sub' }, 'EF Komanda is the middle of a set of tools, not the whole of it. The crew book is the part everything else leans on.'),
+          grp('In the works', [
+            'EF Wrangler, for DITs on set: offloads with checksums that prove the copy matches the card, and reports you can hand to production. In development.',
+            'EF Image Tool converts and resizes whole folders of photos on your PC, offline.',
+            'A pro option later on, with a phone app and a web page that stay in step with the desktop, for people who want their book on set in their pocket. The free desktop app stays free and stays working with no internet.',
+          ]),
+          h('p', { class: 'hint' }, 'Suggestions are welcome and get read. Report a problem is above, or write from eyalf.com.'))];
+    } };
+
   const TABS = [['me', 'My profile'], ['look', 'Look and saving'], ['pc', 'This computer'], ['pass', 'Password'], ['lists', 'My lists'], ['apps', 'Other apps'], ['about', 'About']];
   const body = h('div', { class: 'scroll' }); const tabs = h('div', { class: 'tabs' });
   const show = (k) => { K.stab = k; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === k)); body.replaceChildren(...T[k]()); if (k === 'me') profileTab(sec).then((n) => { if (K.stab === 'me') body.replaceChildren(...n); }); };

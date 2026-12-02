@@ -314,5 +314,14 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible,select:focus-visib
 .lbody{margin-top:6px;max-height:320px;overflow:auto}
 .lrow{display:flex;align-items:center;gap:6px;padding:3px 2px;border-radius:4px}
 .lrow:hover{background:rgba(255,255,255,.05)}
+.lcol .lmg{margin:6px 0;width:100%}
+.lrow input[type=checkbox]{width:auto;flex:0 0 auto;min-width:0;padding:0;margin:0;accent-color:var(--accent)}
 .lrow .lw{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;font-size:12.5px}
 .lrow .lw:hover{text-decoration:underline;text-decoration-style:dotted}
+
+/* About: grouped feature lists */
+.abgrp{margin:10px 0 14px}
+.abgrp h4{margin:0 0 5px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+ul.ab{margin:0;padding-left:18px}
+ul.ab li{margin:3px 0;font-size:13px;color:var(--soft);line-height:1.45}
+.lrow .lct{flex:0 0 auto;font-size:10.5px;color:var(--mute);background:rgba(255,255,255,.07);border-radius:9px;padding:0 6px;min-width:18px;text-align:center}

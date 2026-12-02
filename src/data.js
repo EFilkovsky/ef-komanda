@@ -198,7 +198,16 @@ function listsGet() {
   // Tags live in the encrypted profile blobs. Reading those directly is far cheaper than
   // building a full row for every person just to read one field off each.
   if (state.dk) used.tagsPeople = [...new Set(core.allPrivOf('profile').flatMap((x) => (x.v && x.v.tags) || []))];
-  return { custom, used };
+  // How many things actually carry each word, so My lists can say what a rename would touch
+  // and can tell a word in use from one that was only ever typed into the list.
+  const counts = {};
+  const tally = (k, rows) => { const m = (counts[k] = {}); for (const v of rows) if (v) m[v] = (m[v] || 0) + 1; };
+  tally('kinds', q("SELECT type FROM locations WHERE type<>''").map((r) => r.type));
+  tally('tagsPlaces', q("SELECT tags FROM locations WHERE tags<>''").flatMap((r) => r.tags.split(',').map((x) => x.trim())));
+  tally('jobs', q("SELECT dept, position FROM jobs WHERE position<>''").map((r) => (r.dept || '') + '|' + r.position));
+  tally('depts', q("SELECT dept FROM jobs WHERE dept<>''").map((r) => r.dept));
+  tally('tagsPeople', state.dk ? core.allPrivOf('profile').flatMap((x) => (x.v && x.v.tags) || []) : []);
+  return { custom, used, counts };
 }
 function listAdd(name, value) { const c = DBm.getJSON(state.db, 'user_lists', {}); c[name] = [...new Set([...(c[name] || []), String(value).trim()])].filter(Boolean); DBm.setJSON(state.db, 'user_lists', c); return { ok: true }; }
 function listRemove(name, value) { const c = DBm.getJSON(state.db, 'user_lists', {}); c[name] = (c[name] || []).filter((x) => x !== value); DBm.setJSON(state.db, 'user_lists', c); return { ok: true }; }
