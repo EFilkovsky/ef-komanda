@@ -12,6 +12,7 @@ const A = require('./apps');
 const DB = require('./db');
 const XL = require('./xlsx');
 const BK = require('./book');
+const { safeName } = require('./names');
 const { state } = core;
 
 const guard = (fn) => (...a) => { if (!state.dk && fn.needsKey) core.needKey(); return fn(...a); };
@@ -57,7 +58,7 @@ function build(ui) {
     imdbTitle: (t) => CR.imdbTitle(t),
     creditSet: (hid, patch) => D.historyUpdate(hid, patch),
     saveCredits: async (id, kind, fmt) => {
-      const proj = D.projectGet(id); const base = `${proj.name} ${kind === 'imdb' ? 'full cast and crew' : 'end credits'}`;
+      const proj = D.projectGet(id); const base = safeName(`${proj.name} ${kind === 'imdb' ? 'full cast and crew' : 'end credits'}`);
       const ext = { txt: 'txt', pdf: 'pdf', doc: 'doc' }[fmt] || 'txt';
       const file = await ui.saveFile({ defaultPath: `${base}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] }); if (!file) return { ok: false, cancelled: true };
       if (ext === 'txt') fs.writeFileSync(file, kind === 'imdb' ? CR.imdbText(id) : CR.rollText(id));
@@ -66,9 +67,9 @@ function build(ui) {
       return { ok: true, file };
     },
     creditsFlat: (id) => CR.flat(id),
-    savePng: async (name, dataUrl) => { const file = await ui.saveFile({ defaultPath: name + '.png', filters: [{ name: 'PNG', extensions: ['png'] }] }); if (!file) return { ok: false, cancelled: true }; fs.writeFileSync(file, Buffer.from(String(dataUrl).split(',')[1], 'base64')); return { ok: true, file }; },
+    savePng: async (name, dataUrl) => { const file = await ui.saveFile({ defaultPath: safeName(name) + '.png', filters: [{ name: 'PNG', extensions: ['png'] }] }); if (!file) return { ok: false, cancelled: true }; fs.writeFileSync(file, Buffer.from(String(dataUrl).split(',')[1], 'base64')); return { ok: true, file }; },
     creditsEditor: async (id, o) => {
-      const dir = await ui.pickFolder(); if (!dir) return { ok: false, cancelled: true }; const proj = D.projectGet(id); const base = require('path').join(dir, proj.name.replace(/[\\/:*?"<>|]/g, ' ') + ' credits'); const made = [];
+      const dir = await ui.pickFolder(); if (!dir) return { ok: false, cancelled: true }; const proj = D.projectGet(id); const base = require('path').join(dir, safeName(proj.name) + ' credits'); const made = [];
       if (o.fcp) { fs.writeFileSync(base + '.fcpxml', CR.fcpxml(id, o)); made.push(base + '.fcpxml'); }
       if (o.otio) { fs.writeFileSync(base + '.otio', CR.otio(id, o)); made.push(base + '.otio'); }
       if (o.txt) { fs.writeFileSync(base + ' text.txt', CR.rollText(id) + '\nFont: ' + ((o.look || {}).font || '') + '\n'); made.push(base + ' text.txt'); }
@@ -78,7 +79,7 @@ function build(ui) {
     profileGet: () => ML.profileGet(api), profileSave: (p) => ML.profileSave(api, p),
     mailRecipients: (pid, date, data) => ML.recipients(data),
     mailAttach: async (pid, date, data, o, kinds) => {
-      const os = require('os'); const path = require('path'); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'komanda-mail-')); const proj = D.projectGet(pid); const base = `${proj.name} call sheet ${date}`.replace(/[\\/:*?"<>|]/g, ' '); const files = [];
+      const os = require('os'); const path = require('path'); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'komanda-mail-')); const proj = D.projectGet(pid); const base = safeName(`${proj.name} call sheet ${date}`); const files = [];
       const html = CS.html(pid, date, data, { ...o, print: true });
       if (kinds.pdf) { const f = path.join(dir, base + '.pdf'); await ui.pdf(html, f); files.push(f); }
       if (kinds.doc) { const f = path.join(dir, base + '.doc'); fs.writeFileSync(f, html); files.push(f); }
@@ -97,7 +98,7 @@ function build(ui) {
     csCopy: (pid, from, to) => CS.copy(pid, from, to), csStudioImport: (pid, replace) => { const S = require('./sync'); const P = D.projectGet(pid); if (!P) return { ok: false, error: 'Pick a project first.' }; const r = S.callSheetDays(P.name); if (!r.found) return { ok: false, error: 'Call Sheet Studio has no project called "' + P.name + '".' }; const have = new Set(P.dayRows.map((x) => x.date)); let made = 0, skipped = 0; for (const d of r.dates) { if (!have.has(d)) D.dayAdd(pid, d, 'Call Sheet Studio'); if (CS.get(pid, d).saved && !replace) { skipped++; continue; } const x = S.callSheetDay(P.name, d, require('./names').splitName); if (x.ok) { CS.save(pid, d, { ...CS.get(pid, d), ...x.data }); made++; } } return { ok: true, made, skipped, total: r.dates.length }; }, csLookup: (pid, date, data) => CS.lookup(pid, date, data),
     csExport: async (pid, date, data, o, fmt) => {
       const proj = D.projectGet(pid); const ext = fmt === 'doc' ? 'doc' : 'pdf';
-      const file = await ui.saveFile({ defaultPath: `${proj.name} call sheet ${date}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] }); if (!file) return { ok: false, cancelled: true };
+      const file = await ui.saveFile({ defaultPath: `${safeName(proj.name)} call sheet ${date}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] }); if (!file) return { ok: false, cancelled: true };
       const html = CS.html(pid, date, data, { ...o, print: true }); if (ext === 'doc') fs.writeFileSync(file, html); else await ui.pdf(html, file); return { ok: true, file };
     },
     // backups
@@ -147,7 +148,7 @@ function build(ui) {
     daysAddMany: (pid, dates) => D.tx(() => { for (const d of dates) D.dayAdd(pid, d, 'Typed'); return { ok: true, count: dates.length }; }),
     projectIcs: async (id) => {
       const P = D.projectGet(id); if (!P.dayRows.length) return { ok: false, error: 'Add shoot days first.' };
-      const f = await ui.saveFile({ defaultPath: `${P.name} shoot days.ics`, filters: [{ name: 'Calendar file', extensions: ['ics'] }] }); if (!f) return { ok: false, cancelled: true };
+      const f = await ui.saveFile({ defaultPath: `${safeName(P.name)} shoot days.ics`, filters: [{ name: 'Calendar file', extensions: ['ics'] }] }); if (!f) return { ok: false, cancelled: true };
       const days = P.dayRows.map((d) => d.date).sort(); const runs = []; for (const d of days) { const last = runs[runs.length - 1]; const next = last && new Date(last.to + 'T12:00:00'); if (next) next.setDate(next.getDate() + 1); if (last && next.toISOString().slice(0, 10) === d) last.to = d; else runs.push({ from: d, to: d }); }
       const esc = (t) => String(t).replace(/([,;\\])/g, '\\$1'); const comp = (d) => d.replace(/-/g, ''); const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
       const out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//EF Komanda//eyalf.com//EN', 'CALSCALE:GREGORIAN'];

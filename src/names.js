@@ -18,4 +18,13 @@ function sameName(a, b) {
   const mx = key(x.mi)[0] || '', my = key(y.mi)[0] || '';
   if (mx === my) return 'exact'; if (!mx || !my) return 'initial'; return '';
 }
-module.exports = { splitName, joinName, sameName, key };
+// Windows refuses \ / : * ? " < > | in a file name, refuses a trailing dot or space, and keeps a
+// handful of device names reserved. Everything that builds a file name from a project or person
+// goes through here.
+const safeName = (s, fallback = 'Untitled') => String(s == null ? '' : s)
+  .replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim()
+  .replace(/[.\s]+$/, '')
+  .replace(/^(CON|PRN|AUX|NUL|COM\d|LPT\d)$/i, '_$1')
+  .slice(0, 120).trim() || fallback;
+
+module.exports = { splitName, joinName, sameName, key, safeName };
