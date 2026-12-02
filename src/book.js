@@ -35,9 +35,18 @@ function undoDo() {
   const u = undoInfo(); if (!u.ok) return { ok: false, error: 'Something changed after that, so Undo is not safe any more. Open a safety copy from Backups instead.' };
   const file = undo.file;
   try { state.db.pragma('wal_checkpoint(TRUNCATE)'); } catch { /* ignore */ }
+  // Same rename-into-place as a restore: never leave the book half written.
+  const tmp = state.file + '.undoing';
+  fs.copyFileSync(file, tmp);
   state.db.close();
-  for (const x of ['-wal', '-shm']) { try { fs.unlinkSync(state.file + x); } catch { /* none */ } }
-  fs.copyFileSync(file, state.file);
+  try {
+    for (const x of ['-wal', '-shm']) { try { fs.unlinkSync(state.file + x); } catch { /* none */ } }
+    fs.renameSync(tmp, state.file);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { /* none */ }
+    const back = D.open(state.dir); state.db = back.db; if (state.dk) core.loadCache();
+    return { ok: false, error: 'Undo could not be finished, so nothing was changed. ' + e.message };
+  }
   const o = D.open(state.dir); state.db = o.db; if (state.dk) core.loadCache();
   const label = undo.label; undo = null; writes++;
   return { ok: true, label };
@@ -53,7 +62,9 @@ function moveTo(folder) {
     fs.mkdirSync(folder, { recursive: true });
     state.db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);
     const t = new Database(dest, { readonly: true });
-    const a = state.db.prepare('SELECT COUNT(*) n FROM people').get().n; const b = t.prepare('SELECT COUNT(*) n FROM people').get().n; t.close();
+    let a, b;
+    try { a = state.db.prepare('SELECT COUNT(*) n FROM people').get().n; b = t.prepare('SELECT COUNT(*) n FROM people').get().n; }
+    finally { t.close(); }  // an open handle here would stop the unlink below on Windows
     if (a !== b) { fs.unlinkSync(dest); return { ok: false, error: 'The copy did not match. Nothing was changed.' }; }
     const rem = path.join(state.dir, 'komanda-remember.bin'); if (fs.existsSync(rem)) fs.copyFileSync(rem, path.join(folder, 'komanda-remember.bin'));
     D.pointerWrite(folder);

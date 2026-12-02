@@ -132,18 +132,22 @@ function placeDefault() {
   return placeAdd('EF Tools Backups', dir);
 }
 function placeRemove(id) { savePlaces(places().filter((p) => p.id !== id)); return { ok: true }; }
-function scheduleSet(s) { D.setJSON(state.db, 'backup_schedule', s); return { ok: true, ...registerTask(s) }; }
+async function scheduleSet(s) { D.setJSON(state.db, 'backup_schedule', s); return { ok: true, ...(await registerTask(s)) }; }
 
 // Windows Task Scheduler task so backups run with Komanda closed. Runs as the user, no admin.
+// Always returns a promise. It used to return a bare object on one path and a promise on the
+// other, and the caller spread the result, which quietly produced {} and threw away every error.
 function registerTask(s) {
   const sch = s || schedule();
-  if (process.platform !== 'win32' || !state.platform.exePath) return { task: 'skipped' };
+  if (process.platform !== 'win32' || !state.platform.exePath) return Promise.resolve({ task: 'skipped' });
   const args = ['/Create', '/F', '/TN', 'EF Komanda Backup', '/TR', `"${state.platform.exePath}" --backup`, '/SC', sch.freq === 'weekly' ? 'WEEKLY' : 'DAILY', '/ST', sch.time || '21:00'];
   if (sch.freq === 'weekly') args.push('/D', 'SUN');
   args.push('/RL', 'LIMITED');
-  return new Promise((res) => execFile('schtasks', args, { windowsHide: true }, (err) => {
+  // Both calls carry a timeout. Without one, a blocked or hung PowerShell never calls back, the
+  // promise never settles, and the Settings screen waits on it for ever.
+  return new Promise((res) => execFile('schtasks', args, { windowsHide: true, timeout: 15000 }, (err) => {
     // StartWhenAvailable: run at next sign-in if missed
-    if (!err) execFile('powershell', ['-NoProfile', '-Command', "$t=Get-ScheduledTask -TaskName 'EF Komanda Backup'; $t.Settings.StartWhenAvailable=$true; Set-ScheduledTask -InputObject $t | Out-Null"], { windowsHide: true }, () => res({ task: 'ok' }));
+    if (!err) execFile('powershell', ['-NoProfile', '-Command', "$t=Get-ScheduledTask -TaskName 'EF Komanda Backup'; $t.Settings.StartWhenAvailable=$true; Set-ScheduledTask -InputObject $t | Out-Null"], { windowsHide: true, timeout: 15000 }, () => res({ task: 'ok' }));
     else res({ task: 'error', taskError: String(err.message).slice(0, 200) });
   }));
 }
@@ -162,9 +166,20 @@ function restoreApply(file, secret, isRecovery) {
   const safeDir = path.join(state.dir, 'safety copies'); fs.mkdirSync(safeDir, { recursive: true });
   const safe = path.join(safeDir, 'before-restore-' + stamp() + '.db');
   state.db.pragma('wal_checkpoint(TRUNCATE)'); fs.copyFileSync(state.file, safe);
+  // Write the restored book beside the old one, then swap it in with a rename. A rename on one
+  // volume either happens or does not; writing over the live file leaves no book at all if the
+  // write dies part way through, which on Windows it can (antivirus, OneDrive, a dropped share).
+  const tmp = state.file + '.restoring';
+  fs.writeFileSync(tmp, plain);
   state.db.close();
-  for (const ext of ['', '-wal', '-shm']) { try { fs.unlinkSync(state.file + ext); } catch { /* none */ } }
-  fs.writeFileSync(state.file, plain);
+  try {
+    for (const ext of ['-wal', '-shm']) { try { fs.unlinkSync(state.file + ext); } catch { /* none */ } }
+    fs.renameSync(tmp, state.file);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { /* none */ }
+    const back = D.open(state.dir); state.db = back.db; core.loadCache();  // the old book is still there
+    throw new Error('The restore could not be finished, so nothing was changed. ' + e.message);
+  }
   const o = D.open(state.dir); state.db = o.db; state.dk = dk; state.locked = false; core.loadCache();
   return { ok: true, safety: safe };
 }
