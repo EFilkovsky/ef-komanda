@@ -84,7 +84,12 @@ async function profileTab(sec) {
   const test = h('button', { class: 'ob2', onClick: async () => { res.textContent = 'Sending a test to your email...'; const r = await api('mailTest', { ...S, user: S.user || P.email, pass: pass.value || undefined }, P.email); res.textContent = r.ok ? 'It worked. Check your inbox.' : r.error; res.style.color = r.ok ? '#6fcf97' : '#ee6a52'; } }, 'Send me a test');
   const sendbox = sec('Send from my own email', 'Optional. Komanda signs in to your email with an app password and sends for you. Nothing goes through our servers, because Komanda has none.',
     h('div', { class: 'pfrow' }, h('label', { class: 'pf', style: { width: '48%' } }, h('span', { class: 'hint' }, 'Email company'), provider), h('label', { class: 'pf', style: { width: '48%' } }, h('span', { class: 'hint' }, 'Sign-in email (if not the same as My email)'), h('input', { value: S.user || '', placeholder: P.email || '', onInput: (e) => sm({ user: e.target.value }) }))),
-    other, h('label', { class: 'pf' }, h('span', { class: 'hint' }, 'App password'), pass), hintP, h('div', { class: 'btns', style: { marginTop: '8px' } }, test), res,
+    other, h('label', { class: 'pf' }, h('span', { class: 'hint' }, 'App password'), pass), hintP, h('div', { class: 'btns', style: { marginTop: '8px' } }, test,
+      S.hasPass ? h('button', { class: 'ob2 danger', onClick: async () => {
+        if (!(await confirmBox('Disconnect your email?', 'Komanda forgets the app password and the server details. Call sheets can still be sent by opening your own email app.', 'Disconnect', 'Keep it'))) return;
+        await api('profileSave', { smtp: { clearPass: true, pass: '', provider: '', user: '', host: '', port: '' } });
+        toast('Email disconnected.'); go('settings', 'me');
+      } }, 'Disconnect this email') : null), res,
     S.canSave ? null : h('div', { class: 'hint' }, 'This computer cannot keep passwords safely, so Komanda will not save it. Type it each time.'));
   const parts = [['About me', about], ['When I send', when], ['My signature', signature], ['Send from my own email', sendbox]]; const pane = h('div', { class: 'pfpane' }); const bar = h('div', { class: 'pfsub' });
   const pick = (i) => { K.pfsub = i; [...bar.children].forEach((b, j) => b.classList.toggle('on', j === i)); pane.replaceChildren(parts[i][1]); };

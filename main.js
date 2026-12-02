@@ -37,7 +37,14 @@ const ui = {
   pickFolder: async (def) => { const r = await dialog.showOpenDialog(win, { defaultPath: def && fs.existsSync(def) ? def : app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; },
   saveFile: async (o) => { if (process.env.EF_TEST_SAVEDIR) return require("path").join(process.env.EF_TEST_SAVEDIR, require("path").basename(o.defaultPath)); const r = await dialog.showSaveDialog(win, o); return r.canceled ? null : r.filePath; },
   openUrl: (u) => { if (/^https:\/\//.test(u)) shell.openExternal(u); return { ok: true }; },
-  openMail: (u) => { if (/^mailto:/.test(u)) shell.openExternal(u); return { ok: true }; },
+  // shell.openExternal rejects when Windows has no handler for mailto:, which is common when
+  // the default "mail app" is a browser. The caller needs to know, or the user is left looking
+  // at a browser profile picker wondering what happened.
+  openMail: async (u) => {
+    if (!/^mailto:/.test(u)) return { ok: false, error: 'Not an email address.' };
+    try { await shell.openExternal(u); return { ok: true }; }
+    catch (e) { return { ok: false, error: 'Windows could not open an email app. ' + (e.message || '') }; }
+  },
   showItem: (f) => { shell.showItemInFolder(f); return { ok: true }; },
   // A data: URL caps out around 2 MB in Chromium and encodeURIComponent inflates the HTML up to
   // threefold, so a long crew list or a big cast quietly produced a truncated PDF. Load it from
@@ -62,6 +69,20 @@ const ui = {
   recent: (f) => { try { app.addRecentDocument(f); } catch { /* not on this system */ } },
   documentsDir: () => { try { return app.getPath('documents'); } catch { return null; } },
   updateInfo: () => updateState,
+  updateCheck: async () => {
+    if (process.windowsStore) return { ok: false, error: 'The Microsoft Store keeps this copy up to date.' };
+    if (!app.isPackaged) return { ok: false, error: 'Updates only work in an installed copy.' };
+    if (!updater) return { ok: false, error: 'Updates are turned off.' };
+    updateState.checking = true;
+    try {
+      const r = await updater.checkForUpdates();
+      const v = r && r.updateInfo && r.updateInfo.version;
+      if (updateState.ready) return { ok: true, ready: true, version: updateState.version };
+      if (v && v !== app.getVersion()) return { ok: true, found: true, version: v };
+      return { ok: true, found: false, version: app.getVersion() };
+    } catch (e) { return { ok: false, error: 'Could not check. ' + (e.message || 'No connection.') }; }
+    finally { updateState.checking = false; }
+  },
   updateNow: () => { if (updater && updateState.ready) { quitting = true; updater.quitAndInstall(false, true); } return { ok: true }; },
   // If the other app is already running, bring its window to the front. Otherwise start it.
   openApp: (p) => new Promise((resolve) => {
@@ -115,12 +136,12 @@ function placeFor(st) {
 function send(ch, ...a) { if (win && !win.isDestroyed()) win.webContents.send('ev', ch, ...a); }
 function buildMenu() {
   const t = [
-    { label: '&File', submenu: [{ label: 'Create &call sheet', click: () => send('goto', 'mkcs') }, { label: 'Create c&redits', click: () => send('goto', 'mkcr') }, { label: 'My &profile and signature', click: () => send('goto', 'myprofile') }, { type: 'separator' }, { label: '&New person', accelerator: 'CmdOrCtrl+N', click: () => send('new-person') }, { label: '&Import / Export', submenu: [{ label: '&Import and export people, projects and locations...', accelerator: 'CmdOrCtrl+Shift+I', click: () => send('goto', 'backups') }, { label: 'Bring in from the &old Call Sheet Studio...', click: () => send('import-studio') }] }, { label: '&Open a backup file...', click: () => send('open-backup') }, { type: 'separator' }, { label: 'E&xit', role: 'quit' }] },
+    { label: '&File', submenu: [{ label: 'Create &call sheet', click: () => send('goto', 'mkcs') }, { label: 'Create c&redits', click: () => send('goto', 'mkcr') }, { label: 'My &profile and signature', click: () => send('goto', 'myprofile') }, { type: 'separator' }, { label: '&New person', accelerator: 'CmdOrCtrl+N', click: () => send('new-person') }, { label: '&Import / Export', submenu: [{ label: '&Import and export people, projects and locations...', accelerator: 'CmdOrCtrl+Shift+I', click: () => send('goto', 'backups') }, { label: 'Bring in from the &old Call Sheet Studio...', click: () => send('import-studio') }] }, { label: '&Open a backup file...', click: () => send('open-backup') }, { type: 'separator' }, { label: '&Check for updates...', click: () => send('check-updates') }, { label: '&About EF Komanda', click: () => send('about') }, { type: 'separator' }, { label: 'E&xit', role: 'quit' }] },
     { label: '&Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { label: 'Paste without formatting', accelerator: 'CmdOrCtrl+Shift+V', role: 'pasteAndMatchStyle' }, { role: 'selectAll' }, { type: 'separator' }, { label: '&Find', accelerator: 'CmdOrCtrl+F', click: () => send('find') }] },
     { label: '&View', submenu: [{ label: 'Zoom &in', accelerator: 'CmdOrCtrl+=', click: () => ui.zoomSet(ui.zoomGet() + 0.1) }, { label: 'Zoom &out', accelerator: 'CmdOrCtrl+-', click: () => ui.zoomSet(ui.zoomGet() - 0.1) }, { label: '&Reset zoom', accelerator: 'CmdOrCtrl+0', click: () => ui.zoomSet(1) }, { type: 'separator' },
       { label: '&Full screen', accelerator: 'F11', click: () => ui.fullscreen() }, { label: 'Show or hide the &side bar', accelerator: 'CmdOrCtrl+B', click: () => send('toggle-side') }, { label: '&Command palette', accelerator: 'CmdOrCtrl+K', click: () => send('palette') }] },
     { label: '&Window', submenu: [{ role: 'minimize' }, { role: 'close', label: '&Close' }] },
-    { label: '&Help', submenu: [{ label: '&Keyboard shortcuts', accelerator: 'Shift+/', click: () => send('shortcuts') }, { label: '&What is new', click: () => send('whatsnew') }, { label: '&Report a problem...', click: () => send('report') }, { type: 'separator' }, { label: 'eyalf.com', click: () => ui.openUrl('https://www.eyalf.com') }] },
+    { label: '&Help', submenu: [{ label: '&Keyboard shortcuts', accelerator: 'Shift+/', click: () => send('shortcuts') }, { label: '&What is new', click: () => send('whatsnew') }, { label: '&Check for updates...', click: () => send('check-updates') }, { label: '&Report a problem...', click: () => send('report') }, { type: 'separator' }, { label: '&About EF Komanda', click: () => send('about') }, { label: 'eyalf.com', click: () => ui.openUrl('https://www.eyalf.com') }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(t));
 }

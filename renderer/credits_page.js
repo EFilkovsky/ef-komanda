@@ -112,12 +112,29 @@ async function pageMakeCredits() {
   page.append(createHeader({ title: 'Credits for', key, list, proj, onPick: redraw, right: [savePic, send] }),
     h('div', { class: 'crrow' }, h('span', { class: 'hint' }, 'Shape'), shapeSeg, h('span', { class: 'hint', style: { marginLeft: '14px' } }, 'Layout'), layoutSeg));
   const empty = !lines.length;
+  // Two modes, so credits live in one place. The cast-and-crew list used to be a tab inside the
+  // project, which meant two screens doing credits and a roll editor in each.
+  K.crmode = K.crmode === 'list' ? 'list' : 'roll';
+  const modeChips = h('div', { class: 'chips', style: { marginBottom: '10px' } });
+  const listBox = h('div', {});
+  const drawMode = async () => {
+    modeChips.replaceChildren(...[['roll', 'Design the roll'], ['list', 'Cast and crew list']].map(([k, t]) =>
+      h('button', { class: 'c' + (K.crmode === k ? ' on' : ''), onClick: () => { K.crmode = k; redraw(); } }, t)));
+  };
   const left = h('div', { class: 'crleft' }, empty ? h('div', { class: 'empty big' }, h('h3', {}, 'No credits yet'), h('p', {}, 'Add people to this project and tick them for the credits. They show up here.')) : stage, bar);
   const right = h('div', { class: 'crside' }, look);
+  await drawMode();
+  page.append(modeChips);
+  if (K.crmode === 'list') {
+    page.append(listBox);
+    listBox.replaceChildren(h('div', { class: 'hint', style: { marginBottom: '8px' } },
+      'Who is in the credits, what their title says, and which group they sit in. The roll above the list uses whatever you set here.'),
+      await creditsTab(proj.id, proj, { only: 'imdb' }));
+    return page;
+  }
   page.append(splitter({ left: right, right: left, key: 'credits', def: 330, min: 260, minRight: 420, side: 'left' }));
   // splitter puts the first area on the left; we want the preview on the left, so swap sides.
   const sp = page.querySelector('.split'); sp.replaceChildren(left, sp.querySelector('.splitbar'), right);
-  left.classList.remove('splitfix'); right.classList.add('splitfix'); left.classList.add('splitflex');
   function editorDialog() {
     const o = { fcp: true, otio: true, txt: true, fps: 24, size: '1920x1080' }; const cb = (k, t, sub) => h('label', { class: 'cb', style: { display: 'block', margin: '8px 0' } }, h('input', { type: 'checkbox', checked: o[k], onChange: (e) => (o[k] = e.target.checked) }), ' ' + t, h('div', { class: 'hint', style: { marginLeft: '24px' } }, sub));
     const fps = h('select', { onChange: (e) => (o.fps = Number(e.target.value)) }, [23.976, 24, 25, 29.97, 30].map((f) => h('option', { value: f, selected: f === 24 }, String(f)))); const size = h('select', { onChange: (e) => (o.size = e.target.value) }, ['1920x1080', '3840x2160', '1080x1920', '1080x1080'].map((s) => h('option', { value: s }, s.replace('x', ' by '))));

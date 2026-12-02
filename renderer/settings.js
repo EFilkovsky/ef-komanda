@@ -1,6 +1,6 @@
 // Settings and About.
 const _DON = { paypal: { n: 'PayPal', f: (a) => 'https://paypal.me/filkove' + (a ? '/' + a : '') }, venmo: { n: 'Venmo', f: (a) => 'https://venmo.com/u/EyalF' + (a ? '?txn=pay&amount=' + a : '') }, cashapp: { n: 'Cash App', f: (a) => 'https://cash.app/$EyalF' + (a ? '/' + a : '') } };
-async function pageSettings() {
+async function pageSettings(tab0) {   // tab0 lets the File menu's About item land on the right tab
   const st = K.status; const about = await api('about'); const apps = await api('otherApps');
   const look = h('div', { class: 'chips' }, [['eye', 'eyal', "Eyal's Theme"], ['l', 'light', 'Light'], ['d', 'dark', 'Dark']].map(([, k, t]) => h('button', { class: 'c' + (K.theme === k ? ' on' : ''), onClick: async () => { K.theme = k; await api('setTheme', k); applyTheme(); look.querySelectorAll('.c').forEach((c) => c.classList.toggle('on', c.textContent === t)); } }, t)));
   const pwBox = h('div', {});
@@ -38,7 +38,9 @@ async function pageSettings() {
         h('button', { class: 'ob2 sm', onClick: async () => { const r = await api('settingsImport'); if (!(await need(r))) return; const b = r.blob; if (b.app !== 'komanda') return toast('That is not a Komanda settings file.'); for (const [k, v] of Object.entries(b.local || {})) localStorage.setItem(k, v); if (b.theme) { K.theme = b.theme; await api('setTheme', b.theme); applyTheme(); } if (b.zoom) await api('zoomSet', b.zoom); applyLook(); toast('Settings loaded.'); go('settings'); } }, 'Load settings from a file'))),
       sec('Start over', 'Puts the look, saving choices and table columns back to the start. Your data is not touched.', reset),
       sec('Erase everything', 'Removes every person, project and location from this book. Because the other EF apps share this book, they lose them too. Komanda keeps a copy first, so you can press Undo right after.', h('button', { class: 'ob2 sm danger', onClick: eraseAll }, 'Erase everything...'))],
-    pc: () => [sec('Updates', 'Komanda checks for updates quietly. It never restarts by itself.', upd, h('label', { class: 'cb' }, upOff, 'Check for updates in the background')),
+    pc: () => [sec('Updates', 'Komanda checks for updates quietly. It never restarts by itself.', upd,
+      h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'ob2 sm', onClick: () => checkUpdatesBox() }, 'Check for updates now')),
+      h('label', { class: 'cb' }, upOff, 'Check for updates in the background')),
       sec('Starting up', null, h('label', { class: 'cb' }, login, 'Start Komanda when I sign in to Windows'), h('div', { class: 'hint' }, 'Off unless you turn it on. Komanda also reopens on the same screen and size it was on.')),
       sec('Where your data lives', 'One file. All EF apps share it.', h('div', { class: 'rk', style: { fontSize: '12.5px', textAlign: 'left', userSelect: 'text', margin: '4px 0' } }, about.file), h('div', { class: 'btns', style: { marginTop: 0, flexWrap: 'wrap' } }, h('button', { class: 'ob2 sm', onClick: () => api('showData') }, 'Show in Explorer'),
         h('button', { class: 'ob2 sm', onClick: async () => { if (!(await confirmBox('Move your book?', 'Komanda copies your book into the folder you pick. It checks the copy. Then it restarts and uses the copy. The old file stays put until you delete it. EF Wrangler looks in the old place, so it may ask you to find the book.', 'Pick a folder', 'Cancel'))) return; const r = await api('bookMove'); if (r.cancelled) return; if (!(await need(r))) return; modal('Book moved', h('p', { class: 'sub' }, 'Your book is now in ' + r.to + '. Komanda is restarting.')); } }, 'Move my book...'),
@@ -56,7 +58,7 @@ async function pageSettings() {
   const TABS = [['me', 'My profile'], ['look', 'Look and saving'], ['pc', 'This computer'], ['pass', 'Password'], ['lists', 'My lists'], ['apps', 'Other apps'], ['about', 'About']];
   const body = h('div', { class: 'scroll' }); const tabs = h('div', { class: 'tabs' });
   const show = (k) => { K.stab = k; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === k)); body.replaceChildren(...T[k]()); if (k === 'me') profileTab(sec).then((n) => { if (K.stab === 'me') body.replaceChildren(...n); }); };
-  TABS.forEach(([k, t]) => tabs.append(h('button', { class: 'tab', 'data-k': k, onClick: () => show(k) }, t))); show(K.stab || 'me');
+  TABS.forEach(([k, t]) => tabs.append(h('button', { class: 'tab', 'data-k': k, onClick: () => show(k) }, t))); show(tab0 || K.stab || 'me');
   const find = h('input', { placeholder: 'Search settings', style: { maxWidth: '260px', marginBottom: '6px' } });
   find.addEventListener('input', () => { const t = find.value.trim().toLowerCase(); if (!t) return show(K.stab || 'me'); tabs.querySelectorAll('.tab').forEach((x) => x.classList.remove('on'));
     const hits = []; for (const [k] of TABS) for (const n of T[k]()) if (n.textContent.toLowerCase().includes(t)) hits.push(n); body.replaceChildren(...(hits.length ? hits : [h('div', { class: 'empty' }, 'No setting like that. Try another word.')])); });

@@ -18,9 +18,10 @@ async function newProject() {
   const n = await askBox('New project', 'Project name'); if (!n) return; const r = await api('projectSave', { name: n }); if (r.ok) go('project', r.id); else toast(r.error);
 }
 async function pageProject(id, tab0) {
-  let tab = tab0 || K.ptab || 'days'; let P = await api('projectGet', id); if (!P) return h('div', { class: 'empty' }, 'Project not found.');
+  const TABS = ['days', 'people', 'places', 'pay'];
+  let tab = TABS.includes(tab0 || K.ptab) ? (tab0 || K.ptab) : 'days';   // 'credits' used to be one of these let P = await api('projectGet', id); if (!P) return h('div', { class: 'empty' }, 'Project not found.');
   const box = h('div', { class: 'scroll' }); const refresh = async () => { P = await api('projectGet', id); draw(); };
-  async function draw() { K.ptab = tab; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === tab)); box.replaceChildren(await ({ days: tDays, people: tPeople, places: tPlaces, pay: tPay, credits: tCredits }[tab])()); }
+  async function draw() { K.ptab = tab; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === tab)); box.replaceChildren(await ({ days: tDays, people: tPeople, places: tPlaces, pay: tPay }[tab])()); }
   const sumBoxes = () => h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, P.dayRows.length), h('span', {}, 'days')), h('div', { class: 'box' }, h('b', {}, new Set(P.lines.map((l) => l.person_id)).size), h('span', {}, 'people')), h('div', { class: 'box' }, h('b', {}, P.places.length), h('span', {}, 'locations')));
   let calMonth = null, calAnchor = null, synced = false;
   async function tDays() {
@@ -107,8 +108,7 @@ async function pageProject(id, tab0) {
     return h('div', {}, h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, money(c.total)), h('span', {}, 'total cost')), h('div', { class: 'box' }, h('b', {}, money(c.peopleTotal)), h('span', {}, 'people')), h('div', { class: 'box' }, h('b', {}, money(c.locationTotal)), h('span', {}, 'locations'))),
       c.depts.length || c.places.length ? tree : h('div', { class: 'empty' }, 'Nothing to add up yet. Add people with pay rates, and locations with fees.'), h('div', { class: 'hint' }, 'Click a department or job to open it. This is an estimate from the rates and days you entered.'));
   }
-  async function tCredits() { return creditsTab(id, P); }
-  const tabs = h('div', { class: 'tabs' }, [['days', 'Days'], ['people', 'People'], ['places', 'Locations'], ['pay', 'Pay'], ['credits', 'Credits']].map(([k, t]) => h('button', { class: 'tab', 'data-k': k, onClick: () => { tab = k; draw(); } }, t)));
+  const tabs = h('div', { class: 'tabs' }, [['days', 'Days'], ['people', 'People'], ['places', 'Locations'], ['pay', 'Pay']].map(([k, t]) => h('button', { class: 'tab', 'data-k': k, onClick: () => { tab = k; draw(); } }, t)));
   const kind = h('select', { onChange: async (e) => { await api('projectSave', { id, name: P.name, type: e.target.value }); } }, KINDS.map((k) => h('option', { value: k, selected: P.type === k ? true : null }, k || 'Kind not picked')));
   const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('projects') }, '‹ Projects'),
     h('div', { class: 'head' }, h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, 'Project'), h('h2', {}, P.name)), h('div', { style: { width: '170px' } }, kind),
@@ -120,10 +120,12 @@ async function pageProject(id, tab0) {
 }
 
 // ---- credits ----
-async function creditsTab(id, P) {
-  K.ctab ||= 'imdb'; const wrap = h('div', {}); const sub = h('div', { class: 'chips', style: { marginBottom: '10px' } });
+// only:'imdb' renders just the cast-and-crew list, with no sub-tabs. Create Credits uses that;
+// the roll itself is designed there, so there is no second roll editor any more.
+async function creditsTab(id, P, { only } = {}) {
+  K.ctab = only || K.ctab || 'imdb'; const wrap = h('div', {}); const sub = h('div', { class: 'chips', style: { marginBottom: '10px' } });
   const body = h('div', {});
-  async function draw() { sub.replaceChildren(...[['imdb', 'Full cast and crew list'], ['roll', 'End credits roll']].map(([k, t]) => h('button', { class: 'c' + (K.ctab === k ? ' on' : ''), onClick: () => { K.ctab = k; draw(); } }, t))); body.replaceChildren(K.ctab === 'imdb' ? await imdbView() : await rollView()); }
+  async function draw() { sub.replaceChildren(...(only ? [] : [['imdb', 'Full cast and crew list'], ['roll', 'End credits roll']].map(([k, t]) => h('button', { class: 'c' + (K.ctab === k ? ' on' : ''), onClick: () => { K.ctab = k; draw(); } }, t)))); body.replaceChildren(K.ctab === 'imdb' ? await imdbView() : await rollView()); }
   const exp = (kind) => h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'ob2 sm', onClick: async () => copyText(kind === 'imdb' ? await api('imdbText', id) : await api('rollText', id)) }, 'Copy as text'),
     ['txt', 'pdf', 'doc'].map((f) => h('button', { class: 'ob2 sm', onClick: async () => { const r = await api('saveCredits', id, kind, f); if (r.ok) toast('Saved.'); else if (!r.cancelled) toast(r.error || 'Could not save.'); } }, { txt: 'Save as text', pdf: 'Save as PDF', doc: 'Save as Word file' }[f])));
   async function imdbView() {

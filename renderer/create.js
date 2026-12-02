@@ -58,10 +58,13 @@ function splitter({ left, right, key, def = 400, min = 300, minRight = 320, side
     document.body.classList.add('resizing');
     // Measure once. Reading the element being resized on every move feeds its own change back
     // into the next calculation, which is what makes a bar drift or run backwards.
-    const r0 = wrap.getBoundingClientRect();
     const w0 = parseInt(fixed.style.width, 10) || get();
     const x0 = e.clientX;
-    const mv = (m) => apply(side === 'left' ? w0 + (m.clientX - x0) : w0 - (m.clientX - x0));
+    // Which side the resizable panel is actually on, measured rather than taken from the `side`
+    // argument. Callers pass the two panels in whichever order suits them and CSS can reorder
+    // them again, so trusting the argument got the credits bar moving the wrong way.
+    const sign = fixed.getBoundingClientRect().left < bar.getBoundingClientRect().left ? 1 : -1;
+    const mv = (m) => apply(w0 + sign * (m.clientX - x0));
     const up = () => {
       bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
       try { bar.releasePointerCapture(e.pointerId); } catch { /* already released */ }
@@ -69,7 +72,6 @@ function splitter({ left, right, key, def = 400, min = 300, minRight = 320, side
       localStorage.setItem('split_' + key, String(parseInt(fixed.style.width, 10)));
     };
     bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
-    void r0;
   });
   bar.addEventListener('dblclick', () => { localStorage.removeItem('split_' + key); apply(def); });
   if (side === 'left') wrap.append(left, bar, right); else wrap.append(left, bar, right);

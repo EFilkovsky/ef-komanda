@@ -30,7 +30,7 @@ async function shell() {
   const top = h('div', { class: 'topbar' }, h('span', { class: 'sp' }), K.status.unlocked ? h('span', { class: 'pill ok' }, 'Unlocked') : null,
     hasPw ? h('button', { class: 'ob2 sm', title: 'Lock now. Your sign in stays remembered for next time.', onClick: () => lockNow(false) }, 'Lock') : h('button', { class: 'ob2 sm', onClick: () => go('settings') }, 'Make a password'),
     hasPw ? h('button', { class: 'ob2 sm', title: 'Lock and forget my saved sign in', onClick: () => lockNow(true) }, 'Log out') : null,
-    h('button', { class: 'ob2 sm acc', title: 'EF Komanda is free. Chip in if it helps you.', onClick: () => api('openUrl', DONATE_URL) }, 'Donate'));
+    h('button', { class: 'ob2 sm acc', title: 'EF Komanda is free. Chip in if it helps you.', onClick: () => donateBox() }, 'Donate'));
   const foot = h('div', { class: 'foot' }, h('span', {}, 'EF Komanda is free. Made by Eyal Filkovsky.'), link('https://www.eyalf.com', 'eyalf.com'));
   mount(h('div', { style: { display: 'flex', width: '100%', height: '100%' } }, side, h('div', { class: 'col' }, top, h('div', { class: 'main' }), foot)));
 }

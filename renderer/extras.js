@@ -21,6 +21,31 @@ const VERSION_NOTES = [
 const SHORTCUTS = [['Ctrl+S', 'On Create Call Sheet: save PDF. On Create Credits: save picture'], ['Ctrl+E', 'On Create Call Sheet: send by email'], ['Ctrl+P', 'On Create Call Sheet: save PDF'], ['Ctrl+N', 'Add a person'], ['Ctrl+F or /', 'Search this list'], ['Ctrl+K', 'Find anything'], ['Ctrl+S', 'Save the person you are editing'], ['Ctrl+Z', 'Undo the last archive'], ['Ctrl+B', 'Show or hide the side bar'],
   ['Ctrl + and Ctrl -', 'Zoom in and out'], ['Ctrl+0', 'Reset zoom'], ['F11', 'Full screen'], ['Ctrl+Shift+V', 'Paste without formatting'], ['Esc', 'Close a box'], ['?', 'Show this list'], ['Alt+F, E, V, W, H', 'Open a menu']];
 function shortcutsSheet() { modal('Keyboard shortcuts', h('div', {}, h('div', { class: 'keys' }, SHORTCUTS.map(([k, t]) => h('div', { class: 'krow' }, h('kbd', {}, k), h('span', {}, t)))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => $('.shade') && $('.shade').remove() }, 'Close')))); }
+// Donate without leaving the app. A browser tab for a thank-you screen is a jarring exit.
+function donateBox() {
+  const amt = h('div', { class: 'chips', style: { margin: '10px 0' } });
+  let pick = 10;
+  const draw = () => amt.replaceChildren(...[5, 10, 25, 50].map((v) => h('button', { class: 'c' + (pick === v ? ' on' : ''), onClick: () => { pick = v; draw(); } }, '$' + v)));
+  draw();
+  modal('Support EF Komanda', h('div', {},
+    h('p', { class: 'sub' }, 'EF Komanda is free and always will be. There is no paid tier, no advert and no account. If it saves you an afternoon on a shoot, you can put something back.'),
+    h('label', {}, 'Amount'), amt,
+    h('div', { class: 'hint' }, 'The payment page opens in your browser, because payments cannot be taken safely inside an app like this one.'),
+    h('div', { class: 'btns', style: { marginTop: '12px' } },
+      h('button', { class: 'go', onClick: () => api('openUrl', DONATE_URL + '&amount=' + pick) }, 'Continue to payment'),
+      h('a', { class: 'lnk', onClick: () => { const c = $('.shade'); if (c) c.remove(); } }, 'Maybe later'))), { wide: false });
+}
+
+async function checkUpdatesBox() {
+  const msg = h('div', { class: 'hint' }, 'Checking...');
+  modal('Check for updates', h('div', {}, msg));
+  const r = await api('updateCheck');
+  if (!r || r.ok === false) { msg.textContent = (r && r.error) || 'Could not check.'; return; }
+  if (r.ready) { msg.replaceChildren(h('div', {}, `Version ${r.version} is downloaded and ready.`), h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => api('updateNow') }, 'Restart and update'))); return; }
+  if (r.found) { msg.textContent = `Version ${r.version} is available. It downloads in the background, and Komanda will ask before restarting.`; return; }
+  msg.textContent = `You are on the newest version (${r.version}).`;
+}
+
 function whatsNew() { modal('What is new', h('div', {}, h('ul', { class: 'wn' }, VERSION_NOTES.map((x) => h('li', {}, x))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => $('.shade') && $('.shade').remove() }, 'Close')))); }
 async function reportProblem() {
   const about = await api('about'); const box = h('textarea', { placeholder: 'What happened? What did you expect?' }); let close;
@@ -102,7 +127,7 @@ async function afterStart() {
 }
 if (window.komanda && window.komanda.on) window.komanda.on(async (ch, a) => {
   if (ch === 'new-person') go('person', 'new'); else if (ch === 'import-studio') studioImport(); else if (ch === 'goto') { if (a === 'myprofile') { K.stab = 'me'; go('settings'); } else go(a); } else if (ch === 'find') { const s = $('.page .top input'); if (s) { s.focus(); s.select(); } }
-  else if (ch === 'toggle-side') toggleSide(); else if (ch === 'palette') { if (!$('.shade')) palette(); } else if (ch === 'shortcuts') shortcutsSheet(); else if (ch === 'whatsnew') whatsNew(); else if (ch === 'report') reportProblem();
+  else if (ch === 'toggle-side') toggleSide(); else if (ch === 'palette') { if (!$('.shade')) palette(); } else if (ch === 'shortcuts') shortcutsSheet(); else if (ch === 'whatsnew') whatsNew(); else if (ch === 'report') reportProblem(); else if (ch === 'check-updates') checkUpdatesBox(); else if (ch === 'about') go('settings', 'about'); else if (ch === 'donate') donateBox();
   else if (ch === 'open-backup') restoreFlow(typeof a === 'string' ? a : undefined);
   else if (ch === 'update-ready') updateBanner(a);
   else if (ch === 'wake') { if (['people', 'projects', 'places'].includes(K.page) && !(K.guard && K.guard.dirty()) && !$('.shade')) go(K.page); }

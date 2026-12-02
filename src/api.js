@@ -174,7 +174,7 @@ function build(ui) {
     showData: () => ui.showItem(state.file),
     quit: () => ui.quit(),
     zoomGet: () => ui.zoomGet(), zoomSet: (f) => ui.zoomSet(f), fullscreen: (on) => ui.fullscreen(on), loginGet: () => ui.loginGet(), loginSet: (on) => ui.loginSet(on),
-    updateInfo: () => ui.updateInfo(), updateNow: () => ui.updateNow(),
+    updateInfo: () => ui.updateInfo(), updateCheck: () => ui.updateCheck(), updateNow: () => ui.updateNow(),
     recentAdd: (f) => { const l = (api.prefGet('recent') || []).filter((x) => x !== f); l.unshift(f); api.prefSet('recent', l.slice(0, 10)); ui.recent && ui.recent(f); return { ok: true }; },
     recentList: () => (api.prefGet('recent') || []).filter((f) => fs.existsSync(f)).map((f) => ({ file: f, name: require('path').basename(f) })),
     bookStats: () => ({ people: D.q('SELECT COUNT(*) n FROM people')[0].n, projects: D.q('SELECT COUNT(*) n FROM productions')[0].n, locations: D.q('SELECT COUNT(*) n FROM locations')[0].n,
