@@ -41,7 +41,7 @@ function placeRow(p, redraw, { compact } = {}) {
     iconBtn('edit', 'Edit this location', edit), iconBtn('trash', 'Remove this location (files stay)', del));
 }
 async function pageBackups() {
-  const o = await api('backupOverview'); const page = h('div', { class: 'page' }); const sc = o.schedule;
+  const o = await api('backupOverview', true); const page = h('div', { class: 'page' }); const sc = o.schedule;
   const btnNow = h('button', { class: 'go', disabled: !o.places.length || !o.hasKey, onClick: async () => { btnNow.disabled = true; btnNow.textContent = 'Backing up...'; const r = await api('backupNow'); if (r.ok) toast('Backup saved.'); else toast(r.error || (r.results || []).map((x) => x.error).filter(Boolean)[0] || 'Backup failed.'); go('backups'); } }, 'Back up now');
   page.append(h('div', { class: 'head' }, h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, 'Backups'), h('h2', {}, 'Keep your book safe'), h('p', { class: 'sub' }, o.lastAny ? 'Last backup: ' + new Date(o.lastAny).toLocaleString() : 'No backup yet.')), btnNow),
     h('div', { class: 'scroll' }, !o.hasKey ? h('div', { class: 'note' }, 'Backups are locked with your password. Make a password in Settings first.') : null,

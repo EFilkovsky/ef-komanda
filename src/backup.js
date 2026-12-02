@@ -86,7 +86,21 @@ function testPlace(dir) {
   } catch (e) { return { ok: false, error: 'Komanda cannot save there. ' + (e.code === 'ENOENT' ? 'The folder is not reachable.' : e.message) }; }
 }
 
-async function runNow({ force = true, reason = 'now' } = {}) {
+// One backup at a time. The auto-backup on load, the "Back up now" button and the backup on
+// close can all fire together; two runs share a minute-stamped file name, both write <name>.part
+// into the same folder, and the second status write throws away the first one's results.
+// A later caller joins the run already going instead of starting a second one.
+let running = null;
+function runNow(opts = {}) {
+  if (running) return running;
+  running = doRun(opts).finally(() => { running = null; });
+  return running;
+}
+// True while a backup is in flight. Restore and Undo close the database, which would pull the
+// connection out from under a run that is already past its first await.
+const busy = () => !!running;
+
+async function doRun({ force = true, reason = 'now' } = {}) {
   const pl = places(); const st = statusMap();
   if (!pl.length) return { ok: false, error: 'Add a backup location first.' };
   const fp = fingerprint();
@@ -96,7 +110,7 @@ async function runNow({ force = true, reason = 'now' } = {}) {
   for (const p of pl) {
     try {
       fs.mkdirSync(p.path, { recursive: true });
-      const tmp = path.join(p.path, name + '.part'); fs.writeFileSync(tmp, buf);
+      const tmp = path.join(p.path, `${name}.${process.pid}.part`); fs.writeFileSync(tmp, buf);
       const back = fs.readFileSync(tmp); if (C.sha256(back) !== C.sha256(buf)) throw new Error('The copy did not match.');
       fs.renameSync(tmp, path.join(p.path, name)); prune(p.path);
       st[p.id] = { ok: true, ts: new Date().toISOString(), file: name, misses: 0 }; results.push({ id: p.id, ok: true });
@@ -105,33 +119,48 @@ async function runNow({ force = true, reason = 'now' } = {}) {
       results.push({ id: p.id, ok: false, error: e.message });
     }
   }
-  D.setJSON(state.db, 'backup_status', st);
+  D.setJSON(state.db, 'backup_status', st); forgetOverview();
   if (results.some((r) => r.ok)) D.setMeta(state.db, 'last_backup_fp', fp);
   return { ok: results.some((r) => r.ok), results, reason };
 }
 
-function overview() {
+// Can we write here? Asking the folder is enough; the old code created and deleted a probe file
+// on every call, which against a sleeping USB drive or an unreachable share blocks the whole
+// main process for as long as the operating system takes to give up.
+function reachable(dir) {
+  try { fs.accessSync(dir, fs.constants.W_OK); return true; } catch { return false; }
+}
+
+// The sidebar asks for this while the app is starting, so it has to be cheap. Each place used to
+// cost two directory listings, two stats and a probe write; on a dead network drive that is
+// seconds of a frozen window before anything is on screen. Hold the answer briefly instead.
+let overviewCache = null;
+function overview({ fresh = false } = {}) {
+  if (!fresh && overviewCache && Date.now() - overviewCache.at < 30000) return overviewCache.v;
   const st = statusMap(); const now = Date.now();
-  return { places: places().map((p) => {
-    const s = st[p.id] || {}; const last = listIn(p.path)[0]; const ts = s.ts || (last && last.date);
+  const v = { places: places().map((p) => {
+    const s = st[p.id] || {}; const files = listIn(p.path); const last = files[0]; const ts = s.ts || (last && last.date);
     const age = ts ? (now - new Date(ts).getTime()) / 864e5 : null;
-    const reach = testPlace(p.path).ok; // note: creates and removes a tiny file
+    const reach = reachable(p.path);
     let color = 'green', text = ts ? 'Saved in the folder ' + new Date(ts).toLocaleString() : 'No backup yet';
     if (!reach) { color = age != null && age > 30 ? 'red' : 'amber'; text = 'Not reachable.' + (ts ? ' Last good copy ' + Math.floor(age) + ' days ago.' : ''); }
     else if (age != null && age > 30) color = 'red'; else if (age != null && age > 7) color = 'amber';
     if (s.misses >= 2) text += ' Two or more backups were missed.';
-    return { ...p, color, text, reachable: reach, last: ts, count: listIn(p.path).length };
+    return { ...p, color, text, reachable: reach, last: ts, count: files.length };
   }), schedule: schedule(), hasKey: !!D.getMeta(state.db, 'backup_pub'), lastAny: Object.values(st).map((x) => x.ts).filter(Boolean).sort().pop() || null };
+  overviewCache = { at: Date.now(), v };
+  return v;
 }
-function placeAdd(name, dir) { const pl = places(); const id = C.uuid(); pl.push({ id, name: name || path.basename(dir) || 'Backup location', path: dir }); savePlaces(pl); return { ok: true, id }; }
-function placeChange(id, patch) { savePlaces(places().map((p) => (p.id === id ? { ...p, ...patch } : p))); return { ok: true }; }
+const forgetOverview = () => { overviewCache = null; };
+function placeAdd(name, dir) { const pl = places(); const id = C.uuid(); pl.push({ id, name: name || path.basename(dir) || 'Backup location', path: dir }); forgetOverview(); savePlaces(pl); return { ok: true, id }; }
+function placeChange(id, patch) { forgetOverview(); savePlaces(places().map((p) => (p.id === id ? { ...p, ...patch } : p))); return { ok: true }; }
 const defaultDir = () => path.join(process.env.USERPROFILE || os.homedir(), 'Documents', 'EF Tools Backups');
 function placeDefault() {
   const dir = defaultDir(); try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return { ok: false, error: 'Could not make the folder ' + dir + '. ' + e.message }; }
   const have = places().find((p) => p.path.toLowerCase() === dir.toLowerCase()); if (have) return { ok: true, id: have.id, existed: true };
   return placeAdd('EF Tools Backups', dir);
 }
-function placeRemove(id) { savePlaces(places().filter((p) => p.id !== id)); return { ok: true }; }
+function placeRemove(id) { forgetOverview(); savePlaces(places().filter((p) => p.id !== id)); return { ok: true }; }
 async function scheduleSet(s) { D.setJSON(state.db, 'backup_schedule', s); return { ok: true, ...(await registerTask(s)) }; }
 
 // Windows Task Scheduler task so backups run with Komanda closed. Runs as the user, no admin.
@@ -162,6 +191,7 @@ function restorePreview(file, secret, isRecovery) {
   db.close(); fs.unlinkSync(tmp); return out;
 }
 function restoreApply(file, secret, isRecovery) {
+  if (busy()) throw new Error('A backup is running right now. Try again in a moment.');
   const buf = fs.readFileSync(file); const { plain, dk } = openFile(buf, secret, isRecovery);
   const safeDir = path.join(state.dir, 'safety copies'); fs.mkdirSync(safeDir, { recursive: true });
   const safe = path.join(safeDir, 'before-restore-' + stamp() + '.db');
@@ -187,4 +217,4 @@ function restoreApply(file, secret, isRecovery) {
 function saveCopy(dest) { return snapshot().then((plain) => { fs.writeFileSync(dest, buildFile(plain).buf); return { ok: true }; }); }
 function isKomandaFile(file) { try { const fd = fs.openSync(file, 'r'); const b = Buffer.alloc(MAGIC.length); fs.readSync(fd, b, 0, b.length, 0); fs.closeSync(fd); return b.equals(MAGIC); } catch { return false; } }
 
-module.exports = { defaultDir, placeDefault, places, runNow, overview, placeAdd, placeChange, placeRemove, schedule, scheduleSet, registerTask, testPlace, listIn, restorePreview, restoreApply, saveCopy, isKomandaFile, buildFile, openFile, fingerprint };
+module.exports = { defaultDir, placeDefault, places, runNow, busy, overview, forgetOverview, placeAdd, placeChange, placeRemove, schedule, scheduleSet, registerTask, testPlace, listIn, restorePreview, restoreApply, saveCopy, isKomandaFile, buildFile, openFile, fingerprint };

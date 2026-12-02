@@ -102,7 +102,7 @@ function build(ui) {
       const html = CS.html(pid, date, data, { ...o, print: true }); if (ext === 'doc') fs.writeFileSync(file, html); else await ui.pdf(html, file); return { ok: true, file };
     },
     // backups
-    backupOverview: () => B.overview(), backupNow: () => B.runNow({ force: true }), backupAuto: () => B.runNow({ force: false, reason: 'auto' }),
+    backupOverview: (fresh) => B.overview({ fresh: !!fresh }), backupNow: () => B.runNow({ force: true }), backupAuto: () => B.runNow({ force: false, reason: 'auto' }),
     backupPlaceAdd: async () => { const dir = await ui.pickFolder(B.defaultDir()); if (!dir) return { ok: false, cancelled: true }; const t = B.testPlace(dir); if (!t.ok) return t; return B.placeAdd('', dir); },
     backupPlaceDefault: () => B.placeDefault(),
     backupPlaceMove: async (id) => { const dir = await ui.pickFolder(B.defaultDir()); if (!dir) return { ok: false, cancelled: true }; const t = B.testPlace(dir); if (!t.ok) return t; return B.placeChange(id, { path: dir }); },
