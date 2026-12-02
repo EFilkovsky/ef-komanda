@@ -36,10 +36,12 @@ function newRecoveryKey() {
 const cleanKey = (k) => String(k).toUpperCase().replace(/[^A-Z2-9]/g, '');
 
 // Backup key pair. The public half only locks files.
+// Async: a 3072-bit key is a random prime search and can take seconds on a slow machine. Run
+// on the thread pool it no longer freezes the window during password setup.
 function newKeyPair() {
-  const { publicKey, privateKey } = c.generateKeyPairSync('rsa', { modulusLength: 3072,
-    publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
-  return { publicKey, privateKey };
+  return new Promise((res, rej) => c.generateKeyPair('rsa', { modulusLength: 3072,
+    publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } },
+    (err, publicKey, privateKey) => (err ? rej(err) : res({ publicKey, privateKey }))));
 }
 const rsaSeal = (pub, data) => c.publicEncrypt({ key: pub, oaepHash: 'sha256' }, data);
 const rsaOpen = (priv, data) => c.privateDecrypt({ key: priv, oaepHash: 'sha256' }, data);

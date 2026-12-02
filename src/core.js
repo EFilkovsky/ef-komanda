@@ -48,13 +48,13 @@ function loadCache() {
   for (const r of rows) { try { state.cache.set(r.owner, C.openJSON(state.dk, r.enc)); } catch { /* skip unreadable */ } }
 }
 
-function setupPassword(pw) {
+async function setupPassword(pw) {
   const st = strength(pw);
   if (!st.ok) throw new Error(st.label || 'Pick a stronger password.');
   if (hasPassword()) throw new Error('A password is already set.');
   const dk = C.randomKey();
   const rk = C.newRecoveryKey();
-  const kp = C.newKeyPair();
+  const kp = await C.newKeyPair();
   const db = state.db;
   D.setJSON(db, 'wrap_pw', C.wrapKey(dk, pw));
   D.setJSON(db, 'wrap_rk', C.wrapKey(dk, C.cleanKey(rk)));
