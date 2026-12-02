@@ -2,9 +2,17 @@
 
 ## One-time setup
 
+The formatter, linter and type checker are not in `package.json`. They are deliberately left
+out so that `npm ci` keeps working in the build workflow: adding them to `package.json` without
+regenerating `package-lock.json` in the same commit makes `npm ci` fail, and the lockfile can
+only be regenerated on a machine with network access.
+
+Install them once, which updates the lockfile. Commit the lockfile change.
+
 ```sh
-npm install
+npm install -D prettier eslint typescript @types/node
 npm run format        # reformats every file once; commit this on its own
+git add package.json package-lock.json && git commit -m "Add the dev tooling"
 ```
 
 The reformat is a large, mechanical diff. Commit it by itself, with a message saying it is
