@@ -100,22 +100,121 @@ async function pageProject(id, tab0) {
     let close; close = modal(`Days for ${l.name}`, h('div', {}, P.dayRows.length ? P.dayRows.map((d, i) => h('label', { class: 'cb', style: { margin: '4px 0' } }, cbs[i], fdate(d.date))) : h('div', { class: 'hint' }, 'Add days to the project first.'),
       h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { await api('historyDays', l.id, cbs.filter((c) => c.checked).map((c) => c.dataset.d)); close(); refresh(); } }, 'Save'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))));
   }
-  async function addPerson() {
-    const people = await api('peopleAll'); const inp = h('input', { placeholder: 'Type a name' }); const list = h('div', { style: { maxHeight: '220px', overflow: 'auto', marginTop: '6px' } }); const jj = { dept: '', position: '' }; const jf = jobFields(jj, () => {}); const dept = jf.dept.querySelector('input'), pos = jf.job.querySelector('input');
-    let pick = null; let close;
-    const dr = () => { const t = inp.value.toLowerCase(); list.replaceChildren(...people.filter((p) => !t || p.search.includes(t)).slice(0, 40).map((p) => h('div', { class: 'pl', style: { cursor: 'pointer', outline: pick === p ? '1px solid var(--accent)' : 'none' }, onClick: () => { pick = p; const j = p.jobs[0]; if (j) { dept.value = j.dept; pos.value = j.position; jj.dept = j.dept; jj.position = j.position; } dr(); } }, h('div', { class: 't' }, h('b', {}, p.name), h('span', { class: 'p' }, p.jobsText))))); };
+  // Same idea as people: tick several at once, or type a brand new location.
+  async function addPlaces() {
+    const locs = (await api('locationsAll')) || [];
+    const picked = new Set();
+    const inp = h('input', { placeholder: 'Type to narrow the list' });
+    const list = h('div', { class: 'tbl', style: { maxHeight: '280px', overflow: 'auto', marginTop: '6px' } });
+    const count = h('span', { class: 'hint' });
+    const nm = h('input', { placeholder: 'Location name' }), ci = h('input', { placeholder: 'City' });
+    const st = h('input', { placeholder: 'PA', style: { maxWidth: '70px' } }), zp = h('input', { placeholder: '18503', style: { maxWidth: '90px' } });
+    bindKind(st, 'state'); bindKind(zp, 'zip'); bindKind(ci, 'city');
+    const err = h('div', { class: 'err' });
+    const nf = h('details', { style: { marginTop: '10px' } }, h('summary', { class: 'hint' }, 'Or add a location that is not in your list yet'),
+      h('div', { class: 'row', style: { marginTop: '8px' } }, nm, ci, st, zp));
+    const already = new Set((P.places || []).map((x) => x.id));
+    const shown = () => { const t = inp.value.trim().toLowerCase(); return locs.filter((l) => !t || (l.name + ' ' + (l.city || '') + ' ' + (l.address || '')).toLowerCase().includes(t)); };
+    const sync = () => { count.textContent = picked.size ? plural(picked.size, 'location') + ' ticked' : 'Nothing ticked yet'; add.textContent = picked.size > 1 ? `Add ${picked.size} locations` : 'Add'; };
+    const dr = () => {
+      const rows = shown();
+      list.replaceChildren(h('div', { class: 'hd' }, h('div', { style: { width: '34px' } }), h('div', { style: { width: '48%' } }, 'Location'), h('div', { style: { width: '52%' } }, 'Where')),
+        ...rows.map((l) => {
+          const on = already.has(l.id);
+          const cb = h('input', { type: 'checkbox', disabled: on ? true : null, checked: picked.has(l.id) ? true : null,
+            onChange: (e) => { if (e.target.checked) picked.add(l.id); else picked.delete(l.id); sync(); } });
+          return h('div', { class: 'r', style: { cursor: on ? 'default' : 'pointer', opacity: on ? '.5' : '1' },
+            onClick: (e) => { if (!on && e.target !== cb) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } } },
+            h('div', { style: { width: '34px' } }, cb),
+            h('div', { style: { width: '48%' } }, l.name, on ? h('span', { class: 'hint' }, '  already on this project') : null),
+            h('div', { style: { width: '52%' }, class: 'hint' }, [l.address, l.city, l.state].filter(Boolean).join(', ')));
+        }),
+        rows.length ? null : h('div', { class: 'tip' }, 'Nothing matches. Add a new one below.'));
+      sync();
+    };
+    const add = h('button', { class: 'go', onClick: async () => {
+      if (picked.size) { for (const lid of picked) await api('projectPlaceAdd', id, lid, 1); c(); refresh(); return toast(`Added ${plural(picked.size, 'location')}.`); }
+      if (!nm.value.trim()) { err.textContent = 'Tick a location, or type a name for a new one.'; return; }
+      const r = await api('locationSave', { name: nm.value.trim(), city: ci.value, state: st.value, zip: zp.value });
+      if (!r || !r.id) { err.textContent = (r && r.error) || 'Could not add that.'; return; }
+      await api('projectPlaceAdd', id, r.id, 1); c(); refresh();
+    } }, 'Add');
     inp.addEventListener('input', dr); dr();
-    close = modal('Add a person', h('div', {}, inp, list, h('div', { class: 'row', style: { marginTop: '8px' } }, h('div', { style: { flex: 2 } }, h('label', {}, 'Job'), jf.job), h('div', { style: { flex: 1 } }, h('label', {}, 'Department'), jf.dept)),
-      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { let pid = pick && pick.id; if (!pid) { const n = inp.value.trim(); if (!n) return toast('Pick someone or type a new name.'); const r = await api('personSave', { name: n, jobs: [{ dept: jj.dept, position: jj.position }] }); pid = r.id; }
-        const jobId = pick ? (pick.jobs.find((j) => j.dept === jj.dept && j.position === jj.position) || {}).id : null; await api('historyAdd', { personId: pid, productionId: id, jobId: jobId || null, dept: jj.dept, position: jj.position }); close(); refresh(); } }, 'Add'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))), { wide: true });
+    const c = modal('Add locations', h('div', {}, inp,
+      h('div', { class: 'row', style: { gap: '10px', marginTop: '6px', alignItems: 'baseline' } }, count,
+        h('a', { class: 'lnk', onClick: () => { for (const l of shown()) if (!already.has(l.id)) picked.add(l.id); dr(); } }, 'Tick everything shown'),
+        h('a', { class: 'lnk', onClick: () => { picked.clear(); dr(); } }, 'Clear')),
+      list, nf, err,
+      h('div', { class: 'btns' }, add, h('a', { class: 'lnk', onClick: () => c() }, 'Cancel'))), { wide: true });
+  }
+
+  // Tick as many as you like. Adding a 40-person crew one dialog at a time was the complaint,
+  // and it was a fair one.
+  async function addPerson() {
+    const people = await api('peopleAll');
+    const picked = new Set();
+    const inp = h('input', { placeholder: 'Type a name to narrow the list' });
+    const list = h('div', { class: 'tbl', style: { maxHeight: '300px', overflow: 'auto', marginTop: '6px' } });
+    const jj = { dept: '', position: '' }; const jf = jobFields(jj);
+    const count = h('span', { class: 'hint' });
+    const jobRow = h('div', { class: 'row', style: { marginTop: '8px' } },
+      h('div', { style: { flex: 2 } }, h('label', {}, 'Job'), jf.job),
+      h('div', { style: { flex: 1 } }, h('label', {}, 'Department'), jf.dept));
+    const jobNote = h('div', { class: 'hint', style: { display: 'none' } },
+      'Each person keeps their own job. Tick just one if you want to set the job here.');
+    let close;
+    const shown = () => { const t = inp.value.trim().toLowerCase(); return people.filter((p) => !t || p.search.includes(t)); };
+    const sync = () => {
+      const n = picked.size;
+      count.textContent = n ? plural(n, 'person', 'people') + ' ticked' : 'Nobody ticked yet';
+      jobRow.style.display = n > 1 ? 'none' : '';
+      jobNote.style.display = n > 1 ? '' : 'none';
+      addBtn.textContent = n > 1 ? `Add ${n} people` : 'Add';
+    };
+    const dr = () => {
+      const rows = shown();
+      list.replaceChildren(
+        h('div', { class: 'hd' }, h('div', { style: { width: '34px' } }), h('div', { style: { width: '44%' } }, 'Name'), h('div', { style: { width: '56%' } }, 'Jobs')),
+        ...rows.slice(0, 300).map((p) => {
+          const cb = h('input', { type: 'checkbox', checked: picked.has(p.id) ? true : null,
+            onChange: (e) => { if (e.target.checked) picked.add(p.id); else picked.delete(p.id); sync(); } });
+          return h('div', { class: 'r', style: { cursor: 'pointer' }, onClick: (e) => { if (e.target !== cb) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } } },
+            h('div', { style: { width: '34px' } }, cb),
+            h('div', { style: { width: '44%' } }, p.name),
+            h('div', { style: { width: '56%' }, class: 'hint' }, (p.jobs || []).map((j) => j.position || j.dept).filter(Boolean).join(', ')));
+        }),
+        rows.length > 300 ? h('div', { class: 'tip' }, `Showing the first 300 of ${rows.length}. Type to narrow it.`) : null);
+      sync();
+    };
+    const allBtn = h('a', { class: 'lnk', onClick: () => { for (const p of shown()) picked.add(p.id); dr(); } }, 'Tick everyone shown');
+    const noneBtn = h('a', { class: 'lnk', onClick: () => { picked.clear(); dr(); } }, 'Clear');
+    const addBtn = h('button', { class: 'go', onClick: async () => {
+      if (picked.size) {
+        const chosen = people.filter((p) => picked.has(p.id));
+        for (const p of chosen) {
+          const own = (p.jobs || [])[0] || {};
+          const dept = picked.size === 1 ? (jj.dept || own.dept || '') : (own.dept || '');
+          const position = picked.size === 1 ? (jj.position || own.position || '') : (own.position || '');
+          const jobId = (p.jobs || []).find((j) => j.dept === dept && j.position === position);
+          await api('historyAdd', { personId: p.id, productionId: id, jobId: (jobId && jobId.id) || null, dept, position });
+        }
+        close(); refresh(); return toast(`Added ${plural(chosen.length, 'person', 'people')} to ${P.name}.`);
+      }
+      const n = inp.value.trim();
+      if (!n) return toast('Tick somebody, or type a new name.');
+      const r = await api('personSave', { name: n, jobs: [{ dept: jj.dept, position: jj.position }] });
+      await api('historyAdd', { personId: r.id, productionId: id, jobId: null, dept: jj.dept, position: jj.position });
+      close(); refresh();
+    } }, 'Add');
+    inp.addEventListener('input', dr); dr();
+    close = modal('Add people', h('div', {}, inp,
+      h('div', { class: 'row', style: { gap: '10px', marginTop: '6px', alignItems: 'baseline' } }, count, allBtn, noneBtn),
+      list, jobRow, jobNote,
+      h('div', { class: 'btns' }, addBtn, h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))), { wide: true });
   }
   async function tPlaces() {
     const locs = await api('locationsAll'); const costs = K.status.unlocked ? await api('projectCosts', id) : null; const costOf = (pid) => costs && costs.places ? (costs.places.find((x) => x.id === pid) || { cost: {} }).cost : {};
-    return h('div', {}, sumBoxes(), h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'go sm', onClick: () => { const NEW = '__new'; const sel = h('select', {}, [...locs.map((l) => h('option', { value: l.id }, l.name + (l.city ? ', ' + l.city : ''))), h('option', { value: NEW }, '+ Add a new location')]); if (!locs.length) sel.value = NEW; let c;
-        const nm = h('input', { placeholder: 'Location name' }), st = h('input', { placeholder: 'PA', style: { maxWidth: '70px' } }), ci = h('input', { placeholder: 'City' }), zp = h('input', { placeholder: '18503', style: { maxWidth: '90px' } }); bindKind(st, 'state'); bindKind(zp, 'zip'); bindKind(ci, 'city');
-        const nf = h('div', { class: 'row', style: { marginTop: '8px' } }, nm, ci, st, zp); const err = h('div', { class: 'err' }); const sync = () => { nf.style.display = sel.value === NEW ? '' : 'none'; }; sel.addEventListener('change', sync); sync();
-        c = modal('Add a location', h('div', {}, sel, nf, err, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { let lid = sel.value; if (lid === NEW) { if (!nm.value.trim()) { err.textContent = 'Type a name for the location.'; return; } const r = await api('locationSave', { name: nm.value.trim(), city: ci.value, state: st.value, zip: zp.value }); if (!r || !r.ok) { err.textContent = (r && r.error) || 'Could not save.'; return; } lid = r.id; }
-          await api('projectPlaceAdd', id, lid, 1); c(); refresh(); } }, 'Add'), h('a', { class: 'lnk', onClick: () => c() }, 'Cancel')))); } }, '+ Add a location')),
+    return h('div', {}, sumBoxes(), h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'go sm', onClick: () => addPlaces() }, '+ Add locations')),
       P.places.length ? P.places.map((x) => { const c = costOf(x.id); return h('div', { class: 'card' }, h('div', { class: 'head', style: { marginBottom: '4px' } }, h('div', { style: { flex: 1 } }, h('b', {}, x.name), h('div', { class: 'hint' }, [x.city, x.state].filter(Boolean).join(', ') + (x.contacts.length ? '  ·  Contact: ' + x.contacts.map((k) => k.name).join(', ') : ''))),
         h('a', { onClick: () => go('place', x.lid) }, 'Open'), h('button', { class: 'trash', title: 'Remove location', onClick: async () => { if (await confirmBox('Remove this location?', `${x.name} will be taken off ${P.name}. The location stays on your Locations page.`, 'Remove')) { await api('projectPlaceRemove', x.id); refresh(); } } }, trashSvg())),
         h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Days used here'), h('input', { type: 'number', min: 1, value: x.days, onChange: async (e) => { await api('projectPlaceDays', x.id, Math.max(1, +e.target.value || 1)); } })),
