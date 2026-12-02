@@ -6,7 +6,7 @@ const NAV_ICONS = {
   projects: '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M8 5v5M16 5v5"/>',
   places: '<path d="M12 21s7-6.2 7-11.5A7 7 0 005 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   backups: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+  settings: '<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5v.2a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1A1.7 1.7 0 004.6 9a1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
   mkcs: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   mkcr: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 10h6M8 14h8"/>',
 };
@@ -47,15 +47,29 @@ function splitter({ left, right, key, def = 400, min = 300, minRight = 320, side
   // The window listeners live only while the bar is actually being dragged. They used to be
   // added once per splitter and never removed, so every visit to Create Call Sheet or Create
   // Credits left two more behind, each holding on to a page that had already been replaced.
-  bar.addEventListener('mousedown', (e) => {
-    e.preventDefault(); document.body.classList.add('resizing');
-    const mv = (m) => { const r = wrap.getBoundingClientRect(); apply(side === 'left' ? m.clientX - r.left : r.right - m.clientX); };
+  // Pointer events with capture. With plain mouse events the bar lets go the moment the pointer
+  // leaves the window - move fast and the drag is dropped, and because the mouseup is missed too
+  // the bar stays stuck to the pointer until the next click. Capture keeps every move and the
+  // release coming to this element whatever the pointer does.
+  bar.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    bar.setPointerCapture(e.pointerId);
+    document.body.classList.add('resizing');
+    // Measure once. Reading the element being resized on every move feeds its own change back
+    // into the next calculation, which is what makes a bar drift or run backwards.
+    const r0 = wrap.getBoundingClientRect();
+    const w0 = parseInt(fixed.style.width, 10) || get();
+    const x0 = e.clientX;
+    const mv = (m) => apply(side === 'left' ? w0 + (m.clientX - x0) : w0 - (m.clientX - x0));
     const up = () => {
-      window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up);
+      bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
+      try { bar.releasePointerCapture(e.pointerId); } catch { /* already released */ }
       document.body.classList.remove('resizing');
       localStorage.setItem('split_' + key, String(parseInt(fixed.style.width, 10)));
     };
-    window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+    bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+    void r0;
   });
   bar.addEventListener('dblclick', () => { localStorage.removeItem('split_' + key); apply(def); });
   if (side === 'left') wrap.append(left, bar, right); else wrap.append(left, bar, right);

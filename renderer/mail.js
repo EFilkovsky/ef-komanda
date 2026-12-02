@@ -133,12 +133,21 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
   const vbar = bar('v', 'Drag to resize. Double-click to reset.'); const hbar = bar('hz', 'Drag to resize. Double-click to reset.');
   // Same as the splitter: the window listeners exist only while a drag is in progress, so
   // reopening the Send dialog does not pile up another pair each time.
+  // onMove is handed the distance dragged since the press, not the raw pointer position, so the
+  // bar cannot feed its own movement back into the next calculation. Pointer capture keeps the
+  // drag alive when the pointer moves fast or leaves the window.
   const grab = (el, onMove, onReset) => {
-    el.addEventListener('mousedown', (e) => {
-      e.preventDefault(); document.body.classList.add('resizing');
-      const mv = (m) => onMove(m);
-      const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); document.body.classList.remove('resizing'); };
-      window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault(); el.setPointerCapture(e.pointerId); document.body.classList.add('resizing');
+      const x0 = e.clientX, y0 = e.clientY;
+      const mv = (m) => onMove(m.clientX - x0, m.clientY - y0);
+      const up = () => {
+        el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+        try { el.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+        document.body.classList.remove('resizing');
+      };
+      el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     });
     el.addEventListener('dblclick', onReset);
   };
@@ -146,8 +155,12 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
   const setLeft = (w, keep) => { w = Math.max(240, Math.min(w, 640)); sdEl.style.gridTemplateColumns = w + 'px 10px 1fr'; if (keep) localStorage.setItem(LW, String(w)); };
   const setSig = (px, keep) => { px = Math.max(40, Math.min(px, 420)); sigPrev.style.height = px + 'px'; sigPrev.style.maxHeight = 'none'; if (keep) localStorage.setItem(SH, String(px)); };
   const sdEl = h('div', { class: 'sd' });
-  grab(vbar, (e) => setLeft(e.clientX - sdEl.getBoundingClientRect().left, true), () => { localStorage.removeItem(LW); setLeft(360); });
-  grab(hbar, (e) => setSig(sigPrev.getBoundingClientRect().bottom - e.clientY, true), () => { localStorage.removeItem(SH); setSig(84); });
+  // Each bar starts from the size it had when the drag began and adds the distance moved.
+  let w0 = 0, h0 = 0;
+  vbar.addEventListener('pointerdown', () => { w0 = parseInt(sdEl.style.gridTemplateColumns, 10) || 360; });
+  hbar.addEventListener('pointerdown', () => { h0 = sigPrev.getBoundingClientRect().height || 84; });
+  grab(vbar, (dx) => setLeft(w0 + dx, true), () => { localStorage.removeItem(LW); setLeft(360); });
+  grab(hbar, (dx, dy) => setSig(h0 - dy, true), () => { localStorage.removeItem(SH); setSig(84); });
   const left = h('div', { class: 'sd-left' }, h('div', { class: 'sd-lh' }, h('div', { class: 'l' }, 'Send to'), copyMe), chips, search, h('label', { class: 'cb', style: { margin: '8px 0 4px' } }, allBox, ' Select all (skips anyone with no email)'), list, count);
   const right = h('div', { class: 'sd-right' }, h('div', { class: 'l', style: { marginBottom: '6px' } }, 'Message'), subj, ed.el, hbar, sigPrev);
   const foot = h('div', { class: 'sd-foot' }, h('div', { class: 'sd-opts' }, h('label', {}, h('span', { class: 'hint' }, 'Signature '), sigSel), cbx('Add my signature', 'addSig'), cbx('Attach PDF', 'pdf'), cbx('Attach Word', 'doc'), cbx('Hide names from each other (BCC)', 'bcc')),

@@ -20,10 +20,23 @@ function seed(pid, date) {
   d.locations = P.places.slice(0, 3).map((x) => ({ name: x.name, address: [x.city, x.state].filter(Boolean).join(', '), parking: '', notes: '' }));
   return d;
 }
+// People put on the project after this sheet was saved. The sheet keeps whatever was typed into
+// it, so they are reported rather than merged in, and the screen offers to add them.
+function missing(pid, d) {
+  const have = new Set([...(d.cast || []), ...(d.crew || [])].map((x) => N.key(fullName(x)) + '|' + N.key(x.position || '')));
+  const out = [];
+  for (const l of (D.projectGet(pid) || { lines: [] }).lines) {
+    if (l.include_credit === 0) continue;
+    if (have.has(N.key(l.name) + '|' + N.key(l.position || ''))) continue;
+    out.push({ cast: /^cast$/i.test(l.dept || ''), ...N.splitName(l.name), dept: l.dept || 'Other', position: l.position || '', phone: l.phone || '', character: l.character || '', status: 'W', call: '' });
+  }
+  return out;
+}
 function get(pid, date) {
   const r = one('SELECT data FROM callsheets WHERE production_id=? AND date=?', pid, date);
-  if (r) { const d = { ...blank(), ...JSON.parse(r.data), saved: true }; for (const k of ['cast', 'crew']) d[k] = d[k].map((x) => (x.first || x.last || !x.name) ? x : { ...N.splitName(x.name), ...x, name: undefined }); return d; }
-  return { ...seed(pid, date), saved: false };
+  if (r) { const d = { ...blank(), ...JSON.parse(r.data), saved: true }; for (const k of ['cast', 'crew']) d[k] = d[k].map((x) => (x.first || x.last || !x.name) ? x : { ...N.splitName(x.name), ...x, name: undefined }); d.newPeople = missing(pid, d); return d; }
+  const fresh = { ...seed(pid, date), saved: false };
+  return { ...fresh, newPeople: [] };
 }
 function save(pid, date, data) {
   const { saved, ...rest } = data; for (const k of ['cast', 'crew']) rest[k] = (rest[k] || []).map(({ pick, ...x }) => x); run('INSERT INTO callsheets(production_id,date,data,updated) VALUES(?,?,?,?) ON CONFLICT(production_id,date) DO UPDATE SET data=excluded.data, updated=excluded.updated', pid, date, JSON.stringify({ ...rest, seeded: true }), new Date().toISOString());
@@ -81,7 +94,11 @@ async function lookup(pid, date, data) {
   try {
     let g = []; for (const q of [loc.address, loc.name, (loc.address || '').split(',').slice(-2).join(',')].filter(Boolean)) { g = await jget('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q, format: 'json', limit: '1' })); if (g[0]) break; } if (!g[0]) return { ok: false, error: 'Could not find that address.' };
     const lat = +g[0].lat, lon = +g[0].lon; const auto = {};
-    const today = new Date().toISOString().slice(0, 10); const base = date < today ? 'https://archive-api.open-meteo.com/v1/archive?' : 'https://api.open-meteo.com/v1/forecast?';
+    // The archive service runs several days behind, so yesterday is in neither place if we pick
+    // by "is it in the past". The forecast service serves the last 90 days as well as ahead, so
+    // only genuinely old shoots go to the archive.
+    const cut = new Date(); cut.setDate(cut.getDate() - 80); const old = date < cut.toISOString().slice(0, 10);
+    const base = old ? 'https://archive-api.open-meteo.com/v1/archive?' : 'https://api.open-meteo.com/v1/forecast?';
     try { const w = await jget(base + new URLSearchParams({ latitude: lat, longitude: lon, start_date: date, end_date: date, daily: 'sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', temperature_unit: 'fahrenheit', timezone: 'auto' })); const dd = w.daily || {};
       const off = w.utc_offset_seconds, zone = w.timezone; const tm = (s) => { if (!s) return ''; const raw = String(s).slice(11, 16); try { if (zone && typeof off === 'number') { const inst = Date.parse(String(s).slice(0, 16) + ':00Z') - off * 1000; const p = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(inst)); if (/^\d\d:\d\d$/.test(p)) return p; } } catch (_) { /* use the raw time */ } return raw; }; auto.sunrise = tm((dd.sunrise || [])[0]); auto.sunset = tm((dd.sunset || [])[0]);
       if ((dd.weather_code || [])[0] != null) auto.weather = `${WX[dd.weather_code[0]] || 'Weather'}, high ${Math.round(dd.temperature_2m_max[0])}\u00b0 low ${Math.round(dd.temperature_2m_min[0])}\u00b0F` + (dd.precipitation_probability_max && dd.precipitation_probability_max[0] != null ? `, ${dd.precipitation_probability_max[0]}% rain` : ''); } catch (_) { /* weather is optional */ }
@@ -92,3 +109,4 @@ async function lookup(pid, date, data) {
   } catch (e) { return { ok: false, error: 'Could not look that up. Check your internet.' }; }
 }
 module.exports.lookup = lookup;
+module.exports.missing = missing;

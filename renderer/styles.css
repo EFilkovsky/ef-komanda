@@ -177,7 +177,20 @@ details.more2{margin-top:6px}details.more2 summary{cursor:pointer;color:var(--so
 .wn{margin:0 0 6px;padding-left:18px;font-size:13px;color:var(--soft)}.wn li{margin-bottom:6px}
 .palette input{margin-bottom:6px}
 body.dropping::after{content:'Drop the file to bring it in';position:fixed;inset:10px;border:2px dashed var(--accent);border-radius:12px;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font:600 22px Fraunces,serif;z-index:90;pointer-events:none}
-body.d-snug .r>div{padding:5px 8px}body.d-roomy .r>div{padding:11px 8px}
+/* Row spacing. This used to set the padding on list rows only, so on any screen without a list
+   - Settings, a project, a call sheet - the buttons appeared to do nothing at all. */
+body.d-snug .r>div{padding:5px 8px}body.d-comfortable .r>div{padding:8px 8px}body.d-roomy .r>div{padding:11px 8px}
+body.d-snug .hd>div{padding:4px 8px}body.d-roomy .hd>div{padding:10px 8px}
+body.d-snug input,body.d-snug select,body.d-snug textarea{padding:5px 8px}
+body.d-roomy input,body.d-roomy select,body.d-roomy textarea{padding:11px 10px}
+body.d-snug .fld,body.d-snug label{margin-bottom:4px}
+body.d-roomy .fld,body.d-roomy label{margin-bottom:12px}
+body.d-snug .card,body.d-snug .rrow,body.d-snug .sec{padding:6px 8px;gap:6px}
+body.d-roomy .card,body.d-roomy .rrow,body.d-roomy .sec{padding:14px 16px;gap:14px}
+body.d-snug .page{padding:10px 14px}
+body.d-roomy .page{padding:22px 28px}
+body.d-snug .btns{margin-top:6px;gap:6px}
+body.d-roomy .btns{margin-top:16px;gap:12px}
 body.calm *{transition-duration:0s!important;animation-duration:0s!important}
 button,.n,.c,.di,.r,.tab,.ob,.stc,a{cursor:pointer}button:disabled{cursor:default}
 @media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation-duration:0s!important}}

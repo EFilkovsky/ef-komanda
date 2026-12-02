@@ -52,7 +52,29 @@ async function pageMakeSheet() {
   async function fillAuto() { const r = await api('csLookup', proj.id, S.date, S.data); if (r && r.ok) { Object.assign(S.data.auto, r.auto); drawLeft(); changed(); } else toast((r && r.error) || 'Could not look that up. Check your internet.'); }
 
   const left = h('div', { class: 'csleft' }); const right = h('div', { class: 'csright' });
-  const drawLeft = () => { left.replaceChildren(h('div', { class: 'tabs' }, CS_TABS.map(([k, t]) => h('button', { class: 'tab' + (k === S.tab ? ' on' : ''), onClick: () => { S.tab = k; drawLeft(); } }, t))), h('div', { class: 'csbody' }, panes[S.tab]())); };
+  // Anyone put on the project after this sheet was saved. The sheet keeps what you typed, so
+  // they are offered rather than merged in behind your back.
+  const addNewPeople = async () => {
+    for (const p of S.data.newPeople || []) {
+      const { cast, ...row } = p;
+      if (cast) S.data.cast.push({ first: row.first, mi: row.mi, last: row.last, character: row.character, call: '', status: 'W', phone: row.phone });
+      else S.data.crew.push({ dept: row.dept, position: row.position, first: row.first, mi: row.mi, last: row.last, call: '', phone: row.phone });
+    }
+    const n = (S.data.newPeople || []).length; S.data.newPeople = [];
+    await api('csSave', proj.id, S.date, S.data);
+    S.data = await api('csGet', proj.id, S.date);
+    drawLeft(); prev(); toast(`Added ${plural(n, 'person', 'people')} to this call sheet.`);
+  };
+  const newBanner = () => {
+    const list = S.data.newPeople || []; if (!list.length) return null;
+    return h('div', { class: 'filled', style: { borderColor: 'var(--accent)', margin: '0 0 10px' } },
+      h('b', {}, plural(list.length, 'person', 'people') + ' added to this project since this sheet was saved'),
+      h('div', { class: 'hint' }, list.map((p) => [p.first, p.last].filter(Boolean).join(' ') + (p.position ? ' (' + p.position + ')' : '')).join(', ')),
+      h('div', { class: 'btns', style: { marginTop: '8px' } },
+        h('button', { class: 'go sm', onClick: addNewPeople }, 'Add them'),
+        h('a', { class: 'lnk', onClick: () => { S.data.newPeople = []; drawLeft(); } }, 'Not now')));
+  };
+  const drawLeft = () => { left.replaceChildren(h('div', { class: 'tabs' }, CS_TABS.map(([k, t]) => h('button', { class: 'tab' + (k === S.tab ? ' on' : ''), onClick: () => { S.tab = k; drawLeft(); } }, t))), h('div', { class: 'csbody' }, newBanner(), panes[S.tab]())); };
   right.append(h('div', { class: 'pvbar' }, h('button', { class: 'ob2 sm', title: 'Previous page', onClick: () => go2(-1) }, '\u2039'), pager, h('button', { class: 'ob2 sm', title: 'Next page', onClick: () => go2(1) }, '\u203a'), h('span', { class: 'sp' }), h('button', { class: 'ob2 sm', title: 'Zoom out', onClick: () => zoom(1 / 1.15) }, '\u2212'), h('button', { class: 'ob2 sm', onClick: () => zoom(0) }, 'Fit'), h('button', { class: 'ob2 sm', title: 'Zoom in', onClick: () => zoom(1.15) }, '+')), h('div', { class: 'pvwrap' }, frame));
 
   const reload = async (date) => { if (timer) { clearTimeout(timer); timer = null; await api('csSave', proj.id, S.date, S.data); } S.date = date; localStorage.setItem('cs_date_' + proj.id, date); S.data = await api('csGet', proj.id, date); S.cur = 1; drawLeft(); prev(); drawHead(); };
