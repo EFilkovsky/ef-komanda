@@ -1,7 +1,7 @@
 // Small helpers shared by every screen.
 // One donate link, everywhere. It goes to the donation area on the eyalf.com page for this tool.
 const DONATE_URL = 'https://www.eyalf.com/efkomanda.html#donate';
-const K = { status: null, page: 'people', param: null, theme: 'eyal', apps: [] };
+const K = { status: null, page: 'people', param: null, theme: 'eyal' };
 // Big changes get a copy of the whole book first. After one, Undo is offered (toast for the big ones, Ctrl+Z for all).
 const UNDO_LOUD = new Set(['peopleBulk', 'projectsBulk', 'locationsBulk', 'mergeMany', 'merge', 'personDelete', 'locationDelete', 'eraseEverything']);
 const UNDO_QUIET = new Set(['personSave', 'personArchive']);
@@ -219,7 +219,7 @@ async function csvImport(kind, after) {
 }
 async function exportAs(kind, fmt, ids) {
   const word = { people: 'people', locations: 'locations', projects: 'projects' }[kind];
-  const r = await api('exportFile', kind, fmt, ids && ids.length ? ids : null); if (r && r.cancelled) return; if (await need(r)) { if (fmt === 'print') return; toast(`Saved ${r.count} ${word}.`, 4000); if (r.file) K.lastExport = r.file; }
+  const r = await api('exportFile', kind, fmt, ids && ids.length ? ids : null); if (r && r.cancelled) return; if (await need(r)) { if (fmt === 'print') return; toast(`Saved ${r.count} ${word}.`, 4000); }
 }
 // ioButton(kind, after, getSelected). Shows one Import / Export button with a menu.
 function ioButton(kind, after, getSelected) {

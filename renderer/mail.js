@@ -5,9 +5,28 @@ const RT_COLORS = ['#c8412b', '#1b4f9c', '#1f7a3d', '#7a7a7a'];
 const escH = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Rich text editor: font, size, B I U S, color, align, bullets, numbers, indent, link, clear, undo, redo.
+// Anything pasted in here is stored and later written back with innerHTML, and whatever runs in
+// the renderer can reach every action on window.komanda. Drop scripts and inline handlers.
+function cleanHtml(dirty) {
+  const d = document.createElement('div'); d.innerHTML = String(dirty || '');
+  for (const el of [...d.querySelectorAll('*')]) {
+    if (/^(SCRIPT|IFRAME|OBJECT|EMBED|LINK|META|STYLE|FORM)$/.test(el.tagName)) { el.remove(); continue; }
+    for (const a of [...el.attributes]) {
+      const n = a.name.toLowerCase();
+      if (n.startsWith('on') || (/^(href|src|xlink:href)$/.test(n) && /^\s*(javascript|data(?!:image\/)|vbscript):/i.test(a.value))) el.removeAttribute(a.name);
+    }
+  }
+  return d.innerHTML;
+}
 function richEditor({ html, onChange, height = 260, dark = false }) {
-  const area = h('div', { class: 'rt-area' + (dark ? ' dark' : ''), contenteditable: 'true', style: { minHeight: height + 'px' } }); area.innerHTML = html || '';
-  const fire = () => onChange && onChange(area.innerHTML);
+  const area = h('div', { class: 'rt-area' + (dark ? ' dark' : ''), contenteditable: 'true', style: { minHeight: height + 'px' } }); area.innerHTML = cleanHtml(html);
+  area.addEventListener('paste', (e) => {
+    const t = e.clipboardData && e.clipboardData.getData('text/html');
+    if (!t) return;                       // plain text paste needs no help
+    e.preventDefault();
+    document.execCommand('insertHTML', false, cleanHtml(t));
+  });
+  const fire = () => onChange && onChange(cleanHtml(area.innerHTML));
   const cmd = (c, v) => { area.focus(); document.execCommand(c, false, v); fire(); };
   const b = (label, title, fn, style) => h('button', { class: 'rt-b', type: 'button', title, style, onMouseDown: (e) => e.preventDefault(), onClick: fn }, label);
   const sel = (opts, title, fn) => { const s = h('select', { class: 'rt-s', title, onMouseDown: () => {}, onChange: (e) => { fn(e.target.value); e.target.selectedIndex = 0; } }, h('option', { value: '' }, title), ...opts.map(([v, t]) => h('option', { value: v }, t))); return s; };
@@ -19,7 +38,7 @@ function richEditor({ html, onChange, height = 260, dark = false }) {
     b('Bullets', 'Bulleted list', () => cmd('insertUnorderedList')), b('Numbers', 'Numbered list', () => cmd('insertOrderedList')), b('Indent', 'Indent', () => cmd('indent')), b('Outdent', 'Outdent', () => cmd('outdent')),
     b('Link', 'Add a link', () => { { const sl = getSelection(); const rg = sl.rangeCount ? sl.getRangeAt(0).cloneRange() : null; askBox('Add a link', 'Web address', 'https://').then((u) => { if (u && /^https?:\/\//i.test(u)) { if (rg) { sl.removeAllRanges(); sl.addRange(rg); } cmd('createLink', u); } }); } }), b('Clear', 'Remove formatting', () => cmd('removeFormat')), b('Undo', 'Undo', () => cmd('undo')), b('Redo', 'Redo', () => cmd('redo')));
   area.addEventListener('input', fire);
-  return { el: h('div', { class: 'rt' }, bar, area), area, get html() { return area.innerHTML; }, set html(v) { area.innerHTML = v; } };
+  return { el: h('div', { class: 'rt' }, bar, area), area, get html() { return cleanHtml(area.innerHTML); }, set html(v) { area.innerHTML = cleanHtml(v); } };
 }
 // Shrink a picture so the email stays small.
 function shrinkImage(file, max = 600) {
@@ -93,7 +112,7 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
   const subj = h('input', { value: S.subject, style: { width: '100%' }, onInput: (e) => (S.subject = e.target.value) });
   const ed = richEditor({ html: S.body, height: 120, onChange: (v) => (S.body = v) });
   const sigSel = h('select', { onChange: (e) => { P.sigId = e.target.value; drawSigPrev(); } }, ...(P.sigs.length ? P.sigs : [{ id: '', name: 'Default' }]).map((s) => h('option', { value: s.id, selected: s.id === P.sigId ? true : null }, s.name)));
-  const sigPrev = h('div', { class: 'sd-sig' }); const drawSigPrev = () => { sigPrev.innerHTML = S.addSig ? sig().html : ''; sigPrev.style.display = S.addSig ? '' : 'none'; };
+  const sigPrev = h('div', { class: 'sd-sig' }); const drawSigPrev = () => { sigPrev.innerHTML = S.addSig ? cleanHtml(sig().html) : ''; sigPrev.style.display = S.addSig ? '' : 'none'; };
   const cbx = (label, k, extra) => h('label', { class: 'cb', style: { display: 'block', margin: '5px 0' } }, h('input', { type: 'checkbox', checked: S[k] ? true : null, onChange: (e) => { S[k] = e.target.checked; if (k === 'addSig') drawSigPrev(); } }), ' ' + label, extra || null);
   const how = h('div', { class: 'sd-hw' }); const drawHow = () => how.replaceChildren(h('label', { class: 'cb', title: 'Komanda saves the files, copies your message, and opens a ready email. Paste the message and drag the PDF in.' }, h('input', { type: 'radio', name: 'sdhow', checked: S.how === 'app' ? true : null, onChange: () => (S.how = 'app') }), ' Open my email app'),
     h('label', { class: 'cb', title: 'Sends the email with the PDF attached, right now.' }, h('input', { type: 'radio', name: 'sdhow', checked: S.how === 'direct' ? true : null, disabled: P.smtp && P.smtp.hasPass ? null : true, onChange: () => (S.how = 'direct') }), ' Send from my own email'), P.smtp && P.smtp.hasPass ? null : h('a', { class: 'hint', onClick: () => { close(); K.stab = 'me'; go('settings'); } }, 'Set up sending'));
