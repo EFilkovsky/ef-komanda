@@ -304,3 +304,15 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible,select:focus-visib
 .mapz{width:28px;height:28px;font-size:16px;line-height:1;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--txt);cursor:pointer}
 .mapz:hover{border-color:var(--accent)}
 .mapcred{position:absolute;right:4px;bottom:3px;font-size:10px;color:var(--mute);background:rgba(0,0,0,.45);padding:1px 5px;border-radius:4px;cursor:pointer}
+
+/* My lists: one resizable, separately sorted column per list */
+.lcols{display:flex;gap:10px;align-items:flex-start;overflow-x:auto;padding-bottom:6px}
+.lcol{flex:0 0 auto;width:210px;min-width:150px;max-width:460px;resize:horizontal;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--glass)}
+.lhead{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:6px}
+.lhead b{font-size:12px}
+.lcol input[type=text],.lcol input:not([type]){width:100%}
+.lbody{margin-top:6px;max-height:320px;overflow:auto}
+.lrow{display:flex;align-items:center;gap:6px;padding:3px 2px;border-radius:4px}
+.lrow:hover{background:rgba(255,255,255,.05)}
+.lrow .lw{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;font-size:12.5px}
+.lrow .lw:hover{text-decoration:underline;text-decoration-style:dotted}

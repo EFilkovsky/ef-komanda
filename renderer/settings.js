@@ -13,13 +13,60 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
       h('button', { class: 'ob2 sm', onClick: async () => { const pw = await askBox('New recovery key', 'Type your password to make a new key', '', 'Make key', true); if (!pw) return; const r = await api('newRecoveryKey', pw); if (!r.ok) return toast(r.error); showKey(r.recoveryKey, 'Here is your new recovery key. The old one no longer works.'); } }, 'Make a new recovery key'),
       h('button', { class: 'ob2 sm', onClick: () => lockNow(false) }, 'Lock now'), h('button', { class: 'ob2 sm', onClick: () => lockNow(true) }, 'Log out')), h('div', { class: 'hint', style: { marginTop: '8px' } }, RK_WORDS));
   }
-  const lists = h('div', { class: 'ulist' }); const LN = [['kinds', 'Location kinds'], ['tagsPlaces', 'Location tags'], ['tagsPeople', 'People tags'], ['jobs', 'Jobs'], ['depts', 'Departments']];
-  const sel = h('select', {}, LN.map(([k, t]) => h('option', { value: k }, t))); const add = h('input', { placeholder: 'Add to this list', style: { maxWidth: '200px' } });
-  const drawLists = () => { const k = sel.value; const items = ((K.lists.custom || {})[k] || []).slice().sort((a, b) => a.localeCompare(b));
-    lists.replaceChildren(...(items.length ? items.map((x) => h('span', { class: 'tag' }, x.replace(/^\|/, '').replace('|', ' · '), h('b', { class: 'x', title: 'Remove', onClick: async () => { await api('listRemove', k, x); await loadLists(); drawLists(); } }, '×'))) : [h('span', { class: 'hint' }, 'Nothing added yet.')])); };
-  const doAdd = async () => { const v = add.value.trim(); if (v) { await listAdd(sel.value, sel.value === 'jobs' ? '|' + v : v); add.value = ''; drawLists(); } };
-  add.addEventListener('keydown', (e) => e.key === 'Enter' && doAdd()); sel.addEventListener('change', drawLists); drawLists();
-  const listBox = h('div', {}, h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '4px' } }, sel, add, h('button', { class: 'ob2 sm', onClick: doAdd }, 'Add')), lists);
+  // Every list as its own column, tags underneath, each one editable, removable and mergeable.
+  // The columns can be resized and each sorted on its own.
+  const LN = [['kinds', 'Location kinds'], ['tagsPlaces', 'Location tags'], ['tagsPeople', 'People tags'], ['jobs', 'Jobs'], ['depts', 'Departments']];
+  const listBox = h('div', { class: 'lcols' });
+  const picked = new Map(LN.map(([k]) => [k, new Set()]));
+  K.lsort ||= {};
+  const label = (k, x) => (k === 'jobs' ? x.replace(/^\|/, '').replace('|', ' \u00b7 ') : x);
+
+  async function retag(k, from, to, what) {
+    const r = await api('listRetag', k, from, to);
+    if (!r || !r.ok) return toast((r && r.error) || 'Could not change that.');
+    await loadLists(); picked.get(k).clear(); drawLists();
+    toast(r.touched ? `${what}. Changed on ${plural(r.touched, 'entry', 'entries')}.` : what + '.');
+  }
+  function renameTag(k, x) {
+    const inp = h('input', { value: label(k, x), style: { width: '100%' } });
+    const body = h('div', {}, h('label', {}, 'New wording'), inp,
+      h('div', { class: 'hint', style: { marginTop: '6px' } }, 'Everything already using this word is changed to the new one. If something already uses the new word, the two are merged.'),
+      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { const v = inp.value.trim(); const c = $('.shade'); if (c) c.remove(); if (v && v !== label(k, x)) await retag(k, x, k === 'jobs' ? '|' + v : v, 'Renamed'); } }, 'Rename'),
+        h('a', { class: 'lnk', onClick: () => { const c = $('.shade'); if (c) c.remove(); } }, 'Cancel')));
+    modal('Rename', body);
+    setTimeout(() => inp.select(), 30);
+  }
+  function mergeTags(k) {
+    const chosen = [...picked.get(k)];
+    if (chosen.length < 2) return toast('Tick two or more first.');
+    const sel = h('select', { style: { width: '100%' } }, chosen.map((x) => h('option', { value: x }, label(k, x))));
+    const body = h('div', {}, h('div', { class: 'sub' }, `Fold ${plural(chosen.length, 'entry', 'entries')} into one. Keep which wording?`), sel,
+      h('div', { class: 'hint', style: { marginTop: '6px' } }, 'Everything using the others is changed to the one you keep. This cannot be undone from here.'),
+      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { const keep = sel.value; const c = $('.shade'); if (c) c.remove(); await retag(k, chosen.filter((x) => x !== keep), keep, 'Merged'); } }, 'Merge'),
+        h('a', { class: 'lnk', onClick: () => { const c = $('.shade'); if (c) c.remove(); } }, 'Cancel')));
+    modal('Merge entries', body);
+  }
+
+  const drawLists = () => {
+    listBox.replaceChildren(...LN.map(([k, title]) => {
+      const dir = K.lsort[k] === 'desc' ? -1 : 1;
+      const items = ((K.lists.custom || {})[k] || []).slice().sort((a, b) => label(k, a).localeCompare(label(k, b)) * dir);
+      const sel = picked.get(k);
+      const add = h('input', { placeholder: 'Add', onKeyDown: async (e) => { if (e.key !== 'Enter') return; const v = e.target.value.trim(); if (!v) return; await listAdd(k, k === 'jobs' ? '|' + v : v); e.target.value = ''; drawLists(); } });
+      const body = items.length ? items.map((x) => h('div', { class: 'lrow' },
+        h('input', { type: 'checkbox', checked: sel.has(x) ? true : null, onChange: (e) => { if (e.target.checked) sel.add(x); else sel.delete(x); drawLists(); } }),
+        h('span', { class: 'lw', title: 'Click to rename', onClick: () => renameTag(k, x) }, label(k, x)),
+        h('button', { class: 'trash', title: 'Remove from this list', onClick: async () => { await api('listRemove', k, x); await loadLists(); sel.delete(x); drawLists(); } }, '\u00d7')))
+        : [h('div', { class: 'hint' }, 'Nothing added yet.')];
+      return h('div', { class: 'lcol' },
+        h('div', { class: 'lhead' }, h('b', {}, title),
+          h('a', { class: 'lnk', title: 'Sort the other way', onClick: () => { K.lsort[k] = dir === 1 ? 'desc' : 'asc'; drawLists(); } }, dir === 1 ? 'A\u2013Z' : 'Z\u2013A')),
+        add,
+        sel.size > 1 ? h('button', { class: 'ob2 sm', style: { margin: '6px 0' }, onClick: () => mergeTags(k) }, `Merge ${sel.size}`) : null,
+        h('div', { class: 'lbody' }, ...body));
+    }));
+  };
+  drawLists();
   const alw = h('input', { type: 'checkbox', checked: alwaysSave() ? true : null, onChange: (e) => localStorage.setItem('always_save', e.target.checked ? '1' : '0') });
   const sec = (title, sub, ...kids) => h('div', { class: 'card sset' }, h('h3', {}, title), sub ? h('div', { class: 'hint', style: { marginBottom: '8px' } }, sub) : null, ...kids);
   const reset = h('button', { class: 'ob2 sm', onClick: async () => { if (!(await confirmBox('Reset all settings?', 'This puts the look, saving choices and table column layouts back the way they were at the start. Your people, projects, locations, password, backups and My lists stay as they are.', 'Reset settings', 'Cancel'))) return;
@@ -50,7 +97,7 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
       sec('Recent files', null, recent.length ? recent.map((r) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, r.name), h('span', { class: 'p' }, r.file)), h('a', { onClick: () => api('showFile', r.file) }, 'Show in Explorer'))) : h('div', { class: 'hint' }, 'Backups and exports you save show up here.')),
       sec('Keyboard', null, h('button', { class: 'ob2 sm', onClick: shortcutsSheet }, 'Show keyboard shortcuts'))],
     pass: () => [sec('Password and recovery key', null, pwBox)],
-    lists: () => [sec('My lists', 'Kinds, tags, jobs and departments you added. Remove one here if you typed it by mistake.', listBox)],
+    lists: () => [sec('My lists', 'Kinds, tags, jobs and departments you have added. Click a word to rename it everywhere it is used, tick two or more to merge them, or remove one you typed by mistake. Drag the edge of a column to widen it.', listBox)],
     apps: () => [sec('Your other apps', 'All EF apps share one people book, so a person you add in one shows up in the others.', ...apps.map((a) => h('div', { class: 'pl' }, h('span', { class: 'dot ' + (a.found ? '' : 'amber') }), h('div', { class: 't' }, h('b', {}, a.name), h('span', { class: 'p' }, a.found ? 'Found on this PC' : 'Not found on this PC')), a.found ? h('a', { onClick: () => api('openApp', a.path) }, 'Open') : h('a', { onClick: () => api('openUrl', a.page) }, 'Get it'))))],
     about: () => [sec('About', null, h('div', { class: 'head' }, h('img', { src: 'logo.png', style: { height: '54px' } }), h('div', {}, h('h3', {}, 'EF Komanda'), h('div', { class: 'hint' }, `Version ${about.version}  ·  Made by Eyal Filkovsky`))),
         h('p', { class: 'sub' }, 'EF Komanda is a free crew and locations book for film and video people. It keeps everything on your PC. No server. No account.'),

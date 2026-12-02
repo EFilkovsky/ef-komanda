@@ -46,7 +46,7 @@ function build(ui) {
     locationsAll: (o) => D.locationsAll(o), locationGet: (id) => D.locationGet(id), locationSave: (l) => D.locationSave(l), locationDelete: (id) => D.locationDelete(id),
     contactAdd: (o) => D.contactAdd(o), contactUpdate: (id, l, n) => D.contactUpdate(id, l, n), contactRemove: (id) => D.contactRemove(id),
     ask: (t) => D.ask(t),
-    archivedCount: () => D.archivedCount(), listsGet: () => D.listsGet(), listAdd: (n, v) => D.listAdd(n, v), listRemove: (n, v) => D.listRemove(n, v),
+    archivedCount: () => D.archivedCount(), listsGet: () => D.listsGet(), listAdd: (n, v) => D.listAdd(n, v), listRemove: (n, v) => D.listRemove(n, v), listRetag: (n, from, to) => D.listRetag(n, from, to),
     addressSuggest: (t) => ui.suggest(t),
     printHtml: (html, title) => ui.printHtml(html, title),
     lockNow: (forget) => { const r = forget ? core.lock() : core.lockKeepRemember(); return r; },

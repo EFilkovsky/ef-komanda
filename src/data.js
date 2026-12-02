@@ -203,6 +203,50 @@ function listsGet() {
 function listAdd(name, value) { const c = DBm.getJSON(state.db, 'user_lists', {}); c[name] = [...new Set([...(c[name] || []), String(value).trim()])].filter(Boolean); DBm.setJSON(state.db, 'user_lists', c); return { ok: true }; }
 function listRemove(name, value) { const c = DBm.getJSON(state.db, 'user_lists', {}); c[name] = (c[name] || []).filter((x) => x !== value); DBm.setJSON(state.db, 'user_lists', c); return { ok: true }; }
 
+// Rename a value, or fold several into one, everywhere it is actually used - not just in the
+// list of suggestions. Renaming only the suggestion would leave the old word on every location
+// and person still carrying it, which is worse than not offering a rename at all.
+function listRetag(name, from, to) {
+  const olds = (Array.isArray(from) ? from : [from]).map((x) => String(x).trim()).filter(Boolean);
+  const dest = String(to || '').trim();
+  if (!olds.length || !dest) return { ok: false, error: 'Nothing to change.' };
+  const set = new Set(olds);
+  let touched = 0;
+  tx(() => {
+    // the suggestion list itself
+    const c = DBm.getJSON(state.db, 'user_lists', {});
+    c[name] = [...new Set((c[name] || []).map((x) => (set.has(x) ? dest : x)))].filter(Boolean);
+    DBm.setJSON(state.db, 'user_lists', c);
+
+    if (name === 'kinds') {
+      for (const o of olds) touched += run('UPDATE locations SET type=?, change_no=change_no+1 WHERE type=?', dest, o).changes;
+    } else if (name === 'tagsPlaces') {
+      for (const r of q("SELECT id, tags FROM locations WHERE tags<>''")) {
+        const parts = r.tags.split(',').map((x) => x.trim()).filter(Boolean);
+        if (!parts.some((x) => set.has(x))) continue;
+        const next = [...new Set(parts.map((x) => (set.has(x) ? dest : x)))].join(', ');
+        run('UPDATE locations SET tags=?, change_no=change_no+1 WHERE id=?', next, r.id); touched++;
+      }
+    } else if (name === 'depts') {
+      for (const o of olds) { touched += run('UPDATE jobs SET dept=? WHERE dept=?', dest, o).changes; run('UPDATE history SET dept=? WHERE dept=?', dest, o); }
+    } else if (name === 'jobs') {
+      // a job is stored as "dept|position"; only the position part is renamed
+      const pos = (v) => String(v).split('|').slice(1).join('|') || String(v);
+      const d = pos(dest);
+      for (const o of olds) { touched += run('UPDATE jobs SET position=? WHERE position=?', d, pos(o)).changes; run('UPDATE history SET position=? WHERE position=?', d, pos(o)); }
+    } else if (name === 'tagsPeople') {
+      if (!state.dk) throw new Error('Unlock the book first to rename people tags.');
+      for (const row of core.allPrivOf('profile')) {
+        const tags = (row.v && row.v.tags) || [];
+        if (!tags.some((x) => set.has(x))) continue;
+        core.setPriv(row.owner, 'profile', { ...row.v, tags: [...new Set(tags.map((x) => (set.has(x) ? dest : x)))] });
+        touched++;
+      }
+    }
+  });
+  return { ok: true, touched };
+}
+
 // ---------- history (a person's roles on a project) ----------
 function historyOfPerson(pid) {
   const rows = q(`SELECT h.*, p.name AS pname, p.type AS ptype, p.apps AS papps FROM history h JOIN productions p ON p.id=h.production_id WHERE h.person_id=?`, pid);
@@ -411,6 +455,6 @@ function ask(text) {
   return { kind: 'none', used: [], tip: 'Try: "Who worked as a gaffer on Night Train?", "Gaffers I have used more than twice", "Which projects did Maria Alvarez work on?", "Which locations did we use for Night Train?", or "Who is the contact for Miller Farm?"' };
 }
 
-module.exports = { forgetPeople, peopleBulk, addRole, projectsBulk, locationsBulk, fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
+module.exports = { forgetPeople, listRetag, peopleBulk, addRole, projectsBulk, locationsBulk, fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
   decorateHistory, costOf, projectsAll, projectGet, projectSave, projectDelete, dayAdd, dayRemove, projectPlaceAdd, projectPlaceRemove, projectPlaceDays, projectCosts, placeCostSet,
   projectArchive, locationArchive, archiveCounts, archivedCount, listsGet, listAdd, listRemove, locationsAll, locationGet, locationSave, locationDelete, contactAdd, contactUpdate, contactRemove, ask, q, one, run, tx, uid, now, isCast, pattern };
