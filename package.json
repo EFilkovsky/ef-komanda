@@ -1,91 +1,103 @@
 {
- "name": "ef-komanda",
- "version": "1.7.0",
- "main": "main.js",
- "description": "EF Komanda - a free crew and places book for film and video people",
- "author": "Eyal Filkovsky",
- "devDependencies": {
-  "electron": "^33.2.0",
-  "electron-builder": "^25.1.8"
- },
- "dependencies": {
-  "better-sqlite3": "^11.7.0",
-  "electron-updater": "^6.3.9",
-  "nodemailer": "^10.6.2"
- },
- "build": {
-  "appId": "com.eyalf.komanda",
-  "productName": "EF Komanda",
-  "copyright": "Eyal Filkovsky - eyalf.com",
-  "electronLanguages": [
-   "en-US"
-  ],
-  "files": [
-   "!**/*.map",
-   "!node_modules/better-sqlite3/deps/**",
-   "!node_modules/better-sqlite3/src/**",
-   "!node_modules/**/*.md",
-   "main.js",
-   "preload.js",
-   "src/**",
-   "renderer/**",
-   "assets/**",
-   "package.json"
-  ],
-  "win": {
-   "target": [
-    {
-     "target": "nsis",
-     "arch": [
-      "x64",
-      "arm64"
-     ]
+  "name": "ef-komanda",
+  "version": "1.7.0",
+  "main": "main.js",
+  "description": "EF Komanda - a free crew and places book for film and video people",
+  "author": "Eyal Filkovsky",
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "prettier": "^3.3.0",
+    "eslint": "^9.9.0",
+    "typescript": "^5.5.0",
+    "@types/node": "^20.14.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "electron-updater": "^6.3.9",
+    "nodemailer": "^10.6.2"
+  },
+  "build": {
+    "appId": "com.eyalf.komanda",
+    "productName": "EF Komanda",
+    "copyright": "Eyal Filkovsky - eyalf.com",
+    "electronLanguages": [
+      "en-US"
+    ],
+    "files": [
+      "!**/*.map",
+      "!node_modules/better-sqlite3/deps/**",
+      "!node_modules/better-sqlite3/src/**",
+      "!node_modules/**/*.md",
+      "main.js",
+      "preload.js",
+      "src/**",
+      "renderer/**",
+      "assets/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "EF-Komanda-Setup-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "EF Komanda",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh",
+      "runAfterFinish": true
+    },
+    "fileAssociations": [
+      {
+        "ext": "komanda",
+        "name": "EF Komanda backup",
+        "description": "EF Komanda backup",
+        "role": "Editor",
+        "icon": "assets/icon.ico"
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "EFilkovsky",
+        "repo": "ef-komanda"
+      }
+    ],
+    "appxManifestCreated": "./build/appx-manifest.js",
+    "appx": {
+      "applicationId": "EFKomanda",
+      "displayName": "EF Komanda",
+      "backgroundColor": "transparent",
+      "languages": [
+        "en-US"
+      ],
+      "minVersion": "10.0.18362.0",
+      "maxVersionTested": "10.0.26100.0",
+      "artifactName": "EF-Komanda-${version}-${arch}.${ext}"
     }
-   ],
-   "icon": "assets/icon.ico",
-   "artifactName": "EF-Komanda-Setup-${version}.exe"
   },
-  "nsis": {
-   "oneClick": false,
-   "allowToChangeInstallationDirectory": true,
-   "perMachine": false,
-   "createDesktopShortcut": true,
-   "createStartMenuShortcut": true,
-   "shortcutName": "EF Komanda",
-   "installerIcon": "assets/icon.ico",
-   "uninstallerIcon": "assets/icon.ico",
-   "deleteAppDataOnUninstall": false,
-   "include": "build/installer.nsh",
-   "runAfterFinish": true
-  },
-  "fileAssociations": [
-   {
-    "ext": "komanda",
-    "name": "EF Komanda backup",
-    "description": "EF Komanda backup",
-    "role": "Editor",
-    "icon": "assets/icon.ico"
-   }
-  ],
-  "publish": [
-   {
-    "provider": "github",
-    "owner": "EFilkovsky",
-    "repo": "ef-komanda"
-   }
-  ],
-  "appxManifestCreated": "./build/appx-manifest.js",
-  "appx": {
-   "applicationId": "EFKomanda",
-   "displayName": "EF Komanda",
-   "backgroundColor": "transparent",
-   "languages": [
-    "en-US"
-   ],
-   "minVersion": "10.0.18362.0",
-   "maxVersionTested": "10.0.26100.0",
-   "artifactName": "EF-Komanda-${version}-${arch}.${ext}"
+  "homepage": "https://www.eyalf.com",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\"",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "typecheck": "tsc -p jsconfig.json",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test"
   }
- },
- "homepage": "https://www.eyalf.com"
 }
