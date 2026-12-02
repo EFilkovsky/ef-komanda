@@ -60,6 +60,9 @@ CREATE TABLE IF NOT EXISTS job_map(dept TEXT, position TEXT, imdb TEXT, PRIMARY 
 CREATE TABLE IF NOT EXISTS not_same(a TEXT, b TEXT, PRIMARY KEY(a,b));
 CREATE TABLE IF NOT EXISTS name_answers(name TEXT PRIMARY KEY, production_id TEXT);
 CREATE TABLE IF NOT EXISTS callsheets(production_id TEXT NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL, updated TEXT, PRIMARY KEY(production_id,date));
+-- Bumped by a trigger whenever anything in the book changes, so backups can tell
+-- "nothing happened" from "something happened" without comparing the whole book.
+CREATE TABLE IF NOT EXISTS book_rev(id INTEGER PRIMARY KEY CHECK(id=1), n INTEGER NOT NULL DEFAULT 0);
 -- Private part: only encrypted blobs. Only EF Komanda can open them.
 CREATE TABLE IF NOT EXISTS priv(owner TEXT NOT NULL, kind TEXT NOT NULL, enc BLOB NOT NULL, PRIMARY KEY(owner,kind));
 `;
@@ -85,6 +88,8 @@ function open(dir) {
   for (const c of ['first', 'mi', 'last', 'credit_name']) if (!pcols.includes(c)) db.exec(`ALTER TABLE people ADD COLUMN ${c} TEXT`);
   if (!pcols.includes('first')) { const N = require('./names'); const up = db.prepare('UPDATE people SET first=?, mi=?, last=? WHERE id=?');
     db.transaction(() => { for (const r of db.prepare('SELECT id,name FROM people').all()) { const n = N.splitName(r.name); up.run(n.first, n.mi, n.last, r.id); } })(); }
+  db.prepare('INSERT OR IGNORE INTO book_rev(id,n) VALUES(1,0)').run();
+  revTriggers(db);
   const set = db.prepare('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)');
   set.run('layout', String(LAYOUT));
   set.run('needs_layout', String(NEEDS_AT_LEAST));
@@ -93,9 +98,29 @@ function open(dir) {
   return { db, file, dir };
 }
 
+// Every table whose contents are the user's book. Writes here mean a backup is worth taking.
+const REV_TABLES = ['people', 'jobs', 'productions', 'prod_days', 'locations', 'location_contacts',
+  'prod_locations', 'history', 'history_days', 'job_map', 'not_same', 'name_answers', 'callsheets', 'priv'];
+// meta holds settings AND bookkeeping. These keys are written by the app itself, not by the user,
+// so a change to one of them must not look like a change to the book.
+const REV_SKIP = ['komanda_version', 'layout', 'needs_layout', 'last_backup_fp', 'backup_status',
+  'fail_count', 'fail_until', 'remember_until', 'setup_done', 'theme'];
+function revTriggers(db) {
+  const bump = 'BEGIN UPDATE book_rev SET n=n+1 WHERE id=1; END;';
+  const sql = [];
+  for (const t of REV_TABLES) for (const [sfx, ev] of [['i', 'INSERT'], ['u', 'UPDATE'], ['d', 'DELETE']])
+    sql.push(`CREATE TRIGGER IF NOT EXISTS rev_${t}_${sfx} AFTER ${ev} ON ${t} ${bump}`);
+  // meta needs a WHEN clause so the app's own bookkeeping does not count as a change
+  const skip = REV_SKIP.map((k) => `'${k}'`).join(',');
+  for (const [sfx, ev, row] of [['i', 'INSERT', 'NEW'], ['u', 'UPDATE', 'NEW'], ['d', 'DELETE', 'OLD']])
+    sql.push(`CREATE TRIGGER IF NOT EXISTS rev_meta_${sfx} AFTER ${ev} ON meta WHEN ${row}.k NOT IN (${skip}) ${bump}`);
+  db.exec(sql.join('\n'));
+}
+const bookRev = (db) => { const r = db.prepare('SELECT n FROM book_rev WHERE id=1').get(); return r ? r.n : 0; };
+
 const getMeta = (db, k, d = null) => { const r = db.prepare('SELECT v FROM meta WHERE k=?').get(k); return r ? r.v : d; };
 const setMeta = (db, k, v) => db.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)').run(k, String(v));
 const getJSON = (db, k, d) => { const v = getMeta(db, k); try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const setJSON = (db, k, v) => setMeta(db, k, JSON.stringify(v));
 
-module.exports = { open, dataDir, defaultDir, pointerRead, pointerWrite, getMeta, setMeta, getJSON, setJSON, LAYOUT, APP_VERSION };
+module.exports = { open, bookRev, REV_TABLES, dataDir, defaultDir, pointerRead, pointerWrite, getMeta, setMeta, getJSON, setJSON, LAYOUT, APP_VERSION };
