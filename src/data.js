@@ -20,7 +20,20 @@ const isCast = (j) => CAST_DEPTS.includes(String(j.dept || '').toLowerCase());
 // ---------- people ----------
 function jobsOf(pid) { return q('SELECT id,dept,position FROM jobs WHERE person_id=? ORDER BY sort,rowid', pid); }
 
-function peopleAll({ archived = false } = {}) {
+// peopleAll is six queries plus five index maps built in JS, and opening the People page used
+// to run it three times: once directly, once from reload(), once from listsGet(). Hold the
+// result against the book's change counter, which a trigger moves on any write.
+let peopleCache = null;
+const forgetPeople = () => { peopleCache = null; };
+function peopleAll(opts = {}) {
+  const archived = !!opts.archived;
+  const stamp = `${archived}|${!!state.dk}|${DBm.bookRev(state.db)}`;
+  if (peopleCache && peopleCache.stamp === stamp) return peopleCache.rows;
+  const rows = peopleAllFresh({ archived });
+  peopleCache = { stamp, rows };
+  return rows;
+}
+function peopleAllFresh({ archived = false } = {}) {
   const unlocked = !!state.dk;
   const people = q('SELECT id,name,first,mi,last,credit_name,phone,email,archived,change_no,(photo IS NOT NULL) AS has_photo FROM people WHERE archived=?', archived ? 1 : 0);
   const jobs = {}; for (const j of q('SELECT id,person_id,dept,position FROM jobs ORDER BY sort,rowid')) (jobs[j.person_id] ||= []).push(j);
@@ -182,7 +195,9 @@ function listsGet() {
   used.tagsPlaces = [...new Set(q("SELECT tags FROM locations WHERE tags<>''").flatMap((r) => r.tags.split(',').map((x) => x.trim()).filter(Boolean)))];
   used.jobs = q("SELECT DISTINCT dept, position FROM jobs WHERE position<>''").map((r) => (r.dept || '') + '|' + r.position);
   used.depts = [...new Set(q("SELECT DISTINCT dept FROM jobs WHERE dept<>''").map((r) => r.dept))];
-  if (state.dk) used.tagsPeople = [...new Set(peopleAll().flatMap((p) => p.tags || []))];
+  // Tags live in the encrypted profile blobs. Reading those directly is far cheaper than
+  // building a full row for every person just to read one field off each.
+  if (state.dk) used.tagsPeople = [...new Set(core.allPrivOf('profile').flatMap((x) => (x.v && x.v.tags) || []))];
   return { custom, used };
 }
 function listAdd(name, value) { const c = DBm.getJSON(state.db, 'user_lists', {}); c[name] = [...new Set([...(c[name] || []), String(value).trim()])].filter(Boolean); DBm.setJSON(state.db, 'user_lists', c); return { ok: true }; }
@@ -396,6 +411,6 @@ function ask(text) {
   return { kind: 'none', used: [], tip: 'Try: "Who worked as a gaffer on Night Train?", "Gaffers I have used more than twice", "Which projects did Maria Alvarez work on?", "Which locations did we use for Night Train?", or "Who is the contact for Miller Farm?"' };
 }
 
-module.exports = { peopleBulk, addRole, projectsBulk, locationsBulk, fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
+module.exports = { forgetPeople, peopleBulk, addRole, projectsBulk, locationsBulk, fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
   decorateHistory, costOf, projectsAll, projectGet, projectSave, projectDelete, dayAdd, dayRemove, projectPlaceAdd, projectPlaceRemove, projectPlaceDays, projectCosts, placeCostSet,
   projectArchive, locationArchive, archiveCounts, archivedCount, listsGet, listAdd, listRemove, locationsAll, locationGet, locationSave, locationDelete, contactAdd, contactUpdate, contactRemove, ask, q, one, run, tx, uid, now, isCast, pattern };

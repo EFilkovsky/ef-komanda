@@ -24,7 +24,7 @@ function build(ui) {
     // lock
     status: () => core.status(),
     strength: (pw) => core.strength(pw),
-    setupPassword: (pw) => { const r = core.setupPassword(pw); if (r.ok !== false) { DB.setMeta(state.db, 'setup_done', '1'); core.saveRemember && 0; } return r; },
+    setupPassword: async (pw) => { const r = await core.setupPassword(pw); if (r.ok !== false) { DB.setMeta(state.db, 'setup_done', '1'); core.saveRemember && 0; } return r; },
     unlock: (pw, remember) => core.unlock(pw, remember),
     recover: (key, pw) => core.recover(key, pw),
     changePassword: (o, n, rec) => core.changePassword(o, n, rec),

@@ -59,7 +59,24 @@ document.addEventListener('keydown', (e) => {
   else if (K.page === 'mkcs' && k === 'e') { e.preventDefault(); pressOn('mkcs', 'Send'); }
   else if (K.page === 'mkcr' && k === 's') { e.preventDefault(); pressOn('mkcr', 'Save picture'); }
 }, true);
-let ariaT = 0; new MutationObserver(() => { if (ariaT) return; ariaT = requestAnimationFrame(() => { ariaT = 0; document.querySelectorAll('button:not([aria-label]),input:not([aria-label]):not([type=checkbox]):not([type=radio]),select:not([aria-label]),textarea:not([aria-label])').forEach((el) => { const t = el.title || el.placeholder || (el.tagName === 'BUTTON' ? el.textContent.trim() : '') || (el.closest('label') && el.closest('label').textContent.trim().slice(0, 60)); if (t) el.setAttribute('aria-label', t); if (el.tagName === 'BUTTON' && !el.title && el.textContent.trim().length <= 2 && t) el.title = t; }); }); }).observe(document.body, { childList: true, subtree: true });
+// Label anything new that has no accessible name. This used to re-query the whole document on
+// every frame in which anything changed; during a big table render that is a full-document
+// sweep per frame. Walk only what was actually added.
+const SEL = 'button:not([aria-label]),input:not([aria-label]):not([type=checkbox]):not([type=radio]),select:not([aria-label]),textarea:not([aria-label])';
+const label = (el) => {
+  const t = el.title || el.placeholder || (el.tagName === 'BUTTON' ? el.textContent.trim() : '')
+    || (el.closest('label') && el.closest('label').textContent.trim().slice(0, 60));
+  if (!t) return;
+  el.setAttribute('aria-label', t);
+  if (el.tagName === 'BUTTON' && !el.title && el.textContent.trim().length <= 2) el.title = t;
+};
+new MutationObserver((muts) => {
+  for (const m of muts) for (const n of m.addedNodes) {
+    if (n.nodeType !== 1) continue;
+    if (n.matches && n.matches(SEL)) label(n);
+    if (n.querySelectorAll) n.querySelectorAll(SEL).forEach(label);
+  }
+}).observe(document.body, { childList: true, subtree: true });
 // ---- keyboard ----
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName) || (e.target && e.target.isContentEditable); const c = e.ctrlKey || e.metaKey;

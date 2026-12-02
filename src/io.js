@@ -103,7 +103,11 @@ function mergeInto(id, r, jobs, extra) {
 }
 
 // ---- export ----
-function exportRows(ids) { const all = D.peopleAll({ archived: false }); return ids && ids.length ? D.peopleAll({ archived: false }).concat(D.peopleAll({ archived: true })).filter((p) => ids.includes(p.id)) : all; }
+function exportRows(ids) {
+  if (!ids || !ids.length) return D.peopleAll({ archived: false });
+  const want = new Set(ids);
+  return [...D.peopleAll({ archived: false }), ...D.peopleAll({ archived: true })].filter((p) => want.has(p.id));
+}
 function peopleTable(ids) {
   const rows = exportRows(ids); const head = ['First name', 'MI', 'Last name', 'Phone', 'Email', 'Department', 'Job', 'Street', 'City', 'State', 'ZIP', 'Last project'];
   return { title: 'People', head, rows: rows.map((p) => [p.first, p.mi, p.last, p.phone, p.email, [...new Set(p.jobs.map((j) => j.dept).filter(Boolean))].join('; '), p.jobs.map((j) => j.position).filter(Boolean).join('; '), p.street || '', p.city || '', p.state || '', p.zip || '', p.lastProject]) };
@@ -124,7 +128,11 @@ function exportContacts(file, ids) {
 function findDuplicates() {
   const people = D.q('SELECT id,name,first,mi,last,phone,email FROM people WHERE archived=0'); const not = new Set(D.q('SELECT a,b FROM not_same').map((r) => r.a + '|' + r.b));
   const pairs = []; const seen = new Set();
-  const buckets = new Map(); const add = (k, i) => { if (!k) return; const l = buckets.get(k); if (l) l.push(i); else buckets.set(k, [i]); };
+  const buckets = new Map();
+  // A key like 'a:' with nothing after the prefix is still truthy, so every person whose name
+  // reduces to nothing (punctuation, a stray symbol, a bad CSV column) used to land in one
+  // bucket and get compared against all the others: 1,200 such rows is 720,000 pointless pairs.
+  const add = (k, i) => { if (!k || /^[a-z]:$/.test(k)) return; const l = buckets.get(k); if (l) l.push(i); else buckets.set(k, [i]); };
   people.forEach((p, i) => { const kf = N.key(p.first), kl = N.key(p.last); if (kf) add('n:' + kf + '|' + kl, i); add('a:' + N.key(p.name), i); if (p.email) add('e:' + p.email.toLowerCase(), i); if (digits(p.phone).length >= 10) add('p:' + digits(p.phone), i); });
   const cand = new Set(); for (const l of buckets.values()) for (let x = 0; x < l.length; x++) for (let y = x + 1; y < l.length; y++) cand.add(l[x] * 1e6 + l[y]);
   for (const c of [...cand].sort((m, n) => m - n)) {

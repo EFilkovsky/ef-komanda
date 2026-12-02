@@ -62,6 +62,15 @@ function openFile(buf, secret, isRecovery) {
   return { plain, header, dk };
 }
 
+// sha256 of a file, read a megabyte at a time.
+function hashFile(file) {
+  const h = require('crypto').createHash('sha256');
+  const fd = fs.openSync(file, 'r'); const b = Buffer.alloc(1 << 20);
+  try { for (;;) { const n = fs.readSync(fd, b, 0, b.length, null); if (!n) break; h.update(b.subarray(0, n)); } }
+  finally { fs.closeSync(fd); }
+  return h.digest('hex');
+}
+
 function stamp(d = new Date()) { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; }
 
 function listIn(dir) {
@@ -106,12 +115,15 @@ async function doRun({ force = true, reason = 'now' } = {}) {
   const fp = fingerprint();
   if (!force && D.getMeta(state.db, 'last_backup_fp') === fp && pl.every((p) => (st[p.id] || {}).ok)) return { ok: true, skipped: true, message: 'Nothing changed.' };
   const plain = await snapshot(); const { buf, header } = buildFile(plain);
+  const want = C.sha256(buf);
   const name = `Komanda_Backup_${stamp()}.komanda`; const results = [];
   for (const p of pl) {
     try {
       fs.mkdirSync(p.path, { recursive: true });
       const tmp = path.join(p.path, `${name}.${process.pid}.part`); fs.writeFileSync(tmp, buf);
-      const back = fs.readFileSync(tmp); if (C.sha256(back) !== C.sha256(buf)) throw new Error('The copy did not match.');
+      // Hash the file back in chunks. Reading it whole meant a third full copy of the book in
+      // memory at once, and photos live in the database, so a big book is hundreds of megabytes.
+      if (hashFile(tmp) !== want) throw new Error('The copy did not match.');
       fs.renameSync(tmp, path.join(p.path, name)); prune(p.path);
       st[p.id] = { ok: true, ts: new Date().toISOString(), file: name, misses: 0 }; results.push({ id: p.id, ok: true });
     } catch (e) {

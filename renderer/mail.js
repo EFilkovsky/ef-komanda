@@ -112,7 +112,17 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
   // Adjustable bars. Drag to move, double-click to put back.
   const bar = (cls, tip) => h('div', { class: 'sbar ' + cls, title: tip }, h('i'));
   const vbar = bar('v', 'Drag to resize. Double-click to reset.'); const hbar = bar('hz', 'Drag to resize. Double-click to reset.');
-  const grab = (el, onMove, onReset) => { let on = false; el.addEventListener('mousedown', (e) => { on = true; document.body.classList.add('resizing'); e.preventDefault(); }); window.addEventListener('mousemove', (e) => on && onMove(e)); window.addEventListener('mouseup', () => { if (on) { on = false; document.body.classList.remove('resizing'); } }); el.addEventListener('dblclick', onReset); };
+  // Same as the splitter: the window listeners exist only while a drag is in progress, so
+  // reopening the Send dialog does not pile up another pair each time.
+  const grab = (el, onMove, onReset) => {
+    el.addEventListener('mousedown', (e) => {
+      e.preventDefault(); document.body.classList.add('resizing');
+      const mv = (m) => onMove(m);
+      const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); document.body.classList.remove('resizing'); };
+      window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+    });
+    el.addEventListener('dblclick', onReset);
+  };
   const LW = 'send_left_w', SH = 'send_sig_h';
   const setLeft = (w, keep) => { w = Math.max(240, Math.min(w, 640)); sdEl.style.gridTemplateColumns = w + 'px 10px 1fr'; if (keep) localStorage.setItem(LW, String(w)); };
   const setSig = (px, keep) => { px = Math.max(40, Math.min(px, 420)); sigPrev.style.height = px + 'px'; sigPrev.style.maxHeight = 'none'; if (keep) localStorage.setItem(SH, String(px)); };

@@ -44,13 +44,24 @@ function splitter({ left, right, key, def = 400, min = 300, minRight = 320, side
   const apply = (w) => { const max = Math.max(min, wrap.clientWidth - minRight - 16); fixed.style.width = Math.max(min, Math.min(max, w)) + 'px'; };
   fixed.classList.add('splitfix'); flex.classList.add('splitflex');
   const bar = h('div', { class: 'splitbar', title: 'Drag to resize. Double-click to reset.' }, h('div', { class: 'grip' }, h('i'), h('i'), h('i')));
-  let drag = false;
-  bar.addEventListener('mousedown', (e) => { drag = true; document.body.classList.add('resizing'); e.preventDefault(); });
-  window.addEventListener('mousemove', (e) => { if (!drag) return; const r = wrap.getBoundingClientRect(); apply(side === 'left' ? e.clientX - r.left : r.right - e.clientX); });
-  window.addEventListener('mouseup', () => { if (!drag) return; drag = false; document.body.classList.remove('resizing'); localStorage.setItem('split_' + key, String(parseInt(fixed.style.width, 10))); });
+  // The window listeners live only while the bar is actually being dragged. They used to be
+  // added once per splitter and never removed, so every visit to Create Call Sheet or Create
+  // Credits left two more behind, each holding on to a page that had already been replaced.
+  bar.addEventListener('mousedown', (e) => {
+    e.preventDefault(); document.body.classList.add('resizing');
+    const mv = (m) => { const r = wrap.getBoundingClientRect(); apply(side === 'left' ? m.clientX - r.left : r.right - m.clientX); };
+    const up = () => {
+      window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up);
+      document.body.classList.remove('resizing');
+      localStorage.setItem('split_' + key, String(parseInt(fixed.style.width, 10)));
+    };
+    window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+  });
   bar.addEventListener('dblclick', () => { localStorage.removeItem('split_' + key); apply(def); });
   if (side === 'left') wrap.append(left, bar, right); else wrap.append(left, bar, right);
-  new ResizeObserver(() => apply(parseInt(fixed.style.width, 10) || get())).observe(wrap); setTimeout(() => apply(get()), 0);
+  // Stop watching once this page has been replaced, or the observer keeps the old page alive.
+  const ro = new ResizeObserver(() => { if (!wrap.isConnected) return ro.disconnect(); apply(parseInt(fixed.style.width, 10) || get()); });
+  ro.observe(wrap); setTimeout(() => apply(get()), 0);
   return wrap;
 }
 async function makeFrame(key, title, word) {

@@ -17,15 +17,20 @@ const RULES = [
   [/production assistant|\bpa\b|production coordinator|production secretary|production$/, 'Production Department'], [/publicity|\bunit publicist|still/, 'Publicity'],
   [/colorist|color/, 'Color Department'], [/safety|medic/, 'Health and Safety Department'], [/music/, 'Music Department'], [/legal|clearance/, 'Legal Department'],
 ];
+// The whole job_map table, read once. mapJob used to issue a query per credit line, so a
+// 200-person roll was 200 round trips. Call mapReload() after any change to the table.
+let mapCache = null;
+const mapAll = () => (mapCache ||= new Map(D.q('SELECT dept, position, imdb FROM job_map').map((r) => [`${r.dept}\u0000${r.position}`, r.imdb])));
+const mapReload = () => { mapCache = null; };
 function mapJob(dept, position) {
-  const user = D.one('SELECT imdb FROM job_map WHERE dept=? AND position=?', dept || '', position || '');
-  if (user) return { cat: user.imdb, check: false };
+  const user = mapAll().get(`${dept || ''}\u0000${position || ''}`);
+  if (user) return { cat: user, check: false };
   if (D.isCast({ dept })) return { cat: 'Cast', check: false };
   const s = `${position || ''} ${dept || ''}`.toLowerCase();
   for (const [re, cat] of RULES) if (re.test(s)) return { cat, check: false };
   return { cat: 'Additional Crew', check: true };
 }
-function mapSet(dept, position, imdb) { D.run('INSERT OR REPLACE INTO job_map(dept,position,imdb) VALUES(?,?,?)', dept || '', position || '', imdb); return { ok: true }; }
+function mapSet(dept, position, imdb) { D.run('INSERT OR REPLACE INTO job_map(dept,position,imdb) VALUES(?,?,?)', dept || '', position || '', imdb); mapReload(); return { ok: true }; }
 
 // IMDb writes job titles in lowercase with words spelled out.
 function imdbTitle(t) {
