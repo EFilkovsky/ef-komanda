@@ -130,7 +130,19 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
     const a = await api('mailAttach', proj.id, date, data, opts, { pdf: S.pdf, doc: S.doc }); const o = { to: picked().map((r) => r.email), me: P.email, bcc: S.bcc, copyMe: true, subject: S.subject, html, files: a.files, fromName: sigName(P) };
     if (S.how === 'direct') { msg.textContent = 'Sending...'; const r = await api('mailSend', o); if (r.ok) { toast(`Sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}. A copy went to you.`, 5000); close(); } else { msg.textContent = r.error; msg.style.color = '#ee6a52'; upd(); } return; }
     try { const rich = new Blob([html], { type: 'text/html' }); await navigator.clipboard.write([new ClipboardItem({ 'text/html': rich, 'text/plain': new Blob([ed.area.innerText + (S.addSig ? '\n' + sigPrev.innerText : '')], { type: 'text/plain' }) })]); } catch (e) { await navigator.clipboard.writeText(ed.area.innerText).catch(() => {}); }
-    const r = await api('mailOpen', o, a.files); if (r.ok) { toast('Your email is open. Paste the message (Ctrl+V) and drag in the PDF.', 7000); close(); if (r.trimmed) { const all = [...(r.to || []), ...(r.bcc || [])].join(', '); const ta = h('textarea', { readonly: true, style: { width: '100%', height: '110px' } }, all); modal('Too many people for one link', h('div', {}, h('p', { class: 'sub' }, 'Your email app cannot take this many addresses in one go. Copy them here and paste them into the Bcc box.'), ta, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => copyText(all) }, 'Copy the addresses')))); } } else { msg.textContent = r.error; msg.style.color = '#ee6a52'; upd(); }
+    const r = await api('mailOpen', o, a.files);
+    if (r && r.noMailApp) {
+      // Windows had no mailto: handler. Say so, and leave the person somewhere useful.
+      modal('No email app is set up', h('div', {},
+        h('p', { class: 'sub' }, 'Windows could not open an email app for this message. That usually means the default "mail app" is set to a web browser, which cannot accept a message this way.'),
+        r.saved && r.saved.length ? h('div', { class: 'hint' }, 'Your files are saved in Documents \u2192 EF Komanda \u2192 To send, and the folder is open.') : null,
+        h('div', { class: 'btns' },
+          h('button', { class: 'go', onClick: () => { copyText(o.body || ''); toast('Message copied. Paste it into your email.'); } }, 'Copy the message'),
+          h('button', { class: 'ob2', onClick: () => { copyText([...(r.to || []), ...(r.bcc || [])].join(', ')); toast('Addresses copied.'); } }, 'Copy the addresses'),
+          h('a', { class: 'lnk', onClick: () => { const c = $('.shade'); if (c) c.remove(); } }, 'Close'))));
+      return;
+    }
+    if (r.ok) { toast('Your email is open. Paste the message (Ctrl+V) and drag in the PDF.', 7000); close(); if (r.trimmed) { const all = [...(r.to || []), ...(r.bcc || [])].join(', '); const ta = h('textarea', { readonly: true, style: { width: '100%', height: '110px' } }, all); modal('Too many people for one link', h('div', {}, h('p', { class: 'sub' }, 'Your email app cannot take this many addresses in one go. Copy them here and paste them into the Bcc box.'), ta, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => copyText(all) }, 'Copy the addresses')))); } } else { msg.textContent = r.error; msg.style.color = '#ee6a52'; upd(); }
   }
   const copyMe = h('label', { class: 'cb sd-copy', title: 'A copy always goes to you, so you keep a record.' }, h('input', { type: 'checkbox', checked: true, disabled: true }), ' Send a copy to myself', h('div', { class: 'hint' }, P.email || 'Add your email in My profile'));
   // Adjustable bars. Drag to move, double-click to put back.

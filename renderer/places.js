@@ -68,6 +68,8 @@ async function pagePlace(id) {
   const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('places') }, '‹ Locations'), head,
     h('div', { class: 'scroll' }, F('Name', 'name', { suggest: true, ph: 'Start typing a location or an address' }), F('Street address', 'address', { suggest: true }), h('div', { class: 'row' }, F('City', 'city', { kind: 'city' }), F('State', 'state', { kind: 'state', ph: 'PA' }), F('ZIP', 'zip', { kind: 'zip', ph: '18503' })),
       h('div', { class: 'row' }, h('div', { class: 'f' }, h('label', {}, 'Kind (house, store, park)'), kindBox.el), h('div', { class: 'f' }, h('label', {}, 'Tags'), tagsBox)), F('Notes (parking, power, rules)', 'notes', { area: true }),
+      h('h3', { class: 'l' }, 'On the map'),
+      mapPanel([L.address, L.city, L.state, L.zip]),
       isNew ? h('div', { class: 'hint' }, 'Save first. Then you can add contacts.') : h('div', {}, h('h3', { class: 'l' }, 'Contacts'), contacts, h('button', { class: 'ob2 sm', onClick: addContact }, '+ Add a contact'),
         h('h3', { class: 'l' }, 'Used on'), L.usedOn.length ? L.usedOn.map((u) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, u.name), h('span', { class: 'p' }, plural(u.days, 'day'))), h('a', { onClick: () => go('project', u.pid) }, 'Open project'))) : h('div', { class: 'hint' }, 'Not used on a project yet.'))),
     err, h('div', { class: 'btns' }, saveBtn, h('a', { class: 'lnk', onClick: () => go('places') }, 'Back to locations')));

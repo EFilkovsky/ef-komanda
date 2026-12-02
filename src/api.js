@@ -86,11 +86,27 @@ function build(ui) {
     },
     mailSend: async (o) => { const r = await ML.sendSmtp(api, o); return r; },
     mailTest: async (smtp, me) => { const prof = api.prefGet('profile') || {}; const addr = me || prof.email || (smtp && smtp.user); return ML.sendSmtp(api, { smtp, me: addr, to: [addr], bcc: false, copyMe: false, subject: 'EF Komanda test', html: '<p>This is a test from EF Komanda. If you can read this, sending works.</p>' }); },
+    // A mailto: link cannot carry attachments, so the files have to land somewhere the person
+    // can drag them from. This used to open a folder picker first, with no explanation, which
+    // read as the app misbehaving - and then handed the mailto: to Windows and said nothing
+    // when nothing happened. Now the files go to a known folder, Explorer opens on them, and a
+    // mail app that will not open is reported.
     mailOpen: async (o, files) => {
       const m = ML.mailtoUrl(o); if (m.error) return { ok: false, error: m.error };
-      let saved = []; const path = require('path');
-      if (files && files.length) { const dest = await ui.pickFolder(); if (dest) for (const f of files) { const t = path.join(dest, path.basename(f)); fs.copyFileSync(f, t); saved.push(t); } if (saved.length) ui.showItem(saved[0]); }
-      ui.openMail(m.url); return { ok: true, trimmed: m.trimmed, saved, to: m.to, bcc: m.bcc };
+      const path = require('path'); const os = require('os');
+      const saved = [];
+      if (files && files.length) {
+        const docs = (ui.documentsDir && ui.documentsDir()) || os.homedir();
+        const dest = path.join(docs, 'EF Komanda', 'To send');
+        try {
+          fs.mkdirSync(dest, { recursive: true });
+          for (const f of files) { const t = path.join(dest, path.basename(f)); fs.copyFileSync(f, t); saved.push(t); }
+          if (saved.length) ui.showItem(saved[0]);
+        } catch (e) { return { ok: false, error: 'Could not put the files anywhere. ' + (e.message || '') }; }
+      }
+      const r = await ui.openMail(m.url);
+      if (!r || r.ok === false) return { ok: false, noMailApp: true, saved, error: (r && r.error) || 'Windows could not open an email app.' };
+      return { ok: true, trimmed: m.trimmed, saved, to: m.to, bcc: m.bcc };
     },
     // call sheets
     csGet: (pid, date) => CS.get(pid, date), csSave: (pid, date, data) => CS.save(pid, date, data), csDays: (pid) => CS.days(pid), csHtml: (pid, date, data, o) => CS.html(pid, date, data, o),
@@ -174,7 +190,7 @@ function build(ui) {
     showData: () => ui.showItem(state.file),
     quit: () => ui.quit(),
     zoomGet: () => ui.zoomGet(), zoomSet: (f) => ui.zoomSet(f), fullscreen: (on) => ui.fullscreen(on), loginGet: () => ui.loginGet(), loginSet: (on) => ui.loginSet(on),
-    updateInfo: () => ui.updateInfo(), updateCheck: () => ui.updateCheck(), updateNow: () => ui.updateNow(),
+    geocode: (t) => ui.geocode(t), updateInfo: () => ui.updateInfo(), updateCheck: () => ui.updateCheck(), updateNow: () => ui.updateNow(),
     recentAdd: (f) => { const l = (api.prefGet('recent') || []).filter((x) => x !== f); l.unshift(f); api.prefSet('recent', l.slice(0, 10)); ui.recent && ui.recent(f); return { ok: true }; },
     recentList: () => (api.prefGet('recent') || []).filter((f) => fs.existsSync(f)).map((f) => ({ file: f, name: require('path').basename(f) })),
     bookStats: () => ({ people: D.q('SELECT COUNT(*) n FROM people')[0].n, projects: D.q('SELECT COUNT(*) n FROM productions')[0].n, locations: D.q('SELECT COUNT(*) n FROM locations')[0].n,

@@ -29,7 +29,7 @@ const READS = new Set([
   'zoomGet', 'zoomSet', 'fullscreen', 'loginGet', 'loginSet', 'recentAdd', 'recentList',
   'prefGet', 'prefSet', 'setTheme',
   'undoInfo', 'undoDo', 'tryRemember', 'lock', 'lockNow', 'unlock',
-  'updateInfo', 'updateCheck',
+  'updateInfo', 'updateCheck', 'geocode',
   'projectIcs', 'settingsExport', 'settingsImport', 'quit',
 ]);
 // Deliberately NOT reads, though the old regex counted them as such:

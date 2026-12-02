@@ -68,6 +68,19 @@ const ui = {
   loginSet: (on) => { app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden-start'] }); return { ok: true }; },
   recent: (f) => { try { app.addRecentDocument(f); } catch { /* not on this system */ } },
   documentsDir: () => { try { return app.getPath('documents'); } catch { return null; } },
+  // Photon, the same service the address box already uses, so a location that autocompletes
+  // can also be put on a map. Returns coordinates only.
+  geocode: async (text) => {
+    try {
+      const t = String(text || '').trim(); if (t.length < 3) return null;
+      const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams({ q: t, limit: '1', lang: 'en' }), { headers: { 'User-Agent': 'EFKomanda/1.7 (+https://www.eyalf.com)' }, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return null;
+      const j = await r.json();
+      const f = j && j.features && j.features[0];
+      if (!f || !f.geometry) return null;
+      return { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], label: (f.properties && f.properties.name) || t };
+    } catch { return null; }
+  },
   updateInfo: () => updateState,
   updateCheck: async () => {
     if (process.windowsStore) return { ok: false, error: 'The Microsoft Store keeps this copy up to date.' };
