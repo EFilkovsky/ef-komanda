@@ -1,0 +1,54 @@
+# Working on EF Komanda
+
+## One-time setup
+
+The formatter, linter and type checker are not in `package.json`. They are deliberately left
+out so that `npm ci` keeps working in the build workflow: adding them to `package.json` without
+regenerating `package-lock.json` in the same commit makes `npm ci` fail, and the lockfile can
+only be regenerated on a machine with network access.
+
+Install them once, which updates the lockfile. Commit the lockfile change.
+
+```sh
+npm install -D prettier eslint typescript @types/node
+npm run format        # reformats every file once; commit this on its own
+git add package.json package-lock.json && git commit -m "Add the dev tooling"
+```
+
+The reformat is a large, mechanical diff. Commit it by itself, with a message saying it is
+formatting only, so it never gets mixed into a real change and `git blame` stays useful.
+
+## Before a release
+
+```sh
+npm run check         # format check, lint, type check, tests
+```
+
+Or individually:
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Runs the tests in `test/`. No Electron needed. |
+| `npm run lint` | ESLint. |
+| `npm run typecheck` | TypeScript checking plain JavaScript, via `jsconfig.json`. |
+| `npm run format` | Prettier, rewriting files in place. |
+
+## How the code is laid out
+
+- `main.js` — everything Electron: windows, dialogs, menus, the updater, the tray and jump list.
+- `preload.js` — the only bridge between the renderer and the main process.
+- `src/` — all the logic. **Nothing in here imports Electron.** Anything that needs the operating
+  system (a file dialog, a folder picker, printing) arrives through the `ui` object injected into
+  `build(ui)`. That is what lets the tests drive the whole data layer from plain Node, and it is
+  what will let the same code run on a server later. Please keep it that way.
+- `renderer/` — the screens. Plain HTML, CSS and vanilla JavaScript, no framework.
+- `test/` — tests, using Node's built-in runner.
+
+## Type checking
+
+`jsconfig.json` turns on `checkJs`, and files opt in one at a time with `// @ts-check` at the top.
+It reads ordinary JSDoc comments, so you annotate as you go rather than converting anything.
+
+It is useful but it is not a safety net for everything. It does **not**, for example, catch
+spreading a Promise into an object literal — the bug that made the backup schedule silently
+report success. Tests caught that one.

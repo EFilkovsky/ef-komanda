@@ -4,6 +4,14 @@
  "main": "main.js",
  "description": "EF Komanda - a free crew and places book for film and video people",
  "author": "Eyal Filkovsky",
+ "scripts": {
+  "test": "node --test \"test/**/*.test.js\"",
+  "format": "prettier --write .",
+  "format:check": "prettier --check .",
+  "lint": "eslint .",
+  "typecheck": "tsc -p jsconfig.json",
+  "check": "npm run format:check && npm run lint && npm run typecheck && npm test"
+ },
  "devDependencies": {
   "electron": "^33.2.0",
   "electron-builder": "^25.1.8"
