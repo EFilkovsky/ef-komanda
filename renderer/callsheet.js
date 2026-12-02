@@ -37,16 +37,11 @@ async function pageMakeSheet() {
   const dl = (id, items) => h('datalist', { id }, items.map((t) => h('option', { value: t })));
   const panes = {
     times: () => h('div', {}, h('div', { class: 'tgrid' }, CS_TIMES.map(([k, l]) => field(l, timeBox(S.data.times, k)))),
-      h('div', { class: 'filled' }, h('b', {}, 'Filled in for you'), h('div', { class: 'hint' }, 'Sunrise, sunset, weather and the nearest hospital come from the shoot location and the date. Call the hospital to check it has an ER before you print. When you press the button, the address and date go to free map and weather sites on the internet.'),
+      h('div', { class: 'filled' }, h('b', {}, 'Filled in for you'), helpDot('Sunrise, sunset, weather and the nearest hospital come from the shoot location and the date. Call the hospital to check it has an ER before you print. When you press the button, the address and date go to free map and weather sites on the internet.'),
         h('div', { class: 'tgrid' }, [['sunrise', 'Sunrise'], ['sunset', 'Sunset']].map(([k, l]) => field(l, timeBox(S.data.auto, k))), [['weather', 'Weather'], ['er', 'Nearest hospital']].map(([k, l]) => field(l, input(S.data.auto, k, 'Type it, or fill it for me')))),
         fillButton('Fill these in for me'))),
     locs: () => h('div', {}, h('div', { class: 'hint' }, 'Pick from your Locations list, or type a new one.'), dl('dlloc', locs.map((l) => l.name)),
       rows(S.data.locations, [['name', 'Location', '46%', 'text', 'dlloc'], ['address', 'Address', '46%'], ['parking', 'Parking', '46%'], ['notes', 'Notes', '46%']], () => ({ name: '', address: '', parking: '', notes: '' }), 'Add a location', (r, k, draw) => { if (k === 'name') { const l = locs.find((x) => x.name === r.name); if (l && !r.address) { r.address = [l.address, l.city, l.state].filter(Boolean).join(', '); draw(); } } }),
-      h('div', { class: 'filled' }, h('b', {}, S.filling ? 'Looking this up...' : 'From this location'),
-        h('div', { class: 'hint' }, 'Sunrise, sunset, weather and the nearest hospital, worked out from the address above and the date. Call the hospital to check it has an ER before you print. Type over any of it.'),
-        h('div', { class: 'tgrid' }, [['sunrise', 'Sunrise'], ['sunset', 'Sunset']].map(([k, l]) => field(l, timeBox(S.data.auto, k))),
-          [['weather', 'Weather'], ['er', 'Nearest hospital']].map(([k, l]) => field(l, input(S.data.auto, k, 'Type it, or fill it for me')))),
-        fillButton('Fill these in again')),
       field('Safety notes', h('textarea', { rows: 4, placeholder: 'Nearest hospital, fire, stunts, anything people must know.', onInput: (e) => { S.data.safety = e.target.value; changed(); } }, S.data.safety || ''))),
     scenes: () => h('div', {}, rows(S.data.scenes, [['scene', 'Scene', '12%'], ['set', 'Set', '50%'], ['dn', 'D/N', '10%'], ['pages', 'Pages', '16%'], ['cast', 'Cast', '46%'], ['location', 'Location', '46%']], () => ({ scene: '', set: '', dn: 'D', pages: '', cast: '', location: '' }), 'Add a scene')),
     cast: () => h('div', {}, dl('dlpeople', people.map((p) => p.name)), addPersonBtn('cast'), rows(S.data.cast, [['pick', 'Pick from People', '96%', 'text', 'dlpeople'], ['first', 'First name', '40%'], ['mi', 'MI', '12%'], ['last', 'Last name', '40%'], ['character', 'Character', '46%'], ['status', 'Status (W, SW, SWF)', '26%'], ['call', 'Call', '30%', 'time'], ['phone', 'Phone', '46%']], () => ({ first: '', mi: '', last: '', character: '', status: 'W', call: '', phone: '' }), 'Add a person', fillPerson)),

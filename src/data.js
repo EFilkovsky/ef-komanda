@@ -217,8 +217,9 @@ function listRemove(name, value) { const c = DBm.getJSON(state.db, 'user_lists',
 // and person still carrying it, which is worse than not offering a rename at all.
 function listRetag(name, from, to) {
   const olds = (Array.isArray(from) ? from : [from]).map((x) => String(x).trim()).filter(Boolean);
-  const dest = String(to || '').trim();
-  if (!olds.length || !dest) return { ok: false, error: 'Nothing to change.' };
+  // An empty dest means remove the word rather than rename it.
+  const dest = String(to == null ? '' : to).trim();
+  if (!olds.length) return { ok: false, error: 'Nothing to change.' };
   const set = new Set(olds);
   let touched = 0;
   tx(() => {
@@ -233,12 +234,14 @@ function listRetag(name, from, to) {
       for (const r of q("SELECT id, tags FROM locations WHERE tags<>''")) {
         const parts = r.tags.split(',').map((x) => x.trim()).filter(Boolean);
         if (!parts.some((x) => set.has(x))) continue;
-        const next = [...new Set(parts.map((x) => (set.has(x) ? dest : x)))].join(', ');
+        const next = [...new Set(parts.map((x) => (set.has(x) ? dest : x)))].filter(Boolean).join(', ');
         run('UPDATE locations SET tags=?, change_no=change_no+1 WHERE id=?', next, r.id); touched++;
       }
     } else if (name === 'depts') {
+      if (!dest) throw new Error('A job needs a department. Rename it instead of deleting it.');
       for (const o of olds) { touched += run('UPDATE jobs SET dept=? WHERE dept=?', dest, o).changes; run('UPDATE history SET dept=? WHERE dept=?', dest, o); }
     } else if (name === 'jobs') {
+      if (!dest) throw new Error('A job needs a title. Rename it instead of deleting it.');
       // a job is stored as "dept|position"; only the position part is renamed
       const pos = (v) => String(v).split('|').slice(1).join('|') || String(v);
       const d = pos(dest);
@@ -248,7 +251,7 @@ function listRetag(name, from, to) {
       for (const row of core.allPrivOf('profile')) {
         const tags = (row.v && row.v.tags) || [];
         if (!tags.some((x) => set.has(x))) continue;
-        core.setPriv(row.owner, 'profile', { ...row.v, tags: [...new Set(tags.map((x) => (set.has(x) ? dest : x)))] });
+        core.setPriv(row.owner, 'profile', { ...row.v, tags: [...new Set(tags.map((x) => (set.has(x) ? dest : x)))].filter(Boolean) });
         touched++;
       }
     }

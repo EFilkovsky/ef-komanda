@@ -314,7 +314,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible,select:focus-visib
 .lbody{margin-top:6px;max-height:320px;overflow:auto}
 .lrow{display:flex;align-items:center;gap:6px;padding:3px 2px;border-radius:4px}
 .lrow:hover{background:rgba(255,255,255,.05)}
-.lcol .lmg{margin:6px 0;width:100%}
+
 .lrow input[type=checkbox]{width:auto;flex:0 0 auto;min-width:0;padding:0;margin:0;accent-color:var(--accent)}
 .lrow .lw{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;font-size:12.5px}
 .lrow .lw:hover{text-decoration:underline;text-decoration-style:dotted}
@@ -325,3 +325,14 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible,select:focus-visib
 ul.ab{margin:0;padding-left:18px}
 ul.ab li{margin:3px 0;font-size:13px;color:var(--soft);line-height:1.45}
 .lrow .lct{flex:0 0 auto;font-size:10.5px;color:var(--mute);background:rgba(255,255,255,.07);border-radius:9px;padding:0 6px;min-width:18px;text-align:center}
+.qdot{width:17px;height:17px;flex:none;padding:0;margin-left:6px;border-radius:50%;border:1px solid var(--line);background:var(--deep);color:var(--mute);font:600 11px Inter,sans-serif;line-height:1;cursor:pointer;vertical-align:middle}
+.qdot:hover,.qdot.on{border-color:var(--accent);color:var(--red)}
+.lcol .lbar{display:flex;gap:5px;margin:6px 0}
+.lcol .lbar button{flex:1;padding:5px 4px;font-size:12px}
+.lcol .lbar .dng{border-color:#5a2420;color:var(--red)}
+.lcol .lbar .dng:hover{border-color:var(--err)}
+.mlist{display:flex;flex-direction:column;gap:4px;margin-top:8px;max-height:260px;overflow:auto}
+.mrow{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line);border-radius:6px;background:var(--deep);cursor:pointer}
+.mrow:hover{border-color:var(--accent)}
+.mrow input[type=radio]{width:auto;flex:none;margin:0;accent-color:var(--accent)}
+.mrow b{flex:1;font-size:13.5px}

@@ -19,7 +19,10 @@ async function newProject() {
 }
 async function pageProject(id, tab0) {
   const TABS = ['days', 'people', 'places', 'pay'];
-  let tab = TABS.includes(tab0 || K.ptab) ? (tab0 || K.ptab) : 'days';   // 'credits' used to be one of these let P = await api('projectGet', id); if (!P) return h('div', { class: 'empty' }, 'Project not found.');
+  // 'credits' used to be one of these tabs; the credits live on their own page now.
+  let tab = TABS.includes(tab0 || K.ptab) ? (tab0 || K.ptab) : 'days';
+  let P = await api('projectGet', id);
+  if (!P) return h('div', { class: 'empty' }, 'Project not found.');
   const box = h('div', { class: 'scroll' }); const refresh = async () => { P = await api('projectGet', id); draw(); };
   async function draw() { K.ptab = tab; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === tab)); box.replaceChildren(await ({ days: tDays, people: tPeople, places: tPlaces, pay: tPay }[tab])()); }
   const sumBoxes = () => h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, P.dayRows.length), h('span', {}, 'days')), h('div', { class: 'box' }, h('b', {}, new Set(P.lines.map((l) => l.person_id)).size), h('span', {}, 'people')), h('div', { class: 'box' }, h('b', {}, P.places.length), h('span', {}, 'locations')));

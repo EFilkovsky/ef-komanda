@@ -36,7 +36,10 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
     const live = new Set(); const all = rows(); all.forEach((r) => live.add(r.id)); for (const x of [...sel]) if (!live.has(x)) sel.delete(x);
     const cells = [];
     if (bulk) cells.push(h('div', { class: 'ck', style: { width: '34px', flex: 'none', cursor: 'default' } }, h('input', { type: 'checkbox', class: 'tkall', title: 'Tick everyone in this list', onClick: (e) => { e.stopPropagation(); if (e.target.checked) list.forEach((r) => sel.add(r.id)); else sel.clear(); sync(); } })));
-    if (star) cells.push(h('div', { style: { width: '28px', flex: 'none', cursor: 'default' }, title: 'Starred' }, '★'));
+    // The star is its own column, so it sorts like one: click the header to bring the
+    // starred rows to the top, click again to send them to the bottom.
+    if (star) cells.push(h('div', { style: { width: '28px', flex: 'none' }, title: 'Sort by starred', onClick: () => { P.sort = { k: '__star', d: P.sort.k === '__star' ? -P.sort.d : -1 }; saveCols(id, P); draw(); } },
+      '★', P.sort.k === '__star' ? h('span', { style: { color: 'var(--red)', marginLeft: '1px', fontSize: '9px' } }, P.sort.d > 0 ? '▲' : '▼') : null));
     hd.replaceChildren(...cells, ...P.order.map((k) => {
       const c = cols[k]; const rs = h('span', { class: 'rs' }); const d = h('div', { draggable: 'true', 'data-c': k, style: { width: w(k) + 'px', flex: 'none' } }, c.t, P.sort.k === k ? h('span', { style: { color: 'var(--red)', marginLeft: 'auto' } }, P.sort.d > 0 ? '▲' : '▼') : null, rs);
       d.addEventListener('click', (e) => { if (e.target === rs) return; P.sort = { k, d: P.sort.k === k ? -P.sort.d : 1 }; saveCols(id, P); draw(); });
@@ -45,8 +48,12 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
       rs.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); const sx = e.clientX, sw = w(k); const mv = (m) => { P.widths[k] = Math.max(50, sw + m.clientX - sx); d.style.width = P.widths[k] + 'px'; body.querySelectorAll('.r').forEach((r) => { const cell = r.children[P.order.indexOf(k) + off]; if (cell) cell.style.width = P.widths[k] + 'px'; }); };
         const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); saveCols(id, P); }; document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
       return d; }), ...(RA ? [h('div', { class: 'act', style: { width: actW() + 'px', flex: 'none', cursor: 'default' } }, '')] : []));
-    const sc = cols[P.sort.k] || cols[P.order[0]]; const kf = sc.key || sc.get;
-    list = all.slice().sort((a, b) => { const x = kf(a), y = kf(b); const r = sc.num ? (Number(x) || 0) - (Number(y) || 0) : String(x || '').localeCompare(String(y || ''), undefined, { numeric: true, sensitivity: 'base' }); return r * P.sort.d; });
+    if (P.sort.k === '__star' && star) {
+      list = all.slice().sort((a, b) => ((star.has(a.id) ? 1 : 0) - (star.has(b.id) ? 1 : 0)) * P.sort.d || String(cols[P.order[0]].get(a) || '').localeCompare(String(cols[P.order[0]].get(b) || '')));
+    } else {
+      const sc = cols[P.sort.k] || cols[P.order[0]]; const kf = sc.key || sc.get;
+      list = all.slice().sort((a, b) => { const x = kf(a), y = kf(b); const r = sc.num ? (Number(x) || 0) - (Number(y) || 0) : String(x || '').localeCompare(String(y || ''), undefined, { numeric: true, sensitivity: 'base' }); return r * P.sort.d; });
+    }
     const part = list.slice(0, shown);
     const rowEl = (p) => { const r = h('div', { class: 'r' + (sel.has(p.id) ? ' ticked' : ''), 'data-id': p.id, title: 'Double-click to open details', onDblclick: () => onDetails(p) },
       bulk ? h('div', { class: 'ck', style: { width: '34px', flex: 'none' }, onClick: (e) => e.stopPropagation(), onDblclick: (e) => e.stopPropagation() }, h('input', { type: 'checkbox', class: 'tk', 'aria-label': 'Tick ' + (p.name || p.title || 'this row'), checked: sel.has(p.id) ? true : null, onClick: (e) => { if (e.shiftKey && anchorId) { rangeTo(p.id, e.target.checked); } else { e.target.checked ? sel.add(p.id) : sel.delete(p.id); } anchorId = p.id; sync(); } })) : null,

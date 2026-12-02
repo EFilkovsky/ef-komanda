@@ -28,6 +28,18 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
     await loadLists(); picked.get(k).clear(); drawLists();
     toast(r.touched ? `${what}. Changed on ${plural(r.touched, 'entry', 'entries')}.` : what + '.');
   }
+  async function removeTags(k, xs) {
+    const cnt = (K.lists.counts || {})[k] || {};
+    const used = xs.filter((x) => cnt[x]);
+    if ((k === 'jobs' || k === 'depts') && used.length) return toast('A job needs a title and a department. Rename it instead.');
+    const msg = used.length
+      ? `${plural(used.length, 'one', 'of them')} still in use. Deleting takes the word off everything carrying it.`
+      : 'These are only suggestions, so nothing else changes.';
+    if (!(await confirmBox(`Delete ${plural(xs.length, 'entry', 'entries')}?`, msg, 'Delete'))) return;
+    for (const x of xs) { if (cnt[x]) await api('listRetag', k, x, ''); else await api('listRemove', k, x); }
+    await loadLists(); picked.get(k).clear(); drawLists();
+    toast(plural(xs.length, 'Entry', 'Entries') + ' deleted.');
+  }
   function renameTag(k, x) {
     let close;
     const inp = h('input', { value: label(k, x), style: { width: '100%' } });
@@ -42,13 +54,18 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
   function mergeTags(k) {
     const chosen = [...picked.get(k)];
     if (chosen.length < 2) return toast('Tick two or more first.');
-    let close;
-    const sel = h('select', { style: { width: '100%' } }, chosen.map((x) => h('option', { value: x }, label(k, x))));
-    const body = h('div', {}, h('div', { class: 'sub' }, `Fold ${plural(chosen.length, 'entry', 'entries')} into one. Keep which wording?`), h('div', {}, sel),
-      h('div', { class: 'hint', style: { marginTop: '6px' } }, 'Everything using the others is changed to the one you keep. This cannot be undone from here.'),
-      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { const keep = sel.value; close(); await retag(k, chosen.filter((x) => x !== keep), keep, 'Merged'); } }, 'Merge'),
-        h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')));
-    close = modal('Merge entries', body);
+    let close; let keep = chosen[0];
+    const go = h('button', { class: 'go' }, 'Merge');
+    const rows = chosen.map((x) => h('label', { class: 'mrow' },
+      h('input', { type: 'radio', name: 'mergekeep', checked: x === keep ? true : null, onChange: () => { keep = x; go.textContent = `Merge into "${label(k, x)}"`; } }),
+      h('b', {}, label(k, x)), h('span', { class: 'hint' }, (((K.lists.counts || {})[k] || {})[x] || 0) + ' in use')));
+    go.textContent = `Merge into "${label(k, keep)}"`;
+    go.onclick = async () => { close(); await retag(k, chosen.filter((x) => x !== keep), keep, 'Merged'); };
+    const body = h('div', {}, h('div', { class: 'sub' }, 'Which wording do you want to keep? Everything using the others is changed to it.'),
+      h('div', { class: 'mlist' }, ...rows),
+      h('div', { class: 'hint', style: { marginTop: '8px' } }, 'This cannot be undone from here.'),
+      h('div', { class: 'btns' }, go, h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')));
+    close = modal(`Merge ${plural(chosen.length, 'entry', 'entries')}`, body);
   }
 
   const drawLists = () => {
@@ -62,8 +79,19 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
       const sel = picked.get(k);
       // The merge button is a lasting element whose label is updated in place. Rebuilding the
       // column on every tick would pull the checkbox out from under the pointer mid-click.
-      const mbtn = h('button', { class: 'ob2 sm lmg', onClick: () => mergeTags(k) }, 'Merge');
-      const sync = () => { mbtn.textContent = `Merge ${sel.size}`; mbtn.style.display = sel.size > 1 ? '' : 'none'; };
+      const ebtn = h('button', { class: 'ob2 sm', onClick: () => renameTag(k, [...sel][0]) }, 'Edit');
+      const dbtn = h('button', { class: 'ob2 sm dng', onClick: () => removeTags(k, [...sel]) }, 'Delete');
+      const mbtn = h('button', { class: 'ob2 sm', onClick: () => mergeTags(k) }, 'Merge');
+      const bar = h('div', { class: 'lbar' }, ebtn, mbtn, dbtn);
+      // One ticked: edit it or delete it. More than one: editing makes no sense, so that
+      // button becomes Merge.
+      const sync = () => {
+        ebtn.style.display = sel.size === 1 ? '' : 'none';
+        mbtn.textContent = `Merge ${sel.size}`;
+        mbtn.style.display = sel.size > 1 ? '' : 'none';
+        dbtn.textContent = sel.size > 1 ? `Delete ${sel.size}` : 'Delete';
+        bar.style.display = sel.size ? '' : 'none';
+      };
       const add = h('input', { placeholder: 'Add', onKeyDown: async (e) => { if (e.key !== 'Enter') return; const v = e.target.value.trim(); if (!v) return; await listAdd(k, k === 'jobs' ? '|' + v : v); e.target.value = ''; drawLists(); } });
       const body = items.length ? items.map((x) => h('div', { class: 'lrow' },
         h('input', { type: 'checkbox', checked: sel.has(x) ? true : null, onChange: (e) => { if (e.target.checked) sel.add(x); else sel.delete(x); sync(); } }),
@@ -76,7 +104,7 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
         h('div', { class: 'lhead' }, h('b', {}, title),
           h('a', { class: 'lnk', title: 'Change the order', onClick: () => { K.lsort[k] = K.lsort[k] === 'asc' || !K.lsort[k] ? 'desc' : K.lsort[k] === 'desc' ? 'most' : 'asc'; drawLists(); } },
             K.lsort[k] === 'desc' ? 'Z\u2013A' : K.lsort[k] === 'most' ? 'Most used' : 'A\u2013Z')),
-        add, mbtn,
+        add, bar,
         h('div', { class: 'lbody' }, ...body));
     }));
   };
@@ -113,7 +141,7 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
       sec('Keyboard', null, h('button', { class: 'ob2 sm', onClick: shortcutsSheet }, 'Show keyboard shortcuts'))],
     pass: () => [sec('Password and recovery key', null, pwBox)],
     lists: () => [sec('My lists', 'Kinds, tags, jobs and departments you have added. Click a word to rename it everywhere it is used, tick two or more to merge them, or remove one you typed by mistake. Drag the edge of a column to widen it.', listBox)],
-    apps: () => [sec('Your other apps', 'All EF apps share one people book, so a person you add in one shows up in the others.', ...apps.map((a) => h('div', { class: 'pl' }, h('span', { class: 'dot ' + (a.found ? '' : 'amber') }), h('div', { class: 't' }, h('b', {}, a.name), h('span', { class: 'p' }, a.found ? 'Found on this PC' : 'Not found on this PC')), a.found ? h('a', { onClick: () => api('openApp', a.path) }, 'Open') : h('a', { onClick: () => api('openUrl', a.page) }, 'Get it'))))],
+    apps: () => [sec('Your other apps', 'All EF apps share one people book, so a person you add in one shows up in the others.', ...apps.map((a) => h('div', { class: 'pl' }, h('span', { class: 'dot ' + (a.found ? '' : 'amber') }), h('div', { class: 't' }, h('b', {}, a.name), h('span', { class: 'p' }, a.note ? a.note : a.found ? 'Found on this PC' : 'Not found on this PC')), a.found ? h('a', { onClick: () => api('openApp', a.path) }, 'Open') : h('a', { onClick: () => api('openUrl', a.page) }, 'Get it'))))],
     about: () => {
       const grp = (title, lines) => h('div', { class: 'abgrp' }, h('h4', {}, title), h('ul', { class: 'ab' }, lines.map((t) => h('li', {}, t))));
       return [
