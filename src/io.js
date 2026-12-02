@@ -15,7 +15,6 @@ function parseCSV(text) {
     else cur += c; }
   row.push(cur); if (row.some((x) => x !== '')) rows.push(row); return rows;
 }
-const csvCell = (v) => { v = String(v == null ? '' : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 const pick = (o, names) => { for (const k of Object.keys(o)) if (names.includes(k.toLowerCase().replace(/[^a-z]/g, ''))) return String(o[k] || '').trim(); return ''; };
 
 function fromObj(o) {
@@ -178,4 +177,4 @@ function merge(keepId, dropId, pick = {}) {
 }
 function remap(o, map) { const r = {}; for (const [k, v] of Object.entries(o || {})) r[map[k] || k] = v; return r; }
 
-module.exports = { importPreview, importApply, peopleTable, exportVCard, exportContacts, findDuplicates, notSame, merge, parseCSV, parseVCard, csvCell };
+module.exports = { importPreview, importApply, peopleTable, exportVCard, exportContacts, findDuplicates, notSame, merge, parseCSV, parseVCard };

@@ -5,7 +5,7 @@ const C = require('./crypto');
 const D = require('./db');
 
 const COMMON = ['password','12345678','123456789','qwertyuiop','iloveyou','11111111','password1','abc12345','letmein1','welcome1','admin123','qwerty123','1q2w3e4r','00000000','football','baseball','komanda1'];
-const state = { dir: null, db: null, file: null, dk: null, cache: new Map(), skipped: false, platform: null, fails: 0, locked: true };
+const state = { dir: null, db: null, file: null, dk: null, cache: new Map(), skipped: false, platform: null, fails: 0 };
 
 function init(dir, platform) {
   state.platform = platform || {};
@@ -60,8 +60,7 @@ async function setupPassword(pw) {
   D.setJSON(db, 'wrap_rk', C.wrapKey(dk, C.cleanKey(rk)));
   D.setMeta(db, 'backup_pub', kp.publicKey);
   D.setMeta(db, 'backup_priv', C.b64(C.seal(dk, Buffer.from(kp.privateKey))));
-  state.dk = dk; state.locked = false; state.skipped = false; state.cache.clear();
-  D.setMeta(db, 'pw_skipped', '0');
+  state.dk = dk; state.skipped = false; state.cache.clear();
   return { ok: true, recoveryKey: rk };
 }
 
@@ -81,7 +80,7 @@ function unlock(pw, remember) {
   try {
     state.dk = C.unwrapKey(D.getJSON(state.db, 'wrap_pw'), pw);
   } catch { noteFail(); return { ok: false, error: 'That password is not right.' }; }
-  noteOk(); state.locked = false; state.skipped = false; loadCache();
+  noteOk(); state.skipped = false; loadCache();
   if (remember && remember.days !== 'none') saveRemember(remember.days);
   return { ok: true };
 }
@@ -95,7 +94,7 @@ function recover(key, newPw) {
   const rk = C.newRecoveryKey();
   D.setJSON(state.db, 'wrap_pw', C.wrapKey(dk, newPw));
   D.setJSON(state.db, 'wrap_rk', C.wrapKey(dk, C.cleanKey(rk)));
-  state.dk = dk; state.locked = false; noteOk(); loadCache();
+  state.dk = dk; noteOk(); loadCache();
   return { ok: true, recoveryKey: rk };
 }
 
@@ -116,8 +115,8 @@ function newRecoveryKeyFor(pw) {
   return { ok: true, recoveryKey: rk };
 }
 
-function lock() { state.dk = null; state.locked = true; state.cache.clear(); clearRemember(); return { ok: true }; }
-function lockKeepRemember() { state.dk = null; state.locked = true; state.cache.clear(); return { ok: true }; }
+function lock() { state.dk = null; state.cache.clear(); clearRemember(); return { ok: true }; }
+function lockKeepRemember() { state.dk = null; state.cache.clear(); return { ok: true }; }
 function skipPassword() { state.skipped = true; return { ok: true }; }
 
 // Remember me: the unlock key is saved locked to the Windows login (safeStorage), and expires.
@@ -135,11 +134,11 @@ function tryRemember() {
   if (!hasPassword()) return false;
   try {
     const sp = state.platform.safe;
-    if (state.platform.sessionKey) { state.dk = state.platform.sessionKey; state.locked = false; loadCache(); return true; }
+    if (state.platform.sessionKey) { state.dk = state.platform.sessionKey; loadCache(); return true; }
     if (!sp || !fs.existsSync(remFile())) return false;
     const p = JSON.parse(sp.decrypt(fs.readFileSync(remFile())));
     if (Date.now() > p.exp) { clearRemember(); return false; }
-    state.dk = Buffer.from(p.dk, 'base64'); state.locked = false; loadCache();
+    state.dk = Buffer.from(p.dk, 'base64'); loadCache();
     return true;
   } catch { return false; }
 }

@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, Menu, screen, p
 const path = require('path');
 const { execFile } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const core = require('./src/core');
 const B = require('./src/backup');
 const { build } = require('./src/api');
@@ -10,7 +11,7 @@ const headless = process.argv.includes('--backup');
 // Microsoft Store (MSIX) installs live in a locked WindowsApps folder whose path changes with each
 // update, so Task Scheduler and the jump list start the app through its command name instead.
 const storeExe = process.windowsStore && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'ef-komanda.exe') : null;
-const platform = { exePath: storeExe || process.execPath, safe: null };
+const platform = { exePath: storeExe || process.execPath, safe: null, documentsDir: () => { try { return app.getPath('documents'); } catch { return null; } } };
 let win = null, api = null, quitting = false;
 
 // If the book is not where it was (a drive was unplugged, a folder was renamed), ask. Never start an empty book on our own.
@@ -35,12 +36,22 @@ const ui = {
   pickFile: async (o) => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], ...o }); return r.canceled ? null : r.filePaths[0]; },
   pickFolder: async (def) => { const r = await dialog.showOpenDialog(win, { defaultPath: def && fs.existsSync(def) ? def : app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; },
   saveFile: async (o) => { if (process.env.EF_TEST_SAVEDIR) return require("path").join(process.env.EF_TEST_SAVEDIR, require("path").basename(o.defaultPath)); const r = await dialog.showSaveDialog(win, o); return r.canceled ? null : r.filePath; },
-  openPath: (p) => shell.openPath(p).then((e) => ({ ok: !e, error: e })),
   openUrl: (u) => { if (/^https:\/\//.test(u)) shell.openExternal(u); return { ok: true }; },
   openMail: (u) => { if (/^mailto:/.test(u)) shell.openExternal(u); return { ok: true }; },
   showItem: (f) => { shell.showItemInFolder(f); return { ok: true }; },
-  pdf: async (html, file) => { const w = new BrowserWindow({ show: false }); try { await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
-    const buf = await w.webContents.printToPDF({ printBackground: true, landscape: /landscape/.test(html) }); fs.writeFileSync(file, buf); } finally { if (!w.isDestroyed()) w.destroy(); } },
+  // A data: URL caps out around 2 MB in Chromium and encodeURIComponent inflates the HTML up to
+  // threefold, so a long crew list or a big cast quietly produced a truncated PDF. Load it from
+  // a temp file instead. The window renders the user's own data and never needs scripts.
+  pdf: async (html, file) => {
+    const tmp = path.join(os.tmpdir(), `komanda-pdf-${process.pid}-${Date.now()}.html`);
+    fs.writeFileSync(tmp, html, 'utf8');
+    const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true, javascript: false } });
+    try {
+      await w.loadFile(tmp);
+      const buf = await w.webContents.printToPDF({ printBackground: true, landscape: /landscape/.test(html) });
+      fs.writeFileSync(file, buf);
+    } finally { if (!w.isDestroyed()) w.destroy(); try { fs.unlinkSync(tmp); } catch { /* gone */ } }
+  },
   quit: () => app.quit(),
   relaunch: () => { quitting = true; app.relaunch(); app.exit(0); },
   zoomGet: () => (win ? win.webContents.getZoomFactor() : 1),
@@ -49,7 +60,7 @@ const ui = {
   loginGet: () => ({ on: process.platform === 'win32' ? app.getLoginItemSettings().openAtLogin : false }),
   loginSet: (on) => { app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden-start'] }); return { ok: true }; },
   recent: (f) => { try { app.addRecentDocument(f); } catch { /* not on this system */ } },
-  userData: () => app.getPath('userData'),
+  documentsDir: () => { try { return app.getPath('documents'); } catch { return null; } },
   updateInfo: () => updateState,
   updateNow: () => { if (updater && updateState.ready) { quitting = true; updater.quitAndInstall(false, true); } return { ok: true }; },
   // If the other app is already running, bring its window to the front. Otherwise start it.
@@ -74,9 +85,12 @@ $h=$p.MainWindowHandle;if([W.U]::IsIconic($h)){[W.U]::ShowWindowAsync($h,9)|Out-
     } catch { return null; }
   },
   printHtml: async (html, title) => {
-    const w = new BrowserWindow({ width: 760, height: 560, parent: win, modal: true, autoHideMenuBar: true, title: title || 'Print', backgroundColor: '#ffffff' });
     const page = html.replace('</body>', '<div class="np" style="margin-top:20px"><button onclick="window.print()" style="font:15px sans-serif;padding:8px 18px">Print</button> <button onclick="window.close()" style="font:15px sans-serif;padding:8px 18px">Close</button></div><style>@media print{.np{display:none}}</style></body>');
-    await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(page)); return { ok: true };
+    const tmp = path.join(os.tmpdir(), `komanda-print-${process.pid}-${Date.now()}.html`);
+    fs.writeFileSync(tmp, page, 'utf8');
+    const w = new BrowserWindow({ width: 760, height: 560, parent: win, modal: true, autoHideMenuBar: true, title: title || 'Print', backgroundColor: '#ffffff' });
+    w.on('closed', () => { try { fs.unlinkSync(tmp); } catch { /* gone */ } });
+    await w.loadFile(tmp); return { ok: true };
   },
 };
 
@@ -162,7 +176,9 @@ if (headless) {
     app.exit(0);
   });
 } else {
-  if (!app.requestSingleInstanceLock()) app.quit();
+  // app.quit() does not stop the rest of this file running. Without the exit, a second instance
+  // carried on, opened the book and could get as far as a window before the quit landed.
+  if (!app.requestSingleInstanceLock()) app.exit(0);
   app.on('second-instance', (_e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); const a = argAction(argv); if (a) send(...a); } });
   app.whenReady().then(async () => {
     try { initCore(); } catch (e) {
@@ -171,16 +187,22 @@ if (headless) {
     }
     api = build(ui);
     ipcMain.handle('api', async (_e, name, args) => {
-      try { if (!api[name]) throw new Error('Unknown action'); return await api[name](...(args || [])); }
+      try { if (!Object.prototype.hasOwnProperty.call(api, name) || typeof api[name] !== 'function') throw new Error('Unknown action'); return await api[name](...(args || [])); }
       catch (e) { return { ok: false, error: e.code === 'LOCKED' ? 'Unlock first.' : e.message, code: e.code }; }
     });
-    createWindow(); startUpdates();
+    createWindow(); startUpdates(); B.sweepTemp();
     if (process.platform === 'win32') app.setUserTasks([{ program: platform.exePath, arguments: '--new-person', iconPath: process.execPath, iconIndex: 0, title: 'Add a person', description: 'Open EF Komanda and add a person' }]);
   });
   app.on('before-quit', (e) => {
     if (quitting || !core.state.db) return; quitting = true;
     const sch = B.schedule();
-    if (sch.onClose && B.places().length) { e.preventDefault(); B.runNow({ force: false, reason: 'close' }).catch(() => {}).finally(() => app.quit()); }
+    if (sch.onClose && B.places().length) {
+      e.preventDefault();
+      // Quit regardless after 20s. Without the race, a backup that never settles leaves the app
+      // impossible to close from its own UI.
+      const stop = new Promise((r) => setTimeout(r, 20000));
+      Promise.race([B.runNow({ force: false, reason: 'close' }).catch(() => {}), stop]).finally(() => app.quit());
+    }
   });
   app.on('window-all-closed', () => app.quit());
 }

@@ -10,7 +10,6 @@ const IO = require('./io');
 const CSV = require('./csvio');
 const A = require('./apps');
 const DB = require('./db');
-const XL = require('./xlsx');
 const BK = require('./book');
 const { safeName } = require('./names');
 const { state } = core;

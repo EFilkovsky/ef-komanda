@@ -29,10 +29,24 @@ function fingerprint() {
   return C.sha256(Buffer.from(parts.join('|')));
 }
 
+// The snapshot is an unencrypted copy of the whole book. It must never be left in %TEMP%.
 async function snapshot() {
   const tmp = path.join(os.tmpdir(), 'komanda-snap-' + process.pid + '-' + Date.now() + '.db');
-  await state.db.backup(tmp);
-  const buf = fs.readFileSync(tmp); fs.unlinkSync(tmp); return buf;
+  try { await state.db.backup(tmp); return fs.readFileSync(tmp); }
+  finally { for (const x of ['', '-wal', '-shm']) { try { fs.unlinkSync(tmp + x); } catch { /* none */ } } }
+}
+
+// A crash between writing one of those and deleting it leaves the book sitting in %TEMP% in the
+// clear. Clear anything we left behind on a previous run.
+function sweepTemp() {
+  const dir = os.tmpdir();
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      if (!/^komanda-(snap|prev|pdf|print)-/.test(f)) continue;
+      const full = path.join(dir, f);
+      try { if (Date.now() - fs.statSync(full).mtimeMs > 36e5) fs.unlinkSync(full); } catch { /* in use */ }
+    }
+  } catch { /* no temp dir */ }
 }
 
 function buildFile(plain) {
@@ -166,7 +180,13 @@ function overview({ fresh = false } = {}) {
 const forgetOverview = () => { overviewCache = null; };
 function placeAdd(name, dir) { const pl = places(); const id = C.uuid(); pl.push({ id, name: name || path.basename(dir) || 'Backup location', path: dir }); forgetOverview(); savePlaces(pl); return { ok: true, id }; }
 function placeChange(id, patch) { forgetOverview(); savePlaces(places().map((p) => (p.id === id ? { ...p, ...patch } : p))); return { ok: true }; }
-const defaultDir = () => path.join(process.env.USERPROFILE || os.homedir(), 'Documents', 'EF Tools Backups');
+// Documents is often redirected to OneDrive or a network home folder. Building the path by hand
+// from USERPROFILE then creates a second Documents folder the user never sees, so ask Electron
+// (through the injected ui) where it actually is and only fall back to guessing.
+const defaultDir = () => {
+  const d = state.platform && state.platform.documentsDir && state.platform.documentsDir();
+  return path.join(d || path.join(process.env.USERPROFILE || os.homedir(), 'Documents'), 'EF Tools Backups');
+};
 function placeDefault() {
   const dir = defaultDir(); try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return { ok: false, error: 'Could not make the folder ' + dir + '. ' + e.message }; }
   const have = places().find((p) => p.path.toLowerCase() === dir.toLowerCase()); if (have) return { ok: true, id: have.id, existed: true };
@@ -195,12 +215,20 @@ function registerTask(s) {
 
 function restorePreview(file, secret, isRecovery) {
   const buf = fs.readFileSync(file); const { plain, header } = openFile(buf, secret, isRecovery);
-  const tmp = path.join(os.tmpdir(), 'komanda-prev-' + Date.now() + '.db'); fs.writeFileSync(tmp, plain);
-  const db = new Database(tmp, { readonly: true });
-  const n = (t) => db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c;
-  const out = { people: n('people'), projects: n('productions'), locations: n('locations'), created: header.created, layout: header.layout };
-  out.credits = db.prepare("SELECT COUNT(*) c FROM priv WHERE kind='credits'").get().c;
-  db.close(); fs.unlinkSync(tmp); return out;
+  const tmp = path.join(os.tmpdir(), 'komanda-prev-' + process.pid + '-' + Date.now() + '.db'); fs.writeFileSync(tmp, plain);
+  // If opening or querying the copy throws, the close and the delete used to be skipped and the
+  // book was left unencrypted in %TEMP%.
+  let db = null;
+  try {
+    db = new Database(tmp, { readonly: true });
+    const n = (t) => db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c;
+    const out = { people: n('people'), projects: n('productions'), locations: n('locations'), created: header.created, layout: header.layout };
+    out.credits = db.prepare("SELECT COUNT(*) c FROM priv WHERE kind='credits'").get().c;
+    return out;
+  } finally {
+    if (db) { try { db.close(); } catch { /* already shut */ } }
+    for (const x of ['', '-wal', '-shm']) { try { fs.unlinkSync(tmp + x); } catch { /* none */ } }
+  }
 }
 function restoreApply(file, secret, isRecovery) {
   if (busy()) throw new Error('A backup is running right now. Try again in a moment.');
@@ -222,11 +250,10 @@ function restoreApply(file, secret, isRecovery) {
     const back = D.open(state.dir); state.db = back.db; core.loadCache();  // the old book is still there
     throw new Error('The restore could not be finished, so nothing was changed. ' + e.message);
   }
-  const o = D.open(state.dir); state.db = o.db; state.dk = dk; state.locked = false; core.loadCache();
+  const o = D.open(state.dir); state.db = o.db; state.dk = dk; core.loadCache();
   return { ok: true, safety: safe };
 }
 
 function saveCopy(dest) { return snapshot().then((plain) => { fs.writeFileSync(dest, buildFile(plain).buf); return { ok: true }; }); }
-function isKomandaFile(file) { try { const fd = fs.openSync(file, 'r'); const b = Buffer.alloc(MAGIC.length); fs.readSync(fd, b, 0, b.length, 0); fs.closeSync(fd); return b.equals(MAGIC); } catch { return false; } }
 
-module.exports = { defaultDir, placeDefault, places, runNow, busy, overview, forgetOverview, placeAdd, placeChange, placeRemove, schedule, scheduleSet, registerTask, testPlace, listIn, restorePreview, restoreApply, saveCopy, isKomandaFile, buildFile, openFile, fingerprint };
+module.exports = { sweepTemp, defaultDir, placeDefault, places, runNow, busy, overview, forgetOverview, placeAdd, placeChange, placeRemove, schedule, scheduleSet, registerTask, testPlace, listIn, restorePreview, restoreApply, saveCopy, buildFile, openFile, fingerprint };

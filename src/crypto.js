@@ -26,14 +26,16 @@ function wrapKey(dk, secret) {
 }
 function unwrapKey(w, secret) { return open(kdf(secret, unb64(w.salt)), unb64(w.blob)); }
 
-// Recovery key: 32 random bytes shown as 8 groups of 6 base32 letters/numbers.
+// Recovery key: 40 random base32 letters/numbers, shown as 8 groups of 5.
 const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function newRecoveryKey() {
   const raw = c.randomBytes(40); let s = '';
   for (let i = 0; i < 40; i++) s += A[raw[i] % 32];
   return s.match(/.{1,5}/g).join('-');
 }
-const cleanKey = (k) => String(k).toUpperCase().replace(/[^A-Z2-9]/g, '');
+// The alphabet above leaves out I, O, 0 and 1 because they are easy to misread. Strip all four
+// on the way in, so someone who typed O for 0 is not told their key is wrong.
+const cleanKey = (k) => String(k).toUpperCase().replace(/[^A-Z2-9]/g, '').replace(/[IO]/g, '');
 
 // Backup key pair. The public half only locks files.
 // Async: a 3072-bit key is a random prime search and can take seconds on a slow machine. Run
