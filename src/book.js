@@ -6,12 +6,37 @@ const core = require('./core');
 const D = require('./db');
 const { state } = core;
 
+const B = require('./backup');
 const KEEP = 6;
 let undo = null;       // { file, label, writes }
 let writes = 0;
 const bump = () => { writes++; };
-const READ = /^(status|strength|.*(Get|All|List|Count|Usage|Overview|Suggest|Stats|Info|Simple|Text|Title|Costs|Preview|Pick|Path)|duplicates|cs(Html|Lookup|Get|Days)|mail(Recipients|Attach|Test|Open|Send)|creditsFlat|ask|about|show.*|open.*|print.*|zoom.*|login.*|recent.*|pref.*|otherApps|exportFile|saveCredits|backupSaveCopy|undo.*|tryRemember|lockNow|lock|unlock|book.*|importPath|csvPick|rollCardText|photoGet)$/;
-const isRead = (name) => READ.test(name);
+// Which API calls only read. A write bumps a counter, and when the counter moves Undo is no
+// longer safe to offer. This used to be one long regular expression matched against method
+// names, so any new method that happened not to match silently invalidated Undo, and any
+// read-only one that did match kept a stale Undo alive. An explicit list cannot drift that way:
+// a name missing from it is treated as a write, which is the safe direction.
+const READS = new Set([
+  'status', 'strength', 'about', 'ask', 'duplicates', 'creditsFlat', 'otherApps', 'addressSuggest',
+  'peopleAll', 'personGet', 'personUsage', 'peopleSimple', 'photoGet', 'archiveCounts', 'archivedCount',
+  'projectsAll', 'projectGet', 'projectCosts', 'locationsAll', 'locationGet', 'listsGet', 'bookStats',
+  'imdbList', 'imdbText', 'rollGet', 'rollText', 'rollCardText', 'imdbTitle',
+  'csGet', 'csDays', 'csHtml', 'csLookup',
+  'mailRecipients', 'mailAttach', 'mailTest', 'mailOpen', 'mailSend', 'profileGet',
+  'backupOverview', 'backupPlaceFiles', 'restorePreview', 'backupPick', 'importPick', 'importPath',
+  'csvPick', 'exportFile', 'saveCredits', 'savePng', 'creditsEditor', 'backupSaveCopy', 'saveEverything',
+  'showFile', 'showData', 'openUrl', 'openApp', 'printHtml',
+  'zoomGet', 'zoomSet', 'fullscreen', 'loginGet', 'loginSet', 'recentAdd', 'recentList',
+  'prefGet', 'prefSet', 'setTheme',
+  'undoInfo', 'undoDo', 'tryRemember', 'lock', 'lockNow', 'unlock',
+  'updateInfo',
+  'projectIcs', 'settingsExport', 'settingsImport', 'quit',
+]);
+// Deliberately NOT reads, though the old regex counted them as such:
+//   recover, changePassword, newRecoveryKey - they rewrite the key wrapping, and an Undo that
+//     rolled the whole book file back would quietly undo the new password with it.
+//   bookMove, bookUse - they move where the book lives and relaunch the app.
+const isRead = (name) => READS.has(name);
 
 function safeDir() { const d = path.join(state.dir, 'safety copies'); fs.mkdirSync(d, { recursive: true }); return d; }
 // Always makes a copy of the whole book first. Needs no backup place.
@@ -33,6 +58,7 @@ function offerUndo(file, label) { undo = { file, label, writes }; }
 function undoInfo() { return undo && undo.writes === writes && fs.existsSync(undo.file) ? { ok: true, label: undo.label } : { ok: false }; }
 function undoDo() {
   const u = undoInfo(); if (!u.ok) return { ok: false, error: 'Something changed after that, so Undo is not safe any more. Open a safety copy from Backups instead.' };
+  if (B.busy()) return { ok: false, error: 'A backup is running right now. Try Undo again in a moment.' };
   const file = undo.file;
   try { state.db.pragma('wal_checkpoint(TRUNCATE)'); } catch { /* ignore */ }
   // Same rename-into-place as a restore: never leave the book half written.
