@@ -1,9 +1,9 @@
 @font-face{font-family:Fraunces;src:url(fonts/Fraunces-Variable.ttf);font-weight:100 900}
 @font-face{font-family:Inter;src:url(fonts/Inter-Variable.ttf);font-weight:100 900}
-:root{--page:#09090a;--panel:#141417;--row:#1b1b1f;--deep:#0d0d0f;--accent:#c8412b;--red:#ee6a52;--txt:#ece8e1;--soft:#cfcac2;--mute:#8a857d;--line:#2e2e33;--ok:#5A9E6F;--amber:#d9a441;--err:#ff2a2a;--glass:rgba(20,20,23,.80);--side:rgba(11,11,12,.72);
+:root{--page:#09090a;--panel:#141417;--row:#1b1b1f;--deep:#0d0d0f;--accent:#c8412b;--ring:rgba(200,65,43,.55);--red:#ee6a52;--txt:#ece8e1;--soft:#cfcac2;--mute:#8a857d;--line:#2e2e33;--ok:#5A9E6F;--amber:#d9a441;--err:#ff2a2a;--glass:rgba(20,20,23,.80);--side:rgba(11,11,12,.72);
 --bg:radial-gradient(760px 420px at 100% 100%,rgba(200,65,43,.34),transparent 62%),radial-gradient(620px 360px at 0% 0%,rgba(36,46,78,.55),transparent 64%),linear-gradient(180deg,#0e0e11,#09090a)}
 body.light{--page:#f4f1ec;--panel:#fff;--row:#f6f3ee;--deep:#fff;--txt:#1d1b18;--soft:#3b3833;--mute:#6b665e;--line:#d8d3ca;--glass:rgba(255,255,255,.9);--side:rgba(255,255,255,.8);--red:#b3321e;--bg:linear-gradient(180deg,#f8f6f2,#ece8e1)}
-body.dark{--page:#1c1d21;--panel:#26282d;--row:#2b2d33;--deep:#1c1d21;--line:#3a3d44;--bg:#1c1d21;--glass:#26282d;--side:#16171a;--txt:#e9ebef;--soft:#c5c9d0;--mute:#8d939d;}
+body.dark{--page:#1c1d21;--panel:#26282d;--row:#2b2d33;--deep:#1c1d21;--line:#3a3d44;--bg:#1c1d21;--glass:#26282d;--side:#16171a;--txt:#e9ebef;--soft:#c5c9d0;--mute:#949aa4;}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
 body{background:var(--bg) fixed;color:var(--txt);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
 #app{height:100%;display:flex}
@@ -34,7 +34,7 @@ button{font:inherit;color:var(--txt);cursor:pointer}
 .err{color:var(--err);text-shadow:0 0 8px rgba(255,42,42,.6);font-size:13px;margin:6px 0}
 .ok{color:var(--ok)}
 input,select,textarea{background:var(--deep);border:1px solid var(--line);border-radius:6px;padding:9px 11px;font:inherit;color:var(--txt);width:100%;outline:none}
-input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--ring)}
 input.bad{border-color:var(--err);box-shadow:0 0 8px rgba(255,42,42,.5)}
 textarea{resize:vertical;min-height:70px}
 label{font-size:12px;color:var(--mute);display:block;margin:0 0 4px}
@@ -237,7 +237,7 @@ body.resizing{cursor:col-resize;user-select:none}
 .optrow{display:flex;align-items:center;gap:10px;flex:none}
 .csleft{display:flex;flex-direction:column;min-height:0;background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:10px 14px;overflow:hidden}.csbody{flex:1;overflow:auto;padding:10px 2px}
 .csright{display:flex;flex-direction:column;min-height:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--row)}.pvbar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}.pvbar .sp{flex:1}.pvwrap{flex:1;min-height:0}.sheetframe{width:100%;height:100%;border:0;background:#d8d6d2}
-.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:8px 0}.fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute)}.fld input,.fld textarea,.rrow input{background:var(--deep);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:8px 10px;font:inherit;min-width:0}.fld textarea{resize:vertical}.fld input:focus,.fld textarea:focus,.rrow input:focus{border-color:var(--red);outline:0}
+.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:8px 0}.fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute)}.fld input,.fld textarea,.rrow input{background:var(--deep);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:8px 10px;font:inherit;min-width:0}.fld textarea{resize:vertical}.fld input:focus,.fld textarea:focus,.rrow input:focus{border-color:var(--red);outline:0;box-shadow:0 0 0 2px var(--ring)}
 .filled{margin-top:14px;padding:12px;border:1px dashed var(--line);border-radius:10px}
 .rows{display:flex;flex-direction:column;gap:6px;margin:8px 0}.rrow{display:flex;flex-wrap:wrap;gap:6px;position:relative;padding:8px 30px 8px 8px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02)}.rrow .x{position:absolute;right:4px;top:6px;background:none;border:0;color:var(--mute);font-size:18px;width:26px}.rrow .x:hover{color:var(--red)}
 .cal .calhead{display:flex;justify-content:space-between;align-items:center;padding:4px}.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.calgrid .dow{text-align:center;font-size:10px;color:var(--mute)}
@@ -300,7 +300,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible,select:focus-visib
    cells still reads as a table rather than as a wall of boxes. */
 .cellin{width:100%;background:transparent;border:1px solid transparent;border-radius:4px;padding:2px 4px;color:inherit;font:inherit}
 .cellin:hover{border-color:var(--line)}
-.cellin:focus{border-color:var(--accent);background:var(--deep);outline:none}
+.cellin:focus{border-color:var(--accent);background:var(--deep);outline:none;box-shadow:0 0 0 2px var(--ring)}
 /* The list is the scrolling box: overflow:hidden here used to clip long lists instead,
    so People, Cast, Crew and the rest simply stopped at the bottom of the window. The
    heading row is sticky so it stays put while the rows move under it. */
