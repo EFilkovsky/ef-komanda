@@ -1,5 +1,10 @@
 // Desktop habits and little helpers: side bar, shortcuts, command palette, drag in, updates, what is new, report a problem.
 const VERSION_NOTES = [
+  'New in 1.7.2: Redo. Press Ctrl+Shift+Z, or the Redo button on the message after an undo, to put a change back.',
+  'New in 1.7.2: every password box has an eye, so you can check a long password before pressing Enter.',
+  'New in 1.7.2: drag a finished file straight out of Komanda onto your desktop or into an email. Settings, This computer, Recent files.',
+  'New in 1.7.2: Windows tells you if a scheduled backup could not finish, instead of it going unnoticed.',
+  'New in 1.7.2: easier to read and easier to use by keyboard. Dim text is lighter and the box you are typing in is clearly ringed.',
   'New in 1.7: Create Call Sheet and Create Credits are built in. Make a call sheet for any shoot day, save it as PDF or Word, and send it from the app.',
   'New in 1.7: Send to cast and crew from Komanda, with a copy to you. Set up My profile and signatures in Settings.',
   'New in 1.7: credits you can play, style and save as a picture, or send to an editor as a file.',
