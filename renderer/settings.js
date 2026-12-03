@@ -135,13 +135,78 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
       sec('Where your data lives', 'One file. All EF apps share it.', h('div', { class: 'rk', style: { fontSize: '12.5px', textAlign: 'left', userSelect: 'text', margin: '4px 0' } }, about.file), h('div', { class: 'btns', style: { marginTop: 0, flexWrap: 'wrap' } }, h('button', { class: 'ob2 sm', onClick: () => api('showData') }, 'Show in Explorer'),
         h('button', { class: 'ob2 sm', onClick: async () => { if (!(await confirmBox('Move your book?', 'Komanda copies your book into the folder you pick. It checks the copy. Then it restarts and uses the copy. The old file stays put until you delete it. EF Wrangler looks in the old place, so it may ask you to find the book.', 'Pick a folder', 'Cancel'))) return; const r = await api('bookMove'); if (r.cancelled) return; if (!(await need(r))) return; modal('Book moved', h('p', { class: 'sub' }, 'Your book is now in ' + r.to + '. Komanda is restarting.')); } }, 'Move my book...'),
         h('button', { class: 'ob2 sm', onClick: async () => { if (!(await confirmBox('Use a book from a folder?', 'Pick the folder that holds a file called ef-tools.db. Komanda restarts and uses that book. Your current book is not deleted.', 'Pick a folder', 'Cancel'))) return; const r = await api('bookUse'); if (r.cancelled) return; if (!(await need(r))) return; modal('Book changed', h('p', { class: 'sub' }, 'Komanda is restarting with the book in ' + r.to + '.')); } }, 'Use a book from a folder...'))),
-      sec('Save everything to a folder', 'Makes a new folder with your people, projects and locations as Excel files, all contact cards in one file, and a full backup file. Handy before a big change, or to hand to a friend.', h('button', { class: 'ob2 sm', onClick: async () => { const r = await api('saveEverything'); if (r.cancelled) return; if (!(await need(r))) return; toast('Saved ' + r.files + ' files.', 6000, { label: 'Show', run: () => api('showFile', r.folder) }); } }, 'Save everything to a folder...')),
-      sec('Moving to a new computer', 'Make a backup file, copy it over, and open it in Komanda there. Settings can move too, on the Look tab.', h('div', { class: 'btns', style: { marginTop: 0, flexWrap: 'wrap' } }, h('button', { class: 'ob2 sm', onClick: () => go('backups') }, 'Go to Backups'), h('button', { class: 'ob2 sm', onClick: () => restoreFlow() }, 'Open a backup file'))),
       sec('Recent files', null, recent.length ? recent.map((r) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, r.name), h('span', { class: 'p' }, r.file)), h('a', { onClick: () => api('showFile', r.file) }, 'Show in Explorer'))) : h('div', { class: 'hint' }, 'Backups and exports you save show up here.')),
       sec('Keyboard', null, h('button', { class: 'ob2 sm', onClick: shortcutsSheet }, 'Show keyboard shortcuts'))],
     pass: () => [sec('Password and recovery key', null, pwBox)],
     lists: () => [sec('My lists', 'Kinds, tags, jobs and departments you have added. Click a word to rename it everywhere it is used, tick two or more to merge them, or remove one you typed by mistake. Drag the edge of a column to widen it.', listBox)],
     apps: () => [sec('Your other apps', 'All EF apps share one people book, so a person you add in one shows up in the others.', ...apps.map((a) => h('div', { class: 'pl' }, h('span', { class: 'dot ' + (a.found ? '' : 'amber') }), h('div', { class: 't' }, h('b', {}, a.name), h('span', { class: 'p' }, a.note ? a.note : a.found ? 'Found on this PC' : 'Not found on this PC')), a.found ? h('a', { onClick: () => api('openApp', a.path) }, 'Open') : h('a', { onClick: () => api('openUrl', a.page) }, 'Get it'))))],
+    io: () => {
+      // Everything about getting work in and out, in one place. It used to be spread
+      // across the Backups page and two sections of Look and saving.
+      const WHAT = [
+        ['people', 'Everyone', (ps) => ps],
+        ['crew', 'Crew only', (ps) => ps.filter((p) => p.isCrew)],
+        ['cast', 'Cast only', (ps) => ps.filter((p) => p.isCast)],
+        ['starred', 'Starred only', (ps) => { const st = starSet(); return ps.filter((p) => st.has(p.id)); }],
+        ['locations', 'Locations', null],
+        ['projects', 'Projects', null],
+      ];
+      const AS = [['xlsx', 'Excel sheet'], ['csv', 'CSV'], ['pdf', 'PDF'], ['print', 'Print'], ['vcard', 'Contact cards (.vcf)'], ['contacts', 'EF Komanda contacts file']];
+      let what = 'people', as = 'xlsx';
+      const whatRow = h('div', { class: 'chips' });
+      const asRow = h('div', { class: 'chips' });
+      const count = h('div', { class: 'hint' });
+      const isPeople = () => !['locations', 'projects'].includes(what);
+
+      const draw = async () => {
+        setKids(whatRow, ...WHAT.map(([k, t]) => h('button', { class: 'c' + (what === k ? ' on' : ''), onClick: () => { what = k; if (!isPeople() && ['vcard', 'contacts'].includes(as)) as = 'xlsx'; draw(); } }, t)));
+        setKids(asRow, ...AS.filter(([f]) => isPeople() || !['vcard', 'contacts'].includes(f))
+          .map(([f, t]) => h('button', { class: 'c' + (as === f ? ' on' : ''), onClick: () => { as = f; draw(); } }, t)));
+        const n = await howMany();
+        count.textContent = n == null ? '' : `${n} ${n === 1 ? 'row' : 'rows'} will go out.`;
+      };
+      const starSet = () => { try { return new Set(JSON.parse(localStorage.getItem('stars') || '[]')); } catch { return new Set(); } };
+      const pickIds = async () => {
+        const row = WHAT.find(([k]) => k === what);
+        if (!row[2]) return null;                       // locations and projects go out whole
+        const ps = await api('peopleAll');
+        return row[2](ps).map((p) => p.id);
+      };
+      const howMany = async () => {
+        if (what === 'locations') return (await api('locationsAll')).length;
+        if (what === 'projects') return (await api('projectsAll')).length;
+        return (await pickIds()).length;
+      };
+
+      const run = async () => {
+        const ids = await pickIds();
+        if (ids && !ids.length) return toast('There is nothing in that list to send out.');
+        const kind = isPeople() ? 'people' : what;
+        const r = await api('exportFile', kind, as, ids || undefined);
+        if (r.cancelled) return;
+        if (!(await need(r))) return;
+        toast(`Sent out ${plural(r.count, 'row', 'rows')}.`);
+      };
+
+      draw();
+      return [
+        sec('Send out', 'Pick what goes, and what kind of file. Pay and private notes never leave in these files.',
+          h('div', {}, h('label', {}, 'What'), whatRow,
+            h('label', { style: { marginTop: '12px' } }, 'As'), asRow,
+            h('div', { class: 'btns' }, h('button', { class: 'go', onClick: run }, 'Send out'), count))),
+        sec('Bring in', 'A spreadsheet, a contacts file, or cards exported from a phone. You see what matched before anything is added.',
+          h('div', { class: 'btns', style: { marginTop: 0, flexWrap: 'wrap' } },
+            h('button', { class: 'ob2', onClick: () => importFlow(() => go('people')) }, 'Bring people in'),
+            h('button', { class: 'ob2', onClick: () => csvImport('locations', () => go('places')) }, 'Bring locations in'),
+            h('button', { class: 'ob2', onClick: () => csvImport('projects', () => go('projects')) }, 'Bring projects in'))),
+        sec('Save everything to a folder', 'One folder with your people, projects and locations as Excel files, all contact cards in one file, and a full backup. Handy before a big change, or to hand to someone.',
+          h('button', { class: 'ob2', onClick: async () => { const r = await api('saveEverything'); if (r.cancelled) return; if (!(await need(r))) return; toast('Saved ' + r.files + ' files.', 6000); } }, 'Save everything')),
+        sec('Moving to a new computer', 'Make a backup file, copy it over, and open it in Komanda there. Your settings can move too, on the Look and saving tab.',
+          h('div', { class: 'btns', style: { marginTop: 0, flexWrap: 'wrap' } },
+            h('button', { class: 'ob2', onClick: () => show('backups') }, 'Go to Backups'),
+            h('button', { class: 'ob2', onClick: () => restoreFlow() }, 'Open a backup file'))),
+      ];
+    },
     maps: () => {
       const hold = h('div', { class: 'maphold' }, h('div', { class: 'hint' }, 'Checking the map service\u2026'));
       (async () => {
@@ -240,7 +305,7 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
           h('p', { class: 'hint' }, 'Suggestions are welcome and get read. Report a problem is above, or write from eyalf.com.'))];
     } };
 
-  const TABS = [['me', 'My profile'], ['look', 'Look and saving'], ['pc', 'This computer'], ['backups', 'Backups'], ['maps', 'Maps'], ['pass', 'Password'], ['lists', 'My lists'], ['apps', 'Other apps'], ['about', 'About']];
+  const TABS = [['me', 'My profile'], ['look', 'Look and saving'], ['pc', 'This computer'], ['backups', 'Backups'], ['io', 'Import / Export'], ['maps', 'Maps'], ['pass', 'Password'], ['lists', 'My lists'], ['apps', 'Other apps'], ['about', 'About']];
   const body = h('div', { class: 'scroll' }); const tabs = h('div', { class: 'tabs' });
   const show = (k) => { K.stab = k; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === k)); body.replaceChildren(...T[k]());
     if (k === 'backups') { const hold = body.querySelector('.bkhold'); backupsSections().then((ns) => { if (hold.isConnected) setKids(hold, ...ns); }); } if (k === 'me') profileTab(sec).then((n) => { if (K.stab === 'me') body.replaceChildren(...n); }); };

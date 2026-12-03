@@ -59,10 +59,8 @@ async function backupsSections() {
         h('button', { class: 'ob2', style: { flex: '0 0 auto' }, onClick: async () => { const r = await api('backupSchedule', { freq: $('#freq').value, time: $('#tm').value || '21:00', onClose: $('#onclose').checked }); toast(r.task === 'error' ? 'Saved. Windows would not set the timer: ' + r.taskError : 'Saved.'); } }, 'Save')),
         h('div', { class: 'hint', style: { marginTop: '6px' } }, 'The timer is a Windows task. It runs even when Komanda is closed. If the PC is off at that time, it runs the next time you sign in. Komanda keeps the newest 10 copies and one a month for a year.')),
       h('h3', { class: 'l' }, 'Open or save a copy'), h('div', { class: 'btns', style: { marginTop: 0 } }, h('button', { class: 'ob2', onClick: () => restoreFlow() }, 'Open a backup file'), h('button', { class: 'ob2', disabled: !o.hasKey, onClick: async () => { const r = await api('backupSaveCopy'); if (r.ok) toast('Saved.'); else if (!r.cancelled) toast(r.error); } }, 'Save a copy to...')),
-      h('h3', { class: 'l' }, 'Bring in and send out'), h('div', { class: 'note' }, 'Import and export are always here. Files hold only names, phones, emails and jobs. Pay and private notes never leave in these files.'),
-      h('div', { class: 'btns', style: { marginTop: 0, flexWrap: 'wrap' } }, h('button', { class: 'ob2', onClick: () => importFlow(() => go('people')) }, 'Bring people in (CSV, vCard, contacts file)'),
-        h('button', { class: 'ob2', onClick: async () => { const r = await api('exportFile', 'people', 'csv'); if (r.ok) toast(`Saved ${plural(r.count, 'person', 'people')}.`); } }, 'Send out as CSV'), h('button', { class: 'ob2', onClick: async () => { const r = await api('exportFile', 'people', 'vcard'); if (r.ok) toast(`Saved ${plural(r.count, 'person', 'people')}.`); } }, 'Send out as vCard'),
-        h('button', { class: 'ob2', onClick: async () => { const r = await api('exportFile', 'people', 'contacts'); if (r.ok) toast(`Saved ${plural(r.count, 'person', 'people')}.`); } }, 'Send out as contacts file'))
+      h('h3', { class: 'l' }, 'Bringing work in and out'),
+      h('div', { class: 'hint' }, 'Importing and exporting moved to the Import / Export tab.'),
   ].filter((x) => x != null);
 }
 
