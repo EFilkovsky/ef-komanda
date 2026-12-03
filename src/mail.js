@@ -24,6 +24,7 @@ const smtpPass = (api, typed) => { if (typed) return typed; if (sessionPass) ret
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 // Everyone on the call sheet, with an email when we can find one in People.
 function recipients(data) {
+  data = data || {};        // called across IPC: a missing sheet is an empty list, not a crash
   const all = D.q('SELECT id,name,first,mi,last,email FROM people WHERE archived=0'); const byName = new Map();
   const put = (k, p) => { if (!k) return; const a = byName.get(k) || []; if (!a.includes(p)) a.push(p); byName.set(k, a); };
   for (const p of all) { put(norm(p.name), p); put(norm([p.first, p.mi, p.last].filter(Boolean).join(' ')), p); put(norm(`${p.first} ${p.last}`), p); }

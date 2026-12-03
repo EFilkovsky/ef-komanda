@@ -78,10 +78,11 @@ function groupOrder(prodId) {
 // Drag order is kept in the billing number, which cast credits already used. A group nobody has
 // dragged has nothing but zeros in it, so it still comes out A to Z.
 function creditsReorder(prodId, ids) {
+  if (!Array.isArray(ids) || !ids.length) return { ok: true };   // nothing dragged, nothing to write
   ids.forEach((id, i) => D.historyUpdate(id, { billing: i + 1 }));
   return { ok: true };
 }
-function creditsGroupOrder(prodId, names) { return prefsSet(prodId, { groupOrder: names }); }
+function creditsGroupOrder(prodId, names) { return prefsSet(prodId, { groupOrder: Array.isArray(names) ? names : [] }); }
 
 function imdbList(prodId) {
   const L = lines(prodId); const groups = [];
