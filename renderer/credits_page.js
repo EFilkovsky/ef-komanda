@@ -92,7 +92,35 @@ async function pageMakeCredits() {
   // --- Look panel ---
   const look = h('div', { class: 'crlook' });
   const rerender = () => { fit(); sync(); persist(); };
-  const slider = (label, k, min, max) => { const v = h('b', {}, String(S.look[k])); return h('div', { class: 'crsl' }, h('span', {}, label), h('input', { type: 'range', 'aria-label': label, min, max, value: S.look[k], onInput: (e) => { S.look[k] = Number(e.target.value); v.textContent = e.target.value; rerender(); } }), v); };
+  // One handle for all four, so a roll can be made bigger or smaller without the title,
+  // the job names, the names and the spacing drifting out of proportion with each other.
+  const SIZED = [['title', 30, 120], ['heads', 14, 50], ['names', 20, 70], ['gap', 0, 50]];
+  const sliders = {};
+  const allSlider = () => {
+    let base = SIZED.map(([k]) => S.look[k]);
+    const pct = h('b', {}, '100%');
+    const inp = h('input', { type: 'range', 'aria-label': 'All sizes together', min: 40, max: 200, value: 100,
+      onPointerdown: () => { base = SIZED.map(([k]) => S.look[k]); },
+      onInput: (e) => {
+        const f = Number(e.target.value) / 100;
+        pct.textContent = Math.round(f * 100) + '%';
+        SIZED.forEach(([k, mn, mx], i) => {
+          const v = Math.max(mn, Math.min(mx, Math.round(base[i] * f)));
+          S.look[k] = v;
+          if (sliders[k]) { sliders[k].inp.value = String(v); sliders[k].out.textContent = String(v); }
+        });
+        rerender();
+      },
+      onChange: (e) => { base = SIZED.map(([k]) => S.look[k]); e.target.value = 100; pct.textContent = '100%'; } });
+    return h('div', { class: 'crsl all' }, h('span', {}, 'All together'), inp, pct);
+  };
+  const slider = (label, k, min, max) => {
+    const v = h('b', {}, String(S.look[k]));
+    const inp = h('input', { type: 'range', 'aria-label': label, min, max, value: S.look[k],
+      onInput: (e) => { S.look[k] = Number(e.target.value); v.textContent = e.target.value; rerender(); } });
+    sliders[k] = { inp, out: v };      // so All together can move it
+    return h('div', { class: 'crsl' }, h('span', {}, label), inp, v);
+  };
   const colorRow = (label, k) => {
     const row = h('div', { class: 'crsw' }); const hex = h('input', { value: S.look[k], style: { width: '88px' }, onChange: (e) => { if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(e.target.value)) set(e.target.value); } });
     const pick = h('button', { class: 'cpbtn', title: 'Add a color with the color wheel', onClick: (e) => colorPopup(e.currentTarget, S.look[k], { live: (c) => set(c, true), use: (c) => { if (!S.colors.includes(c) && !SWATCH.includes(c)) S.colors.push(c); set(c); } }) }, '+');
@@ -102,7 +130,7 @@ async function pageMakeCredits() {
   };
   const fontChips = h('div', { class: 'chips' }, Object.keys(FONTS).map((f) => h('button', { class: 'c' + (S.look.font === f ? ' on' : ''), style: { fontFamily: FONTS[f] }, onClick: (e) => { S.look.font = f; fontChips.querySelectorAll('.c').forEach((x) => x.classList.toggle('on', x === e.currentTarget)); rerender(); } }, f)));
   look.append(h('h3', { class: 'l', style: { marginTop: 0 } }, 'Look'), h('div', { class: 'hint' }, 'Changes show right away and are saved with this project.'), h('div', { class: 'l', style: { margin: '10px 0 4px' } }, 'Font'), fontChips,
-    slider('Title', 'title', 30, 120), slider('Job names', 'heads', 14, 50), slider('People names', 'names', 20, 70), slider('Space between lines', 'gap', 0, 50), colorRow('Text color', 'fg'), colorRow('Background', 'bg'),
+    allSlider(), slider('Title', 'title', 30, 120), slider('Job names', 'heads', 14, 50), slider('People names', 'names', 20, 70), slider('Space between lines', 'gap', 0, 50), colorRow('Text color', 'fg'), colorRow('Background', 'bg'),
     h('div', { class: 'btns' }, h('button', { class: 'ob2 sm', onClick: () => { Object.assign(S.look, DEF_LOOK); persist(); redraw(); } }, 'Reset')));
   // --- header ---
   const shapeSeg = h('div', { class: 'seg' }, Object.keys(SHAPES).map((s) => h('button', { class: S.shape === s ? 'on' : '', onClick: (e) => { S.shape = s; shapeSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === e.currentTarget)); S.t = Math.min(S.t, 1); rerender(); } }, s)));

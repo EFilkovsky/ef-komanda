@@ -81,14 +81,22 @@ function imdbText(prodId) {
 
 // ---- end-credits roll ----
 const uidc = () => Math.random().toString(36).slice(2, 9);
+// The roll runs in the same order as the cast and crew list, which is the order the
+// industry reads credits in. It used to pull Cast up to second and the camera team up to
+// fourth, so the roll and the list disagreed with each other about the same production.
+// Cards can still be dragged into any order afterwards; this is only where they start.
+const CARD_TITLE = { Directors: 'Directed by', Writers: 'Written by', Cast: 'Cast', Producers: 'Produced by',
+  Composers: 'Music by', Cinematographers: 'Director of Photography', Editors: 'Edited by',
+  'Casting Directors': 'Casting by', 'Production Designers': 'Production Design by' };
+
 function defaultCards(prodId) {
-  const proj = D.projectGet(prodId); const g = imdbList(prodId); const by = (n) => (g.groups.find((x) => x.name === n) || { items: [] }).items;
+  const proj = D.projectGet(prodId); const g = imdbList(prodId);
   const cards = [{ id: uidc(), type: 'title', title: 'Title card', text: proj.name, include: true }];
-  const cast = by('Cast'); if (cast.length) cards.push({ id: uidc(), type: 'cast', title: 'Cast', include: true });
-  const dir = by('Directors'); if (dir.length) cards.push({ id: uidc(), type: 'group', group: 'Directors', title: 'Directed by', include: true });
-  const camera = by('Camera and Electrical Department'); if (camera.length) cards.push({ id: uidc(), type: 'group', group: 'Camera and Electrical Department', title: 'Camera team', include: true });
-  for (const grp of g.groups) if (!['Cast', 'Self', 'Directors', 'Camera and Electrical Department'].includes(grp.name)) cards.push({ id: uidc(), type: 'group', group: grp.name, title: grp.name, include: true });
-  const places = D.projectGet(prodId).places; if (places.length) cards.push({ id: uidc(), type: 'places', title: 'Location thanks', include: true });
+  for (const grp of g.groups) {
+    if (grp.name === 'Cast') cards.push({ id: uidc(), type: 'cast', title: 'Cast', include: true });
+    else cards.push({ id: uidc(), type: 'group', group: grp.name, title: CARD_TITLE[grp.name] || grp.name, include: true });
+  }
+  const places = proj.places; if (places.length) cards.push({ id: uidc(), type: 'places', title: 'Location thanks', include: true });
   return cards;
 }
 function rollGet(prodId) {

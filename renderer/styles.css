@@ -525,3 +525,14 @@ input,select,textarea{padding:var(--pad-input)}
 .rrow .pickwrap input{flex:1;min-width:0;width:auto}
 .rrow .pickbtn{flex:none;width:26px;height:26px;padding:0;border:1px solid var(--line);border-radius:5px;background:var(--deep);color:var(--mute);font-size:12px;cursor:pointer}
 .rrow .pickbtn:hover{border-color:var(--accent);color:var(--red)}
+
+/* Credits: the master size handle, and a player bar that is not jammed into the window edge */
+.crsl.all{padding-bottom:9px;margin-bottom:5px;border-bottom:1px solid var(--line)}
+.crsl.all span{font-weight:600;color:var(--txt)}
+.crsl.all input[type=range]{accent-color:var(--red)}
+.crbar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin-top:10px;padding:9px 11px;background:var(--glass);border:1px solid var(--line);border-radius:8px}
+.crbar .acc{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;min-width:72px}
+.crbar input[type=range]{flex:1;min-width:140px}
+.crleft{display:flex;flex-direction:column;min-height:0}
+.crleft .shape,.crleft canvas{flex:1;min-height:0}
