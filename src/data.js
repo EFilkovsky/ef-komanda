@@ -396,7 +396,11 @@ function projectCosts(id) {
     const d = depts.get(dn) || { name: dn, total: 0, people: new Set(), jobs: new Map() }; depts.set(dn, d);
     d.total += c.total; d.people.add(r.person_id);
     const j = d.jobs.get(jn) || { name: jn, total: 0, people: [] }; d.jobs.set(jn, j);
-    j.total += c.total; j.people.push({ historyId: h.id, personId: r.person_id, name: r.pname, days: h.days, total: c.total, math: c.math });
+    // The rate the figure came from, so the Pay tab can show it in a box and let it be
+    // changed there rather than sending you to the person and back.
+    const pay = (h.pay && Object.keys(h.pay).length ? h.pay : payFromRate(h)) || {};
+    j.total += c.total; j.people.push({ historyId: h.id, personId: r.person_id, name: r.pname, days: h.days, total: c.total, math: c.math,
+      rate: Number(pay.amount) || 0, payType: pay.type || 'daily', kit: Number(pay.kit) || 0, food: Number(pay.food) || 0, dayLen: Number(pay.dayLen) || 0 });
   }
   const places = q(`SELECT pl.id, pl.days, l.id AS lid, l.name FROM prod_locations pl JOIN locations l ON l.id=pl.location_id WHERE pl.production_id=?`, id);
   let loc = 0; const pl = [];

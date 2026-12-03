@@ -251,7 +251,23 @@ async function pageProject(id, tab0) {
     const tree = h('div', { class: 'tree card', style: { padding: 0 } }, h('div', { class: 'l3', style: { padding: '6px 10px', color: 'var(--mute)', fontSize: '11px', textTransform: 'uppercase' } }, h('span', { class: 'nm' }, 'Department  ›  Job  ›  Person'), h('span', { style: { width: '160px' } }, '% of total cost'), h('span', { class: 'amt' }, 'Cost')));
     for (const d of c.depts) { const dk = id + 'd' + d.name; tree.append(h('div', { class: 'l1', onClick: () => { open.has(dk) ? open.delete(dk) : open.add(dk); draw(); } }, h('span', {}, open.has(dk) ? '▾' : '▸'), h('span', { class: 'nm' }, `${d.name}  `, h('span', { class: 'hint' }, plural(d.count, 'person', 'people'))), bar(d.pct), h('span', { class: 'amt' }, money(d.total))));
       if (open.has(dk)) for (const j of d.jobs) { const jk = dk + j.name; tree.append(h('div', { class: 'l2', onClick: () => { open.has(jk) ? open.delete(jk) : open.add(jk); draw(); } }, h('span', {}, open.has(jk) ? '▾' : '▸'), h('span', { class: 'nm' }, j.name), bar(pctOf(j.total)), h('span', { class: 'amt' }, money(j.total))));
-        if (open.has(jk)) for (const x of j.people) tree.append(h('div', { class: 'l3' }, h('span', { class: 'nm' }, h('a', { onClick: () => go('person', x.personId) }, x.name), h('div', { class: 'mth' }, x.math)), bar(pctOf(x.total)), h('span', { class: 'amt' }, money(x.total)))); } }
+        if (open.has(jk)) for (const x of j.people) {
+          // The rate is editable here. Pay is a thing of the project far more often than a
+          // thing of the person, so this is where it belongs.
+          const rate = h('input', { class: 'payin', value: String(x.rate || ''), title: 'Rate for this person on this project' });
+          bindKind(rate, 'money');
+          const kind = h('select', { class: 'paysel', title: 'How this is paid' },
+            [['daily', '/day'], ['hourly', '/hour'], ['weekly', '/week'], ['flat', 'flat']].map(([v, t]) => h('option', { value: v, selected: x.payType === v ? true : null }, t)));
+          const save = debounce(async () => {
+            await api('historyUpdate', x.historyId, { pay: { type: kind.value, amount: moneyVal(rate), kit: x.kit, food: x.food, dayLen: x.dayLen } });
+            draw();
+          }, 600);
+          rate.addEventListener('blur', save); kind.addEventListener('change', save);
+          tree.append(h('div', { class: 'l3' },
+            h('span', { class: 'nm' }, h('a', { onClick: () => go('person', x.personId) }, x.name), h('div', { class: 'mth' }, x.math)),
+            h('span', { class: 'payedit' }, rate, kind, h('span', { class: 'hint' }, plural(x.days, 'day'))),
+            bar(pctOf(x.total)), h('span', { class: 'amt' }, money(x.total))));
+        } } }
     if (c.places.length) { const lk = id + 'loc'; tree.append(h('div', { class: 'l1', onClick: () => { open.has(lk) ? open.delete(lk) : open.add(lk); draw(); } }, h('span', {}, open.has(lk) ? '▾' : '▸'), h('span', { class: 'nm' }, 'Locations'), bar(c.placePct), h('span', { class: 'amt' }, money(c.locationTotal))));
       if (open.has(lk)) for (const x of c.places) tree.append(h('div', { class: 'l3', style: { paddingLeft: '30px' } }, h('span', { class: 'nm' }, h('a', { onClick: () => go('place', x.lid) }, x.name), x.payee ? h('span', { class: 'hint' }, `  ·  Pay to ${x.payee.name}`) : null, h('div', { class: 'mth' }, x.math)), bar(pctOf(x.total)), h('span', { class: 'amt' }, money(x.total)))); }
     return h('div', {}, h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, money(c.total)), h('span', {}, 'total cost')), h('div', { class: 'box' }, h('b', {}, money(c.peopleTotal)), h('span', {}, 'people')), h('div', { class: 'box' }, h('b', {}, money(c.locationTotal)), h('span', {}, 'locations'))),

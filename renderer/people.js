@@ -285,7 +285,15 @@ async function pagePerson(id) {
   function work() {
     const rows = jobs.map((j, i) => {
       const k = jkey(j); const un = pf.unions[k] ||= {}; const rt = pf.rates[k] ||= {}; const jf = jobFields(j, dirtyNow);
-      const num = (label, key, kind, ph) => { const inp = h('input', { value: rt[key] || '', placeholder: ph || '' }); bindKind(inp, kind); inp.dataset.kind = ''; inp.addEventListener('input', () => { rt[key] = inp.value; }); return h('div', { class: 'f' }, h('label', {}, label), inp); };
+      const num = (label, key, kind, ph) => {
+        const inp = h('input', { value: rt[key] || '', placeholder: ph || '' });
+        bindKind(inp, kind);
+        // A money box shows "$1,250.00" but what gets stored is 1250.
+        const read = kind === 'money' ? () => String(moneyVal(inp) || '') : () => inp.value;
+        inp.addEventListener('input', () => { rt[key] = read(); });
+        inp.addEventListener('blur', () => { rt[key] = read(); });
+        return h('div', { class: 'f' }, h('label', {}, label), inp);
+      };
       const extraSet = !!(rt.dayLen || rt.kit || rt.food || j.dept);
       return h('div', { class: 'card' }, h('div', { class: 'row', style: { alignItems: 'end' } }, h('div', { class: 'f', style: { flex: 2 } }, h('label', {}, 'Job'), jf.job),
         p.unlocked ? [h('div', { class: 'f' }, h('label', {}, 'Union ', helpFor('union')), h('select', { onChange: (e) => (un.status = e.target.value) }, UNIONS.map((u) => h('option', { value: u, selected: un.status === u ? true : null }, u || 'None picked')))),
@@ -294,11 +302,36 @@ async function pagePerson(id) {
         h('div', { style: { flex: '0 0 34px', paddingBottom: '10px' } }, iconBtn('trash', 'Remove job', () => { jobs.splice(i, 1); draw(); dirtyNow(); }))),
         h('details', { class: 'more2', open: extraSet ? true : null }, h('summary', {}, 'More settings (optional)'), h('div', { class: 'row', style: { marginTop: '8px' } }, h('div', { class: 'f' }, h('label', {}, 'Department'), jf.dept), p.unlocked ? [num('Hours a day', 'dayLen', 'hours', '10'), num('Gear per project ($)', 'kit', 'money', '0'), num('Food per day ($)', 'food', 'money', '0')] : null)));
     });
+    // Pay belongs to a project, not to a person, so this tab is the jobs they do and
+    // what each project actually paid. The usual rate stays as a starting point for a
+    // new project; the figure that counts is set on the project's Pay tab.
+    const byProject = () => {
+      const hs = (p.history || []).filter((x) => x.days || (x.cost && x.cost.total));
+      if (!hs.length) return h('div', { class: 'hint' }, 'No past work recorded yet.');
+      const row = (x) => {
+        const total = (x.cost && x.cost.total) || 0;
+        const per = x.days ? total / x.days : 0;
+        return h('div', { class: 'jh' },
+          h('div', { class: 'jp' }, h('a', { onClick: () => go('project', x.productionId) }, x.project),
+            h('div', { class: 'hint' }, [x.dept, x.position].filter(Boolean).join(' \u00b7 ') || 'No job set')),
+          h('div', { class: 'jd' }, h('b', {}, String(x.days || 0)), h('span', { class: 'hint' }, x.days === 1 ? 'day' : 'days')),
+          p.unlocked ? h('div', { class: 'jt' }, h('b', {}, money(total)), h('span', { class: 'hint' }, per ? money(per) + ' a day' : '\u2014')) : null);
+      };
+      const paid = hs.reduce((a, x) => a + ((x.cost && x.cost.total) || 0), 0);
+      const days = hs.reduce((a, x) => a + (x.days || 0), 0);
+      return h('div', {},
+        h('div', { class: 'jh jhead' }, h('div', { class: 'jp' }, 'Project and job'), h('div', { class: 'jd' }, 'Days'), p.unlocked ? h('div', { class: 'jt' }, 'Paid') : null),
+        ...hs.sort((a, b) => String(b.dates[0] || '').localeCompare(String(a.dates[0] || ''))).map(row),
+        p.unlocked && days ? h('div', { class: 'jh jtot' }, h('div', { class: 'jp' }, `${hs.length} ${hs.length === 1 ? 'project' : 'projects'}`),
+          h('div', { class: 'jd' }, h('b', {}, String(days))), h('div', { class: 'jt' }, h('b', {}, money(paid)), h('span', { class: 'hint' }, money(paid / days) + ' a day'))) : null);
+    };
     return h('div', {},
-      p.unlocked && jobs.length ? h('div', { class: 'f' }, h('label', {}, 'Pay at a glance'), glance()) : null,
-      h('h3', { class: 'l' }, 'Jobs'), ...rows,
+      h('h3', { class: 'l', style: { marginTop: 0 } }, 'Work so far'), byProject(),
+      h('h3', { class: 'l' }, 'Jobs they do'), ...rows,
       h('button', { class: 'ob2', onClick: () => { jobs.push({ dept: '', position: '' }); draw(); } }, '+ Add a job'),
-      !p.unlocked ? h('div', { class: 'hint', style: { marginTop: '8px' } }, 'Union and pay are private. Open Komanda with your password to see them.') : null);
+      h('div', { class: 'hint', style: { marginTop: '8px' } }, p.unlocked
+        ? 'The rate here is only a starting point. What a project actually pays is set on that project\u2019s Pay tab.'
+        : 'Union and pay are private. Open Komanda with your password to see them.'));
   }
   function history() {
     if (isNew) return h('div', { class: 'hint' }, 'Save this person first. Then you can add them to projects.');
@@ -318,7 +351,7 @@ async function pagePerson(id) {
       h('h3', { class: 'l' }, 'Business'), h('div', { class: 'row' }, F('Business name', pf.business, 'company')),
       h('h3', { class: 'l' }, 'Notes'), F('Private notes', pf, 'notes', { area: true })));
   }
-  const tabs = h('div', { class: 'tabs' }, [['contact', 'Contact'], ['work', 'Jobs and pay'], ['history', 'Projects'], ['private', 'Private']].map(([k, t]) => h('button', { class: 'tab', 'data-k': k, onClick: () => { tab = k; draw(); } }, t)));
+  const tabs = h('div', { class: 'tabs' }, [['contact', 'Contact'], ['work', 'Jobs'], ['history', 'Projects'], ['private', 'Private']].map(([k, t]) => h('button', { class: 'tab', 'data-k': k, onClick: () => { tab = k; draw(); } }, t)));
   const err = h('div', { class: 'err' });
   function problem() {
     if (!shownName()) return { msg: 'Type a first or last name first.', tab: 'contact' };

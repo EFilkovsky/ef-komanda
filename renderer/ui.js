@@ -127,7 +127,37 @@ const CHECK = {
   state: (v) => (STATES[v] ? '' : 'State must be a 2 letter code, like PA.'),
   email: (v) => (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v) ? '' : 'That email does not look right. Use a form like name@site.com.'),
 };
+// Money boxes read $0.00 when empty, carry the $ while you type, and tidy themselves to
+// $1,250.00 when you leave. Clicking into one that says $0.00 leaves just the $ so you
+// can type straight away. Clicking into one that already has money in it SELECTS the
+// number instead of wiping it: typing still replaces it, but clicking in to check a
+// figure and clicking out again does not quietly set it to nothing.
+function bindMoney(inp) {
+  inp.dataset.kind = 'money'; inp.spellcheck = false; inp.inputMode = 'decimal';
+  const digits = () => inp.value.replace(/[^0-9.]/g, '');
+  const num = () => { const n = Number(digits()); return Number.isFinite(n) ? n : 0; };
+  const tidy = () => { inp.value = '$' + num().toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  inp.addEventListener('focus', () => {
+    if (num() === 0) { inp.value = '$'; setTimeout(() => inp.setSelectionRange(1, 1), 0); }
+    else setTimeout(() => inp.setSelectionRange(1, inp.value.length), 0);
+  });
+  inp.addEventListener('input', () => {
+    let t = digits();
+    const i = t.indexOf('.');
+    if (i >= 0) t = t.slice(0, i + 1) + t.slice(i + 1).replace(/\./g, '').slice(0, 2);
+    t = t.slice(0, 12);
+    inp.value = '$' + t;
+    setTimeout(() => inp.setSelectionRange(inp.value.length, inp.value.length), 0);
+  });
+  inp.addEventListener('blur', tidy);
+  tidy();
+  return inp;
+}
+// What a money box is worth, as a plain number. The box shows $1,250.00; this gives 1250.
+const moneyVal = (inp) => { const n = Number(String(inp && inp.value || '').replace(/[^0-9.]/g, '')); return Number.isFinite(n) ? n : 0; };
+
 function bindKind(inp, kind) {
+  if (kind === 'money') return bindMoney(inp);
   if (!FMT[kind]) return; inp.dataset.kind = kind; inp.spellcheck = false;
   if (kind === 'phone') { inp.inputMode = 'tel'; } if (kind === 'zip') { inp.inputMode = 'numeric'; }
   inp.addEventListener('input', () => { const v = FMT[kind](inp.value); if (v !== inp.value) inp.value = v; });
