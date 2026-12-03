@@ -57,12 +57,13 @@ async function pagePlaces() {
     status.textContent = '';
   }
 
+  const clear = clearBtn(() => !!q, () => { q = ''; search.value = ''; lv.redraw(); refreshMap(); clear.sync(); });
   const bf = bulkFor('locations', 'locationsBulk', () => av.archived(), () => av.reload());
   const lv = listView({ id: 'places', rowMenu: (p, x) => bf.menuFor(p.id, x), cols: LCOLS,
     defs: ['name', 'address', 'city', 'state', 'contact', 'lastUsed'], rows, bulk: bf,
     empty: 'No locations yet. Add the first one.', onDetails: (l) => go('place', l.id),
     onRow: (l) => { cur = l.id; const g = geo[key(l)]; if (g && g.lat != null && mapEl) mapEl.goTo(g.lat, g.lon, 16); refreshMap(); } });
-  search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); refreshMap(); }));
+  search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); refreshMap(); clear.sync(); }));
   const av = archiveView({ word: 'locations', listCall: 'locationsAll', archiveCall: 'locationArchive', countKey: 'locations', lv, setAll: (x) => { all = x; lv.redraw(); refreshMap(); } });
 
   cur = rows().length ? rows()[0].id : null;
@@ -77,7 +78,7 @@ async function pagePlaces() {
     h('div', { class: 'top' }, h('h2', { class: 'ptitle' }, 'Locations'), search,
       h('button', { class: 'go sm', onClick: () => go('place', 'new') }, '+ Add location'),
       ioButton('locations', () => go('places'), () => lv.selected()), lv.custom),
-    h('div', { class: 'top' }, av.chips, h('span', { style: { flex: 1 } }), status,
+    h('div', { class: 'top' }, av.chips, clear, h('span', { style: { flex: 1 } }), status,
       h('button', { class: 'ob2 sm', title: 'Move the map so every pin fits', onClick: () => mapEl.fitAll() }, 'Fit all')),
     av.banner,
     h('div', { class: 'psplit' },

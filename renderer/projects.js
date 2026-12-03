@@ -10,14 +10,15 @@ async function pageProjects() {
   const search = recentSearches(h('input', { placeholder: 'Search projects, years, places, or people' }), 'projects');
   const rows = () => all.filter((p) => !q || q.split(/\s+/).every((t) => p.search.includes(t)));
   const bf = bulkFor('projects', 'projectsBulk', () => av.archived(), () => av.reload()); const lv = listView({ id: 'projects', rowMenu: (p, x) => bf.menuFor(p.id, x), cols: PCOLS, defs: ['name', 'type', 'year', 'days', 'people', 'places'], rows, bulk: bf, empty: 'No projects yet. Add your first one.', onDetails: (p) => go('project', p.id) });
-  search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); }));
+  const clear = clearBtn(() => !!q, () => { q = ''; search.value = ''; lv.redraw(); clear.sync(); });
+  search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); clear.sync(); }));
   const av = archiveView({ word: 'projects', listCall: 'projectsAll', archiveCall: 'projectArchive', countKey: 'projects', lv, setAll: (x) => { all = x; lv.redraw(); } });
   const pub = () => { const days = all.reduce((a, p) => a + (p.days || 0), 0); const today = new Date().toISOString().slice(0, 10);
     const ahead = all.reduce((a, p) => a + (p.dates || []).filter((d) => d >= today).length, 0);
     topStats([[all.length, all.length === 1 ? 'project' : 'projects'], [days, days === 1 ? 'shoot day' : 'shoot days'],
       ...(ahead ? [[ahead, 'still to shoot']] : [])]); };
   pub();
-  return h('div', { class: 'page' }, h('div', { class: 'top' }, h('h2', { class: 'ptitle' }, 'Projects'), search, h('button', { class: 'go sm', onClick: newProject }, '+ Add project'), ioButton('projects', () => go('projects'), () => lv.selected()), lv.custom), h('div', { class: 'top' }, av.chips), av.banner, lv.el);
+  return h('div', { class: 'page' }, h('div', { class: 'top' }, h('h2', { class: 'ptitle' }, 'Projects'), search, h('button', { class: 'go sm', onClick: newProject }, '+ Add project'), ioButton('projects', () => go('projects'), () => lv.selected()), lv.custom), h('div', { class: 'top' }, av.chips, clear), av.banner, lv.el);
 }
 async function newProject() {
   const n = await askBox('New project', 'Project name'); if (!n) return; const r = await api('projectSave', { name: n }); if (r.ok) go('project', r.id); else toast(r.error);

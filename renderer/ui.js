@@ -236,6 +236,16 @@ function ioButton(kind, after, getSelected) {
 }
 
 // Active / Archived switch for a list page. Used by Projects and Locations.
+// One Clear on every list, which puts the search box, the chips and any job or department
+// menu back to how the page opens. It hides itself when there is nothing set, so it is not
+// a button that does nothing most of the time.
+function clearBtn(isSet, onClear) {
+  const b = h('button', { class: 'ob2 sm', title: 'Clear the search and put the filters back', onClick: onClear }, 'Clear filters');
+  b.sync = () => { b.style.display = isSet() ? '' : 'none'; };
+  b.sync();
+  return b;
+}
+
 function archiveView({ word, listCall, archiveCall, countKey, lv, setAll }) {
   let chip = 'active', n = 0; const chips = h('div', { class: 'chips' }); const banner = h('div', {});
   async function load() { const all = await api(listCall, { archived: chip === 'archived' }); setAll(all); n = (await api('archiveCounts'))[countKey];

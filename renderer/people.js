@@ -29,7 +29,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
     const n = sel.size; bar.style.display = n ? 'flex' : 'none'; onSelect && onSelect(n);
     if (!n || !bulk) return bar.replaceChildren();
     bar.replaceChildren(...[h('b', {}, `${n} ticked`), n < list.length ? h('a', { onClick: () => { list.forEach((r) => sel.add(r.id)); sync(); } }, `Tick all ${list.length.toLocaleString('en-US')}`) : null, h('span', { style: { flex: 1 } }),
-      ...bulk.actions.map((a) => h('button', { class: (a.cls || 'ob2') + ' sm', onClick: () => a.run(selIds(), () => { sel.clear(); sync(); }) }, a.label)), h('a', { onClick: () => { sel.clear(); sync(); } }, 'Clear')].filter(Boolean));
+      ...bulk.actions.map((a) => h('button', { class: (a.cls || 'ob2') + ' sm', onClick: () => a.run(selIds(), () => { sel.clear(); sync(); }) }, typeof a.label === 'function' ? a.label() : a.label)), h('a', { onClick: () => { sel.clear(); sync(); } }, 'Clear')].filter(Boolean));
   }
   let anchorId = null; function rangeTo(id, on) { const ids = list.map((x) => x.id); const a = ids.indexOf(anchorId), b = ids.indexOf(id); if (a < 0 || b < 0) return; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) on ? sel.add(ids[i]) : sel.delete(ids[i]); }
   function sync() { body.querySelectorAll('.r').forEach((r) => { const on = sel.has(r.dataset.id); r.classList.toggle('ticked', on); const c = r.querySelector('.tk'); if (c) c.checked = on; }); const hc = hd.querySelector('.tkall'); if (hc) { hc.checked = list.length > 0 && sel.size >= list.length; hc.indeterminate = sel.size > 0 && sel.size < list.length; } drawBar(); }
@@ -136,9 +136,9 @@ function bulkFor(kind, call, isArch, reload) {
   const word = kind === 'locations' ? 'locations' : 'projects';
   const self = { word, actions: [
     { label: 'Export', run: (ids) => { const it = [['csv', 'CSV'], ['xlsx', 'Excel sheet'], ['pdf', 'PDF'], ['print', 'Print']].map(([f, t]) => ({ label: `Export ticked as ${t}`, run: () => exportAs(kind, f, ids) })); menu(document.querySelector('.bulkbar'), it); } },
-    { label: 'Archive or restore', run: async (ids, done) => { const on = !isArch(); const r = await api(call, ids, on ? 'archive' : 'restore'); if (await need(r)) { done(); await reload(); toast(`${on ? 'Archived' : 'Restored'} ${plural(ids.length, word.slice(0, -1), word)}.`, 6000, { label: 'Undo', run: async () => { await api(call, ids, on ? 'restore' : 'archive'); await reload(); toast('Undone.'); } }); } } },
+    { label: () => (isArch() ? 'Restore' : 'Archive'), run: async (ids, done) => { const on = !isArch(); const r = await api(call, ids, on ? 'archive' : 'restore'); if (await need(r)) { done(); await reload(); toast(`${on ? 'Archived' : 'Restored'} ${plural(ids.length, word.slice(0, -1), word)}.`, 6000, { label: 'Undo', run: async () => { await api(call, ids, on ? 'restore' : 'archive'); await reload(); toast('Undone.'); } }); } } },
     { label: 'Delete', cls: 'ob2 danger', run: async (ids, done) => { if (!(await confirmBox(`Delete ${plural(ids.length, word.slice(0, -1), word)} for good?`, 'Everything inside goes too. A safety copy is saved first if you have a backup location. Archive hides them and keeps everything.', 'Delete for good', 'Cancel'))) return; const r = await api(call, ids, 'delete'); if (await need(r)) { done(); await reload(); toast('Deleted.'); } } }] };
-  self.menuFor = (id, x) => [{ label: 'Open', run: () => go(kind === 'locations' ? 'place' : 'project', id) }, { label: 'Tick this row', run: x.tick }, ...self.actions.slice(1).map((a) => ({ label: a.label, run: () => a.run([id], () => {}) }))];
+  self.menuFor = (id, x) => [{ label: 'Open', run: () => go(kind === 'locations' ? 'place' : 'project', id) }, { label: 'Tick this row', run: x.tick }, ...self.actions.slice(1).map((a) => ({ label: typeof a.label === 'function' ? a.label() : a.label, run: () => a.run([id], () => {}) }))];
   return self;
 }
 // People, Cast and Crew are one page with the list fixed. On Cast or Crew the chips that
@@ -188,7 +188,7 @@ async function pagePeople(listArg) {
       { label: 'Add to a project...', run: () => addToProjectsDialog([p.id], p.jobs, () => reload()) }, { label: 'Copy email', run: () => p.email && copyText(p.email) }, { label: 'Copy phone', run: () => p.phone && copyText(p.phone) },
       { label: chip === 'archived' ? 'Restore' : 'Archive', run: async () => { await api('peopleBulk', [p.id], chip === 'archived' ? 'restore' : 'archive'); await reload(); toast(`${p.name} ${chip === 'archived' ? 'is back' : 'is archived'}.`, 6000, undoable([p.id], chip === 'archived' ? 'archive' : 'restore')); } },
       { label: 'Delete...', run: () => bulkDeletePeople([p.id], reload) }] });
-  const upd = () => { remember(); lv.redraw(); count.textContent = plural(rows().length, 'person', 'people'); const jc = {}; all.forEach((p) => p.jobs.forEach((j) => { const k = j.position || j.dept; if (k) jc[k] = (jc[k] || 0) + 1; }));
+  const upd = () => { remember(); clear.sync(); lv.redraw(); count.textContent = plural(rows().length, 'person', 'people'); const jc = {}; all.forEach((p) => p.jobs.forEach((j) => { const k = j.position || j.dept; if (k) jc[k] = (jc[k] || 0) + 1; }));
     jobBtn.textContent = jobF ? `Job: ${jobF}  ✕` : 'Job'; jobBtn.className = 'ob2 sm' + (jobF ? ' on' : ''); jobBtn.onclick = (e) => { if (jobF && e.offsetX > jobBtn.offsetWidth - 26) { jobF = ''; return upd(); }
       pickMenu(jobBtn, Object.entries(jc).map(([text, n]) => ({ text, n })).sort((a, b) => a.text.localeCompare(b.text)), jobF, (v) => { jobF = v; upd(); }, 'All jobs'); };
     drawViews(); };
@@ -199,6 +199,8 @@ async function pagePeople(listArg) {
     if (r.kind === 'people') { askIds = new Set(r.ids); q = ''; used.replaceChildren('I used: ', ...r.used.map((u) => h('b', {}, u + '  ')), h('a', { onClick: () => { askIds = null; search.value = ''; used.replaceChildren(); upd(); } }, 'Clear')); upd(); }
     else if (r.kind === 'none') used.textContent = r.tip; else toast('That answer is a list of ' + r.kind + '. Open that page and use the search there.'); });
   const chips = h('div', { class: 'chips' });
+  const clear = clearBtn(() => !!(q || chip !== 'all' || jobF || starOnly),
+    () => { q = ''; search.value = ''; chip = 'all'; jobF = ''; starOnly = false; askIds = null; remember(); drawChips(); upd(); });
   const drawChips = () => chips.replaceChildren(...[...LIST_CHIPS[list], ['archived', 'Archived' + (nArch ? ` (${nArch})` : '')]].map(([k, t]) => h('button', { class: 'c' + (k === chip ? ' on' : '') + (k === 'archived' && nArch ? ' hot' : ''), onClick: async () => { chip = k; await reload(); } }, t)), jobBtn);
   const setBanner = () => { banner.replaceChildren(...(chip === 'archived' ? [h('div', { class: 'note' }, all.length ? 'These people are hidden from your book. Tick them and press Restore, or use the Restore button on a row. Nothing here is lost.' : 'Nobody is archived. When you archive a person, they wait here until you restore them.')] : []));
     lv.setAction(chip === 'archived' ? { label: 'Restore', run: async (p) => { await api('personArchive', p.id, false); toast(p.name + ' is back in your book.'); await reload(); } } : null); };
@@ -215,7 +217,7 @@ async function pagePeople(listArg) {
     topStats(t);
   };
   const page = h('div', { class: 'page' }, h('div', { class: 'top' }, h('h2', { class: 'ptitle' }, LIST_TITLE[list]), search, h('button', { class: 'ob2 sm', title: 'Type or paste what you know about someone', onClick: () => quickAdd(reload) }, 'Quick add'), h('button', { class: 'go sm', onClick: () => go('person', 'new') }, '+ Add person')), used,
-    h('div', { class: 'top' }, chips, h('span', { style: { flex: 1 } }), h('button', { class: 'ob2 sm', onClick: () => go('dupes') }, 'Find doubles'), ioButton('people', () => go('people'), () => lv.selected()), lv.custom), viewsBox, banner, lv.el);
+    h('div', { class: 'top' }, chips, clear, h('span', { style: { flex: 1 } }), h('button', { class: 'ob2 sm', onClick: () => go('dupes') }, 'Find doubles'), ioButton('people', () => go('people'), () => lv.selected()), lv.custom), viewsBox, banner, lv.el);
   drawChips(); setBanner(); upd(); pubStats(); return page;
 }
 // Quick add: paste or type anything and Komanda fills in the boxes

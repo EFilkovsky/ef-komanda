@@ -292,7 +292,10 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible,select:focus-visib
 .cellin{width:100%;background:transparent;border:1px solid transparent;border-radius:4px;padding:2px 4px;color:inherit;font:inherit}
 .cellin:hover{border-color:var(--line)}
 .cellin:focus{border-color:var(--accent);background:var(--deep);outline:none}
-.tbl{border:1px solid var(--line);border-radius:6px;overflow:hidden}
+/* The list is the scrolling box: overflow:hidden here used to clip long lists instead,
+   so People, Cast, Crew and the rest simply stopped at the bottom of the window. The
+   heading row is sticky so it stays put while the rows move under it. */
+.tbl{border:1px solid var(--line);border-radius:6px;overflow:auto;overscroll-behavior:contain}
 .tbl .r:last-child{border-bottom:0}
 
 /* The little map on a location */
