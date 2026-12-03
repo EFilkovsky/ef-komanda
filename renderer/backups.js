@@ -63,6 +63,6 @@ async function backupsSections() {
       h('div', { class: 'btns', style: { marginTop: 0, flexWrap: 'wrap' } }, h('button', { class: 'ob2', onClick: () => importFlow(() => go('people')) }, 'Bring people in (CSV, vCard, contacts file)'),
         h('button', { class: 'ob2', onClick: async () => { const r = await api('exportFile', 'people', 'csv'); if (r.ok) toast(`Saved ${plural(r.count, 'person', 'people')}.`); } }, 'Send out as CSV'), h('button', { class: 'ob2', onClick: async () => { const r = await api('exportFile', 'people', 'vcard'); if (r.ok) toast(`Saved ${plural(r.count, 'person', 'people')}.`); } }, 'Send out as vCard'),
         h('button', { class: 'ob2', onClick: async () => { const r = await api('exportFile', 'people', 'contacts'); if (r.ok) toast(`Saved ${plural(r.count, 'person', 'people')}.`); } }, 'Send out as contacts file'))
-  ].filter(Boolean);
+  ].filter((x) => x != null);
 }
 

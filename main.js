@@ -78,7 +78,10 @@ const ui = {
       const j = await r.json();
       const f = j && j.features && j.features[0];
       if (!f || !f.geometry) return null;
-      return { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], label: (f.properties && f.properties.name) || t };
+      const pr = f.properties || {};
+      // A hit with no house number is the street, not the door. Say which, so a pin that is
+      // a hundred yards out is not presented as the front of the building.
+      return { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], label: pr.name || t, exact: !!pr.housenumber };
     } catch { return null; }
   },
   updateInfo: () => updateState,

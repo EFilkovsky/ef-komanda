@@ -27,6 +27,10 @@ function h(tag, props, ...kids) {
   return el;
 }
 const $ = (s, r = document) => r.querySelector(s);
+// replaceChildren prints a null as the word "null", where h() quietly skips it. Anywhere a
+// list of children is built with a conditional in it, this is what to call.
+const setKids = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((x) => x != null && x !== false));
+
 function mount(node) { const a = $('#app'); a.replaceChildren(node); }
 function toast(msg, ms = 2600, action) { const t = h('div', { class: 'toast' }, msg, action ? h('a', { style: { marginLeft: '12px', fontWeight: 600 }, onClick: () => { t.remove(); action.run(); } }, action.label) : null); document.body.append(t); setTimeout(() => t.remove(), ms); }
 const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');

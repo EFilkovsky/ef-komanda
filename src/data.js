@@ -226,7 +226,7 @@ function geoSave(addr, pt) {
   // Keep it from growing without limit: oldest out first, and far more than any one book needs.
   const keys = Object.keys(c);
   if (keys.length > 2000 && !c[k]) for (const old of keys.slice(0, 200)) delete c[old];
-  c[k] = pt && pt.lat != null ? { lat: pt.lat, lon: pt.lon, at: now() } : null;
+  c[k] = pt && pt.lat != null ? { lat: pt.lat, lon: pt.lon, exact: !!pt.exact, at: now() } : null;
   DBm.setJSON(state.db, GEO_KEY, c);
   return { ok: true };
 }

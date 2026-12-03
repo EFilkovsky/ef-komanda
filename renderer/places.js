@@ -26,12 +26,14 @@ async function pagePlaces() {
     if (!l) { detail.replaceChildren(h('div', { class: 'hint' }, rows().length ? 'Pick a location to see it on the map.' : 'No locations yet.')); return; }
     const g = geo[key(l)];
     const bit = (t, v) => h('div', {}, h('div', { class: 'hint' }, t), h('div', {}, v || '\u2014'));
-    detail.replaceChildren(
+    setKids(detail,
       h('div', { class: 'mdh' }, h('b', {}, l.name), h('span', { class: 'hint' }, [l.type, l.lastUsed ? 'last used ' + fdate(l.lastUsed) : ''].filter(Boolean).join(' \u00b7 ')),
         h('span', { style: { flex: 1 } }),
         g ? h('button', { class: 'ob2 sm', title: 'Open this spot in your browser map', onClick: () => api('openUrl', `https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lon}#map=17/${g.lat}/${g.lon}`) }, 'Directions') : null,
         h('button', { class: 'ob2 sm', onClick: () => go('place', l.id) }, 'Open')),
-      h('div', { class: 'mdg' }, bit('Address', addrOf(l)), bit('Who to call', l.contactText), bit('Tags', l.tags), bit('Projects', l.projects.join(', '))));
+      h('div', { class: 'mdg' }, bit('Address', addrOf(l)), bit('Who to call', l.contactText), bit('Tags', l.tags), bit('Projects', l.projects.join(', '))),
+      g && g.exact === false ? h('div', { class: 'hint', style: { marginTop: '8px', color: 'var(--amber)' } },
+        'The map could only find the street, not the building number. Drag the map and check the pin before you send anyone here.') : null);
   };
 
   const refreshMap = () => { if (mapEl) mapEl.setPins(pinsFor()); drawDetail(); };
@@ -47,7 +49,7 @@ async function pagePlaces() {
       const l = todo[i];
       const pt = await api('geocode', addrOf(l));
       if (!page.isConnected) return;
-      geo[key(l)] = pt ? { lat: pt.lat, lon: pt.lon } : null;
+      geo[key(l)] = pt ? { lat: pt.lat, lon: pt.lon, exact: !!pt.exact } : null;
       await api('geoSave', addrOf(l), pt);
       refreshMap();
       await new Promise((r) => setTimeout(r, 1100));
