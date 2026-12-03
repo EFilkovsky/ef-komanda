@@ -236,7 +236,11 @@ async function createWindow() {
   const first = argAction(process.argv); if (first) win.webContents.once('did-finish-load', () => setTimeout(() => send(...first), 1500));
 }
 
-try { app.setAppUserModelId('com.eyalf.komanda'); } catch { /* not Windows */ }
+// Windows matches a notification to an app by this id. A normal install has none set, so
+// notifications would go nowhere without this. A Store install is the opposite case: Windows
+// assigns the id from the package manifest, and overriding it would break notifications,
+// taskbar pinning and the Start tile all at once. So set it only when we are not in a package.
+if (!process.windowsStore) { try { app.setAppUserModelId('com.eyalf.komanda'); } catch { /* not Windows */ } }
 if (headless) {
   app.whenReady().then(async () => {
     let failed = null;
