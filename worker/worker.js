@@ -37,7 +37,10 @@ function take(id, limit, windowMs, cost) {
   return { ok: true };
 }
 function gate(env, id, cost) {
-  const perMin = Number(env.RATE_PER_MINUTE || 30);
+  // 120 is about 60 address lookups a minute: enough for someone importing a list of
+  // locations in one go, nowhere near what a stuck loop would produce. The real spending
+  // limit is the daily quota in the Google console, not this.
+  const perMin = Number(env.RATE_PER_MINUTE || 120);
   const perDay = Number(env.RATE_PER_DAY || 500);
   const m = take('m:' + id, perMin, MIN, cost);
   if (!m.ok) return { ok: false, retryAfter: m.retryAfter };

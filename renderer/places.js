@@ -80,7 +80,9 @@ async function pagePlaces() {
       const pt = await api('geocode', addrOf(l));
       if (!page.isConnected) return;
       geo[key(l)] = pt ? { lat: pt.lat, lon: pt.lon, exact: !!pt.exact } : null;
-      await api('geoSave', addrOf(l), pt);
+      // Only remember a real answer. A lookup that failed because the service was busy must not
+      // be written down as "there is no such address", or the pin never appears again.
+      if (pt) await api('geoSave', addrOf(l), pt);
       refreshMap();
       await new Promise((r) => setTimeout(r, 1100));
     }
