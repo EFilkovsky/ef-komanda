@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, Menu, screen, powerMonitor, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, Menu, screen, powerMonitor, nativeImage, Notification } = require('electron');
 const path = require('path');
 const { execFile } = require('child_process');
 const fs = require('fs');
@@ -183,11 +183,25 @@ function startUpdates() {
   if (!app.isPackaged || process.windowsStore || process.env.EF_NO_UPDATE) return;
   try {
     updater = require('electron-updater').autoUpdater; updater.autoDownload = true; updater.autoInstallOnAppQuit = false; updater.allowPrerelease = false; updater.logger = null;
-    updater.on('update-downloaded', (i) => { updateState.ready = true; updateState.version = i.version; send('update-ready', i.version); });
+    updater.on('update-downloaded', (i) => { updateState.ready = true; updateState.version = i.version; send('update-ready', i.version);
+      notify('EF Komanda ' + i.version + ' is ready', 'It installs the next time you restart Komanda. Nothing restarts on its own.',
+        () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } }); });
     updater.on('error', () => { /* offline or no new version: stay quiet */ });
     const check = () => { if (!core.state.db || (api && api.prefGet('update_off'))) return; updater.checkForUpdates().catch(() => {}); };
     setTimeout(check, 20000); setInterval(check, 6 * 3600 * 1000); powerMonitor.on('resume', () => setTimeout(check, 15000));
   } catch { /* updater not available */ }
+}
+// Windows puts these in the Action Center, so they still arrive when the window is behind
+// something, minimised, or not there at all during a scheduled backup. Used sparingly: only
+// for things nobody would otherwise find out about.
+function notify(title, body, onClick) {
+  try {
+    if (!Notification.isSupported()) return null;
+    const n = new Notification({ title, body, icon: path.join(__dirname, 'assets', 'icon.png') });
+    if (onClick) n.on('click', onClick);
+    n.show();
+    return n;
+  } catch { return null; }   // no notification service on this machine
 }
 function argAction(argv) {
   const a = argv.slice(1); if (a.includes('--new-person')) return ['new-person']; const f = a.find((x) => /\.komanda$/i.test(x) && fs.existsSync(x)); if (f) return ['open-backup', f]; return null;
@@ -222,9 +236,17 @@ async function createWindow() {
   const first = argAction(process.argv); if (first) win.webContents.once('did-finish-load', () => setTimeout(() => send(...first), 1500));
 }
 
+try { app.setAppUserModelId('com.eyalf.komanda'); } catch { /* not Windows */ }
 if (headless) {
   app.whenReady().then(async () => {
-    try { initCore(); await B.runNow({ force: false, reason: 'schedule' }); } catch (e) { fs.appendFileSync(path.join(app.getPath('userData'), 'backup-errors.log'), new Date().toISOString() + ' ' + e.message + '\n'); }
+    let failed = null;
+    try { initCore(); await B.runNow({ force: false, reason: 'schedule' }); }
+    catch (e) { failed = e; try { fs.appendFileSync(path.join(app.getPath('userData'), 'backup-errors.log'), new Date().toISOString() + ' ' + e.message + '\n'); } catch { /* ignore */ } }
+    // A scheduled backup runs with no window, so a failure used to reach nobody but a log file.
+    if (failed) {
+      notify('EF Komanda could not back up', (failed.message || 'The backup did not finish.') + ' Open Komanda and check your backup location.');
+      await new Promise((r) => setTimeout(r, 4000));   // let Windows collect it before we go
+    }
     app.exit(0);
   });
 } else {
