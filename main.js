@@ -110,7 +110,7 @@ $h=$p.MainWindowHandle;if([W.U]::IsIconic($h)){[W.U]::ShowWindowAsync($h,9)|Out-
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', ps], { env: { ...process.env, EF_APP_EXE: p }, timeout: 8000, windowsHide: true }, (err, out) => {
       if (!err && String(out).trim() === 'front') resolve({ ok: true, brought: true }); else start(); });
   }),
-  // Address suggestions while typing (free OpenStreetMap search, like EF Call Sheet Studio).
+  // Address suggestions while typing, from OpenStreetMap's free search.
   suggest: async (text) => {
     try {
       const t = String(text || '').trim(); if (t.length < 3) return [];

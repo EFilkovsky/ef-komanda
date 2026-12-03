@@ -25,10 +25,12 @@ async function pageProject(id, tab0) {
   if (!P) return h('div', { class: 'empty' }, 'Project not found.');
   const box = h('div', { class: 'scroll' }); const refresh = async () => { P = await api('projectGet', id); draw(); };
   async function draw() { K.ptab = tab; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === tab)); box.replaceChildren(await ({ days: tDays, people: tPeople, places: tPlaces, pay: tPay }[tab])()); }
-  const sumBoxes = () => h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, P.dayRows.length), h('span', {}, 'days')), h('div', { class: 'box' }, h('b', {}, new Set(P.lines.map((l) => l.person_id)).size), h('span', {}, 'people')), h('div', { class: 'box' }, h('b', {}, P.places.length), h('span', {}, 'locations')));
+  // topStats draws the number itself, so these are the words alone.
+  const pubStats = () => topStats([[P.dayRows.length, P.dayRows.length === 1 ? 'day' : 'days'],
+    [new Set(P.lines.map((l) => l.personId)).size, 'people'],
+    [P.places.length, P.places.length === 1 ? 'location' : 'locations']]);
   let calMonth = null, calAnchor = null, synced = false;
   async function tDays() {
-    if (!synced) { synced = true; const r = await api('dateSync', id, P.name); if (r.added) { P = await api('projectGet', id); toast(`Added ${r.added} day${r.added === 1 ? '' : 's'} from Call Sheet Studio.`); } }
     const byDate = {}; P.dayRows.forEach((d) => { byDate[d.date] = d; });
     if (!calMonth) { const f = P.dayRows[0] ? new Date(P.dayRows[0].date + 'T12:00:00') : new Date(); calMonth = new Date(f.getFullYear(), f.getMonth(), 1); }
     const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -55,16 +57,24 @@ async function pageProject(id, tab0) {
       addBtn.style.display = want.length ? '' : 'none'; addBtn.textContent = fresh.length ? `Add ${plural(fresh.length, 'day')}` : 'Already there'; addBtn.disabled = !fresh.length;
       dMsg.textContent = !dIn.value.trim() ? 'Try: "dec 3", "dec 3 to 5", "every mon in december", "tomorrow".' : r.bad.length ? `Komanda did not understand "${r.bad.join('", "')}".` : want.length > fresh.length ? `${want.length - fresh.length} already on the project.` : ''; };
     dIn.addEventListener('input', dPrev); dIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!addBtn.disabled) addBtn.click(); } }); dPrev();
-    const typeBox = h('div', { class: 'card' }, h('label', {}, 'Type a date, or a few. Press Enter.'), dIn, dChips, dMsg);
-    wrap.append(sumBoxes(), typeBox, h('div', { class: 'note' }, 'Click a day to add it, or click it again to remove it. Drag across days to pick many at once. Shift and click picks every day since your last click. Shift and Alt and click removes those days. Days from Call Sheet Studio come in on their own when the project name matches.'),
-      h('div', { class: 'daysrow' }, cal, h('div', { class: 'dlist' }, h('h3', { class: 'l' }, `${P.dayRows.length} day${P.dayRows.length === 1 ? '' : 's'} picked`), P.dayRows.length ? list : h('div', { class: 'hint' }, 'No days yet.'),
-        h('div', { class: 'btns' }, h('button', { class: 'ob2 sm', onClick: async () => { const r = await api('dateSync', id, P.name); toast(!r.found ? 'No project with this name was found in Call Sheet Studio.' : r.added ? `Added ${r.added} day${r.added === 1 ? '' : 's'}.` : 'Already up to date.'); P = await api('projectGet', id); draw(); } }, 'Get days from Call Sheet Studio')),
-        h('div', { class: 'hint' }, 'Sending days back to the other EF apps comes when they read the shared EF Tools database.')))); return wrap;
+    wrap.append(
+      h('div', { class: 'daysrow' },
+        h('div', { class: 'dcal' },
+          h('div', { class: 'dch' }, h('h3', { class: 'l', style: { margin: 0 } }, 'Pick the days'),
+            helpDot('Picking shoot days', 'Click a day to add it, or click it again to take it off. Drag across days to pick several at once. Shift and click picks every day since your last click; hold Alt as well to take those days off instead.')),
+          cal,
+          h('div', { class: 'dtype' }, h('label', {}, 'Or type them'), dIn, dChips, dMsg, addBtn)),
+        h('div', { class: 'dlist' },
+          h('h3', { class: 'l', style: { margin: '0 0 8px' } }, `${P.dayRows.length} day${P.dayRows.length === 1 ? '' : 's'} picked`),
+          P.dayRows.length ? list : h('div', { class: 'hint' }, 'No days yet. Pick them on the calendar, or type them.'))));
+    pubStats();
+    return wrap;
   }
   async function tPeople() {
+    pubStats();
     const cf = crewFilled(P.lines); const bar = P.lines.length ? h('div', { class: 'card crewbar' }, h('div', { class: 'row', style: { alignItems: 'baseline', justifyContent: 'space-between' } }, h('b', {}, `${cf.filled} of ${cf.total} key jobs have a person`), cf.open.length ? h('span', { class: 'hint' }, 'Still open: ' + cf.open.join(', ')) : h('span', { class: 'hint' }, 'Every key job has someone.')), h('div', { class: 'meter' }, h('i', { style: { width: Math.round(100 * cf.filled / cf.total) + '%' } }))) : null;
-    if (!P.lines.length) return h('div', {}, sumBoxes(), h('div', { class: 'empty big' }, h('h3', {}, 'Quiet on set. Nobody here yet.'), h('p', { class: 'sub' }, `Add the first person and the cast and crew list for ${P.name} starts to fill in.`), h('button', { class: 'go', onClick: addPerson }, `Add people to ${P.name}`)));
-    return h('div', {}, sumBoxes(), bar, h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'go sm', onClick: addPerson }, '+ Add person'), h('span', { class: 'hint' }, 'Each line is one role. A person with two jobs has two lines.')),
+    if (!P.lines.length) return h('div', {}, h('div', { class: 'empty big' }, h('h3', {}, 'Quiet on set. Nobody here yet.'), h('p', { class: 'sub' }, `Add the first person and the cast and crew list for ${P.name} starts to fill in.`), h('button', { class: 'go', onClick: addPerson }, `Add people to ${P.name}`)));
+    return h('div', {}, bar, h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'go sm', onClick: addPerson }, '+ Add person'), h('span', { class: 'hint' }, 'Each line is one role. A person with two jobs has two lines.')),
       peopleTable()); }
 
   // One compact row per role, sortable by any column, job and department editable in place.
@@ -216,8 +226,9 @@ async function pageProject(id, tab0) {
       h('div', { class: 'btns' }, addBtn, h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))), { wide: true });
   }
   async function tPlaces() {
+    pubStats();
     const locs = await api('locationsAll'); const costs = K.status.unlocked ? await api('projectCosts', id) : null; const costOf = (pid) => costs && costs.places ? (costs.places.find((x) => x.id === pid) || { cost: {} }).cost : {};
-    return h('div', {}, sumBoxes(), h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'go sm', onClick: () => addPlaces() }, '+ Add locations')),
+    return h('div', {}, h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'go sm', onClick: () => addPlaces() }, '+ Add locations')),
       P.places.length ? P.places.map((x) => { const c = costOf(x.id); return h('div', { class: 'card' }, h('div', { class: 'head', style: { marginBottom: '4px' } }, h('div', { style: { flex: 1 } }, h('b', {}, x.name), h('div', { class: 'hint' }, [x.city, x.state].filter(Boolean).join(', ') + (x.contacts.length ? '  ·  Contact: ' + x.contacts.map((k) => k.name).join(', ') : ''))),
         h('a', { onClick: () => go('place', x.lid) }, 'Open'), h('button', { class: 'trash', title: 'Remove location', onClick: async () => { if (await confirmBox('Remove this location?', `${x.name} will be taken off ${P.name}. The location stays on your Locations page.`, 'Remove')) { await api('projectPlaceRemove', x.id); refresh(); } } }, trashSvg())),
         h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Days used here'), h('input', { type: 'number', min: 1, value: x.days, onChange: async (e) => { await api('projectPlaceDays', x.id, Math.max(1, +e.target.value || 1)); } })),
@@ -226,6 +237,7 @@ async function pageProject(id, tab0) {
             h('div', { style: { paddingTop: '20px' } }, h('label', { class: 'cb' }, h('input', { type: 'checkbox', checked: c.perDay === false ? null : true, onChange: async (e) => { c.perDay = e.target.checked; await api('placeCostSet', x.id, c); } }), 'Fee is per day'))] : null)); }) : h('div', { class: 'empty' }, 'No locations yet.'));
   }
   async function tPay() {
+    pubStats();
     if (!K.status.unlocked) return h('div', { class: 'note' }, 'Pay is private. Open Komanda with your password to see it.');
     const c = await api('projectCosts', id); const open = K.open || (K.open = new Set());
     const bar = (pct) => h('div', { class: 'pct' }, h('span', {}, h('i', { style: { width: Math.min(100, pct) + '%' } })), h('em', {}, pct + '%'));

@@ -40,7 +40,7 @@ function build(ui) {
     historyAdd: (o) => D.historyAdd(o), historyUpdate: (id, p) => D.historyUpdate(id, p), historyRemove: (id) => D.historyRemove(id), historyDays: (id, d) => D.historyDays(id, d),
     // projects
     projectsAll: (o) => D.projectsAll(o), projectArchive: (id, on) => D.projectArchive(id, on), locationArchive: (id, on) => D.locationArchive(id, on), archiveCounts: () => D.archiveCounts(), projectGet: (id) => D.projectGet(id), projectSave: (p) => D.projectSave(p), projectDelete: (id) => D.projectDelete(id),
-    dayAdd: (p, d, s) => D.dayAdd(p, d, s), dateSync: (pid, name) => { const r = require('./sync').callSheetDays(name); let added = 0; const have = new Set(D.projectGet(pid).dayRows.map((x) => x.date)); for (const d of r.dates) if (!have.has(d)) { D.dayAdd(pid, d, 'Call Sheet Studio'); added++; } return { found: r.found, added, total: r.dates.length }; }, dayRemove: (id) => D.dayRemove(id),
+    dayAdd: (p, d, s) => D.dayAdd(p, d, s), dayRemove: (id) => D.dayRemove(id),
     projectPlaceAdd: (p, l, d) => D.projectPlaceAdd(p, l, d), projectPlaceRemove: (id) => D.projectPlaceRemove(id), projectPlaceDays: (id, d) => D.projectPlaceDays(id, d),
     projectCosts: (id) => D.projectCosts(id), placeCostSet: (id, c) => D.placeCostSet(id, c),
     // locations
@@ -111,7 +111,7 @@ function build(ui) {
     },
     // call sheets
     csGet: (pid, date) => CS.get(pid, date), csSave: (pid, date, data) => CS.save(pid, date, data), csDays: (pid) => CS.days(pid), csHtml: (pid, date, data, o) => CS.html(pid, date, data, o),
-    csCopy: (pid, from, to) => CS.copy(pid, from, to), csStudioImport: (pid, replace) => { const S = require('./sync'); const P = D.projectGet(pid); if (!P) return { ok: false, error: 'Pick a project first.' }; const r = S.callSheetDays(P.name); if (!r.found) return { ok: false, error: 'Call Sheet Studio has no project called "' + P.name + '".' }; const have = new Set(P.dayRows.map((x) => x.date)); let made = 0, skipped = 0; for (const d of r.dates) { if (!have.has(d)) D.dayAdd(pid, d, 'Call Sheet Studio'); if (CS.get(pid, d).saved && !replace) { skipped++; continue; } const x = S.callSheetDay(P.name, d, require('./names').splitName); if (x.ok) { CS.save(pid, d, { ...CS.get(pid, d), ...x.data }); made++; } } return { ok: true, made, skipped, total: r.dates.length }; }, csLookup: (pid, date, data) => CS.lookup(pid, date, data),
+    csCopy: (pid, from, to) => CS.copy(pid, from, to), csLookup: (pid, date, data) => CS.lookup(pid, date, data),
     csExport: async (pid, date, data, o, fmt) => {
       const proj = D.projectGet(pid); const ext = fmt === 'doc' ? 'doc' : 'pdf';
       const file = await ui.saveFile({ defaultPath: `${safeName(proj.name)} call sheet ${date}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] }); if (!file) return { ok: false, cancelled: true };

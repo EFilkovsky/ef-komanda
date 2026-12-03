@@ -85,7 +85,7 @@ async function pageHome() {
       h('div', { class: 'srow' }, stat(H.month.days, 'shoot days'), stat(H.month.added, 'people added'))));
 
   topStats([
-    ...(n ? [[n.inDays === 0 ? 'Today' : n.inDays, n.inDays === 0 ? 'is a shoot day' : plural(n.inDays, 'day to the next shoot', 'days to the next shoot')]] : []),
+    ...(n ? [[n.inDays === 0 ? 'Today' : n.inDays, n.inDays === 0 ? 'is a shoot day' : n.inDays === 1 ? 'day to the next shoot' : 'days to the next shoot']] : []),
     [C.people, 'people'], [C.projects, 'projects'],
     ...(H.needs.length ? [[H.needs.reduce((a, x) => a + x.n, 0), 'things need you']] : []),
   ]);

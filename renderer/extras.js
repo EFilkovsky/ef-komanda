@@ -156,7 +156,7 @@ async function afterStart() {
   gentleNotes();
 }
 if (window.komanda && window.komanda.on) window.komanda.on(async (ch, a) => {
-  if (ch === 'new-person') go('person', 'new'); else if (ch === 'import-studio') studioImport(); else if (ch === 'goto') { if (a === 'myprofile') { K.stab = 'me'; go('settings'); } else go(a); } else if (ch === 'find') { const s = $('.page .top input'); if (s) { s.focus(); s.select(); } }
+  if (ch === 'new-person') go('person', 'new'); else if (ch === 'goto') { if (a === 'myprofile') { K.stab = 'me'; go('settings'); } else go(a); } else if (ch === 'find') { const s = $('.page .top input'); if (s) { s.focus(); s.select(); } }
   else if (ch === 'toggle-side') toggleSide(); else if (ch === 'palette') { if (!$('.shade')) palette(); } else if (ch === 'shortcuts') shortcutsSheet(); else if (ch === 'whatsnew') whatsNew(); else if (ch === 'report') reportProblem(); else if (ch === 'check-updates') checkUpdatesBox(); else if (ch === 'about') go('settings', 'about'); else if (ch === 'donate') donateBox();
   else if (ch === 'open-backup') restoreFlow(typeof a === 'string' ? a : undefined);
   else if (ch === 'update-ready') updateBanner(a);
@@ -172,10 +172,3 @@ window.addEventListener('drop', async (e) => { document.body.classList.remove('d
   if (/\.komanda$/i.test(f.name)) return restoreFlow(path); await importFlow(() => go('people'), path); });
 // ---- tooltips are real titles; this just keeps the cursor honest on clickable things ----
 
-// ---- File menu: bring in work from the old Call Sheet Studio ----
-async function studioImport() {
-  const r = await api('projectsAll', {}); const list = (r.rows || r).filter((p) => !p.archived); if (!list.length) return toast('Make a project first.');
-  let pid = list[0].id; let replace = false; const sel = h('select', { onChange: (e) => (pid = e.target.value) }, list.map((p) => h('option', { value: p.id }, p.name))); const msg = h('div', { class: 'hint', style: { minHeight: '20px' } });
-  let close; const go1 = h('button', { class: 'go', onClick: async () => { msg.textContent = 'Reading...'; const x = await api('csStudioImport', pid, replace); if (!x.ok) { msg.textContent = x.error; return; } msg.textContent = `Brought in ${x.made} day${x.made === 1 ? '' : 's'}.` + (x.skipped ? ` Skipped ${x.skipped} you already made here.` : ''); if (x.made) toast('Brought in from Call Sheet Studio.'); } }, 'Bring in');
-  close = modal('Bring in from the old Call Sheet Studio', h('div', {}, h('div', { class: 'hint' }, 'Pick the Komanda project. Days with the same project name in Call Sheet Studio come in as call sheets. The old app is not changed.'), h('div', { style: { margin: '10px 0' } }, sel), h('label', { class: 'cb' }, h('input', { type: 'checkbox', onChange: (e) => (replace = e.target.checked) }), ' Replace days I already made here'), msg, h('div', { class: 'row', style: { marginTop: '10px', justifyContent: 'flex-end', gap: '8px' } }, h('button', { class: 'ob2', onClick: () => close() }, 'Close'), go1)));
-}

@@ -245,13 +245,6 @@ function archiveView({ word, listCall, archiveCall, countKey, lv, setAll }) {
   load(); return { chips, banner, archived: () => chip === 'archived', reload: load };
 }
 
-// A small round ? beside a title. Click it and the explanation appears underneath, so the
-// wording is there when someone wants it and out of the way when they don't.
-function helpDot(text) {
-  const body = h('div', { class: 'hint', style: { display: 'none', marginTop: '6px', width: '100%' } }, text);
-  const btn = h('button', { class: 'qdot', type: 'button', title: 'What is this?', 'aria-label': 'What is this?', onClick: () => { const on = body.style.display === 'none'; body.style.display = on ? '' : 'none'; btn.classList.toggle('on', on); } }, '?');
-  return h('span', { style: { display: 'contents' } }, btn, body);
-}
 
 // Each page says what belongs in the top bar. go() clears it first, so a page that says
 // nothing simply shows nothing rather than the last page's numbers.

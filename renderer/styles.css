@@ -325,8 +325,6 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible,select:focus-visib
 ul.ab{margin:0;padding-left:18px}
 ul.ab li{margin:3px 0;font-size:13px;color:var(--soft);line-height:1.45}
 .lrow .lct{flex:0 0 auto;font-size:10.5px;color:var(--mute);background:rgba(255,255,255,.07);border-radius:9px;padding:0 6px;min-width:18px;text-align:center}
-.qdot{width:17px;height:17px;flex:none;padding:0;margin-left:6px;border-radius:50%;border:1px solid var(--line);background:var(--deep);color:var(--mute);font:600 11px Inter,sans-serif;line-height:1;cursor:pointer;vertical-align:middle}
-.qdot:hover,.qdot.on{border-color:var(--accent);color:var(--red)}
 .lcol .lbar{display:flex;gap:5px;margin:6px 0}
 .lcol .lbar button{flex:1;padding:5px 4px;font-size:12px}
 .lcol .lbar .dng{border-color:#5a2420;color:var(--red)}
@@ -451,3 +449,12 @@ ul.ab li{margin:3px 0;font-size:13px;color:var(--soft);line-height:1.45}
 .mdg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;font-size:12.5px;color:var(--soft)}
 .mdg>div>div:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tbl .r.cur{background:rgba(200,65,43,.14);box-shadow:inset 2px 0 0 var(--accent)}
+
+/* Project days: calendar and what is picked, side by side, no wasted column */
+.daysrow{display:flex;gap:16px;align-items:flex-start}
+.dcal{flex:0 0 auto;width:330px}
+.dch{display:flex;align-items:center;gap:2px;margin-bottom:8px}
+.dtype{margin-top:12px}
+.dtype label{display:block;font-size:11px;letter-spacing:.07em;color:var(--mute);margin-bottom:5px;text-transform:uppercase}
+.dtype .chips{margin:8px 0}
+.dlist{flex:1;min-width:0}
