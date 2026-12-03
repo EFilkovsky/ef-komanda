@@ -392,8 +392,9 @@ async function creditsTab(id, P, { only } = {}) {
 
     const groupBoxes = g.groups.map((grp) => {
       const box = h('div', { class: 'cgrp', 'data-g': grp.name });
-      const head = h('h4', {}, grp.name, h('span', { class: 'hint', style: { textTransform: 'none', letterSpacing: 0 } },
-        grp.manual ? '  in your order' : grp.ordered ? '  in billing order' : '  A to Z'));
+      // One person is in no particular order, so saying so is just noise.
+      const note = grp.items.length < 2 ? '' : grp.manual ? '  in your order' : grp.ordered ? '  in billing order' : '  A to Z';
+      const head = h('h4', {}, grp.name, h('span', { class: 'hint', style: { textTransform: 'none', letterSpacing: 0 } }, note));
       head.prepend(groupDrag(box, grp.name, head));
       box.append(head);
       for (const i of grp.items) {
