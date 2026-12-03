@@ -27,6 +27,8 @@ function h(tag, props, ...kids) {
   return el;
 }
 const $ = (s, r = document) => r.querySelector(s);
+// A <datalist> of suggestions for an input's list= attribute. Used by several screens.
+const dl = (id, items) => h('datalist', { id }, (items || []).map((t) => h('option', { value: t })));
 // replaceChildren prints a null as the word "null", where h() quietly skips it. Anywhere a
 // list of children is built with a conditional in it, this is what to call.
 const setKids = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((x) => x != null && x !== false));
@@ -45,6 +47,19 @@ function modal(title, body, { wide, onClose } = {}) {
   const key = (e) => {
     if (!top()) return;
     if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); dismiss(); return; }
+    // Enter finishes the box, the way every other program does. Typing in a text field and
+    // reaching for the mouse to press one button is the thing people complain about, so Enter
+    // presses it for them. A textarea keeps Enter for new lines, and a button or link already
+    // does its own thing with it, so those are left alone.
+    if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const t = e.target;
+      const tag = t && t.tagName;
+      if (tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A' || tag === 'SELECT') return;
+      if (t && t.isContentEditable) return;
+      const go = box.querySelector('button.go:not([disabled])') || box.querySelector('button:not([disabled])');
+      if (go && go.offsetParent !== null) { e.preventDefault(); e.stopPropagation(); go.click(); }
+      return;
+    }
     if (e.key !== 'Tab') return;
     const f = [...box.querySelectorAll('button,a[onclick],a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.offsetParent !== null);
     if (!f.length) { e.preventDefault(); return; }

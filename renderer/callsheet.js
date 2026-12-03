@@ -87,7 +87,6 @@ async function pageMakeSheet() {
         h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))));
   }
 
-  const dl = (id, items) => h('datalist', { id }, items.map((t) => h('option', { value: t })));
   const panes = {
     times: () => h('div', {}, h('div', { class: 'tgrid' }, CS_TIMES.map(([k, l]) => field(l, timeBox(S.data.times, k)))),
       h('div', { class: 'filled' }, h('b', {}, 'Filled in for you'), helpDot('Filled in for you', 'Sunrise, sunset, weather and the nearest hospital come from the shoot location and the date. Call the hospital to check it has an ER before you print. When you press the button, the address and date go to free map and weather sites on the internet.'),
