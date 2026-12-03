@@ -536,3 +536,15 @@ input,select,textarea{padding:var(--pad-input)}
 .crbar input[type=range]{flex:1;min-width:140px}
 .crleft{display:flex;flex-direction:column;min-height:0}
 .crleft .shape,.crleft canvas{flex:1;min-height:0}
+
+/* Credits: the mode switch is the first and biggest choice on the screen */
+.crmode{display:flex;gap:10px;margin:0 0 12px}
+.crmode button{flex:0 1 280px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;
+  padding:11px 16px;border:1px solid var(--line);border-radius:10px;background:var(--glass);
+  color:var(--txt);cursor:pointer;text-align:left;transition:border-color .12s,background .12s}
+.crmode button b{font-size:15px;font-weight:650;line-height:1.25}
+.crmode button span{font-size:12px;color:var(--dim);line-height:1.3}
+.crmode button:hover{border-color:var(--accent)}
+.crmode button.on{background:var(--accent);border-color:var(--accent)}
+.crmode button.on b,.crmode button.on span{color:#fff}
+.crmode button.on span{opacity:.85}

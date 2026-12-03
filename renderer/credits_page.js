@@ -144,18 +144,22 @@ async function pageMakeCredits() {
   // Shape, layout, Save picture and Send to an editor are all about the roll, so they are not
   // on screen while you are working on the list.
   page.append(createHeader({ title: 'Credits for', key, list, proj, onPick: redraw, right: isList ? [] : [savePic, send] }));
-  if (!isList) page.append(h('div', { class: 'crrow' }, h('span', { class: 'hint' }, 'Shape'), shapeSeg, h('span', { class: 'hint', style: { marginLeft: '14px' } }, 'Layout'), layoutSeg));
   const empty = !lines.length;
-  const modeChips = h('div', { class: 'chips', style: { marginBottom: '10px' } });
+  // The two modes are the first choice on this screen, so they are the first thing on it and the
+  // biggest. Shape and layout belong to the roll, so they sit under the switch, not above it.
+  const modeChips = h('div', { class: 'crmode' });
   const listBox = h('div', {});
   const drawMode = async () => {
-    modeChips.replaceChildren(...[['roll', 'Design the roll'], ['list', 'Cast and crew list']].map(([k, t]) =>
-      h('button', { class: 'c' + (K.crmode === k ? ' on' : ''), onClick: () => { K.crmode = k; redraw(); } }, t)));
+    modeChips.replaceChildren(...[['roll', 'Design the roll', 'How the credits look and move'],
+      ['list', 'Cast and crew list', 'Who is in them, and what their title says']].map(([k, t, sub]) =>
+      h('button', { class: K.crmode === k ? 'on' : '', onClick: () => { K.crmode = k; redraw(); } },
+        h('b', {}, t), h('span', {}, sub))));
   };
   const left = h('div', { class: 'crleft' }, empty ? h('div', { class: 'empty big' }, h('h3', {}, 'No credits yet'), h('p', {}, 'Add people to this project and tick them for the credits. They show up here.')) : stage, bar);
   const right = h('div', { class: 'crside' }, look);
   await drawMode();
   page.append(modeChips);
+  if (!isList) page.append(h('div', { class: 'crrow' }, h('span', { class: 'hint' }, 'Shape'), shapeSeg, h('span', { class: 'hint', style: { marginLeft: '14px' } }, 'Layout'), layoutSeg));
   if (isList) {
     page.append(listBox);
     setKids(listBox, h('div', { class: 'hint', style: { marginBottom: '8px' } },
