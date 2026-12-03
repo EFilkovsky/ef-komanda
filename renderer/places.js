@@ -100,7 +100,7 @@ async function pagePlaces() {
 
   cur = rows().length ? rows()[0].id : null;
   lv.setCurrent(cur);
-  mapEl = slippyMap({ pins: pinsFor(), height: 300, fill: true, onMoved: () => { moved = true; },
+  mapEl = await mapView({ pins: pinsFor(), height: 300, fill: true, onMoved: () => { moved = true; },
     onPick: (id) => { cur = id; lv.setCurrent(id); refreshMap(); } });
   setTimeout(() => { if (!moved) mapEl.fitAll(); }, 60);
 
@@ -171,7 +171,24 @@ async function pagePlace(id) {
   if (!L) return h('div', { class: 'empty' }, 'Location not found.');
   let pendingPhoto = null; const inputs = {};
   const F = (label, key, o = {}) => { const inp = o.area ? h('textarea', { value: L[key] || '' }) : h('input', { value: L[key] || '', placeholder: o.ph || '' }); inputs[key] = inp; if (o.kind) bindKind(inp, o.kind); inp.addEventListener('input', () => { L[key] = inp.value; });
-    if (o.suggest) suggestBox(inp, (it) => { fill(it, key); mapSoon(); });
+    if (o.suggest) suggestBox(inp, async (it) => {
+      let full = it;
+      if (it.google && it.placeId) {
+        inp.value = it.line || inp.value;
+        const got = await api('placePick', it.placeId);
+        if (got) full = { ...got, google: true };
+      }
+      fill(full, key);
+      // Keep what Google gave us against the finished address, place id included. That
+      // id is the part Google lets you store for good, and it is what keeps the pin on
+      // the right building later on.
+      if (full.lat != null) {
+        const a = addrNow();
+        if (a) await api('geoSave', a, { lat: full.lat, lon: full.lon, exact: full.exact !== false, placeId: full.placeId || '' });
+        lastLooked = '';
+      }
+      mapSoon();
+    });
     if (['address', 'city', 'state', 'zip'].includes(key)) inp.addEventListener('input', () => mapSoon());
     return h('div', { class: 'f' }, h('label', {}, label), inp); };
   const setField = (key, v) => { L[key] = v; if (inputs[key]) { inputs[key].value = v; inputs[key].dispatchEvent(new Event('input', { bubbles: true })); } };
@@ -179,6 +196,8 @@ async function pagePlace(id) {
   // The box you picked in gets filled first. A suggestion without a street - a park, a
   // stadium - used to leave the address box exactly as you typed it.
   function fill(it, from) {
+    if (it.placeId) L.placeId = it.placeId;
+    if (it.lat != null) { L.lat = it.lat; L.lon = it.lon; L.exact = it.exact !== false; }
     const street = it.street || it.name || '';
     if (from === 'address' || !L.address) setField('address', street);
     if (it.name && !L.name) setField('name', it.name);
@@ -207,7 +226,7 @@ async function pagePlace(id) {
     if (!pt || pt.lat == null) { mapNote.textContent = 'The map could not find that address yet.'; return; }
     mapNote.textContent = pt.exact === false ? 'Only the street was found, not the building number. Check the pin.' : '';
     const pins = [{ id: 'here', lat: pt.lat, lon: pt.lon, label: inputs.name && inputs.name.value, selected: true }];
-    if (!eMap) { eMap = slippyMap({ pins, zoom: 16, fill: true }); mapBox.replaceChildren(eMap); }
+    if (!eMap) { eMap = await mapView({ pins, zoom: 16, fill: true }); mapBox.replaceChildren(eMap); }
     else { eMap.setPins(pins); eMap.goTo(pt.lat, pt.lon, 16); }
   }
   const mapPanel = h('div', { class: 'f', style: { marginTop: '6px' } }, h('label', {}, 'On the map'), mapBox, mapNote);

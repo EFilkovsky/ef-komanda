@@ -140,3 +140,58 @@ function mapPanel(addressParts) {
     h('span', { class: 'hint' }, 'Looks the address up on OpenStreetMap.')));
   return box;
 }
+
+// ---- Google map ---------------------------------------------------------------------
+// Drawn by the Maps JavaScript API inside a page served from the proxy's own domain,
+// which is what lets the browser key be locked to that domain. Nothing is drawn over the
+// bottom of the frame: Google's logo and the attributions live there, and covering them
+// breaks the terms.
+//
+// Same shape as slippyMap - setPins, goTo, fitAll, fitPins - so the pages using it do
+// not care which one they got.
+function googleMap({ pins = [], height = 320, fill = false, onPick = null, onMoved = null, mapUrl }) {
+  const frame = h('iframe', {
+    src: mapUrl, title: 'Map', loading: 'lazy',
+    referrerPolicy: 'origin',          // the proxy's own origin, which is what the key is locked to
+    sandbox: 'allow-scripts allow-same-origin allow-popups',
+    style: { border: '0', width: '100%', height: '100%', display: 'block' },
+  });
+  const wrap = h('div', { class: 'mapwrap gmap' + (fill ? ' fill' : ''), style: fill ? {} : { height: height + 'px' } }, frame);
+
+  let ready = false; const waiting = [];
+  const post = (m) => { if (!ready) return waiting.push(m); try { frame.contentWindow.postMessage({ source: 'komanda-app', ...m }, '*'); } catch { /* frame gone */ } };
+
+  const onMsg = (e) => {
+    if (e.source !== frame.contentWindow) return;         // only this frame may talk to us
+    const d = e.data;
+    if (!d || d.source !== 'komanda-map') return;
+    if (d.type === 'ready') { ready = true; while (waiting.length) post(waiting.shift()); }
+    else if (d.type === 'pick' && onPick) onPick(d.id);
+    else if (d.type === 'moved' && onMoved) onMoved();
+  };
+  addEventListener('message', onMsg);
+  // The page going away takes the listener with it, rather than leaving one per visit.
+  new MutationObserver((_, o) => { if (!wrap.isConnected && wrap.dataset.seen) { removeEventListener('message', onMsg); o.disconnect(); } else if (wrap.isConnected) wrap.dataset.seen = '1'; })
+    .observe(document.body, { childList: true, subtree: true });
+
+  wrap.setPins = (next) => post({ type: 'pins', pins: next, fit: false });
+  wrap.goTo = (lat, lon, zoom) => post({ type: 'goTo', lat, lon, zoom });
+  wrap.fitAll = () => post({ type: 'pins', pins: wrap._pins || pins, fit: true });
+  wrap.fitPins = (ids) => post({ type: 'pins', pins: (wrap._pins || pins).filter((p) => !ids || ids.includes(p.id)), fit: true });
+  const realSet = wrap.setPins;
+  wrap.setPins = (next) => { wrap._pins = next; realSet(next); };
+  wrap._pins = pins;
+  post({ type: 'pins', pins, fit: true });
+  return wrap;
+}
+
+// Google when the proxy is set up and reachable, OpenStreetMap when it is not. The
+// caller asks for a map and gets one either way.
+async function mapView(opts) {
+  let st = null;
+  try { st = await api('mapStatus'); } catch { /* fall through to OpenStreetMap */ }
+  if (st && st.mapUrl && !st.usingFallback) return googleMap({ ...opts, mapUrl: st.mapUrl });
+  const m = slippyMap(opts);
+  m.dataset.fallback = '1';
+  return m;
+}

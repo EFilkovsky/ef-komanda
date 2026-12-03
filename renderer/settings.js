@@ -142,6 +142,33 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
     pass: () => [sec('Password and recovery key', null, pwBox)],
     lists: () => [sec('My lists', 'Kinds, tags, jobs and departments you have added. Click a word to rename it everywhere it is used, tick two or more to merge them, or remove one you typed by mistake. Drag the edge of a column to widen it.', listBox)],
     apps: () => [sec('Your other apps', 'All EF apps share one people book, so a person you add in one shows up in the others.', ...apps.map((a) => h('div', { class: 'pl' }, h('span', { class: 'dot ' + (a.found ? '' : 'amber') }), h('div', { class: 't' }, h('b', {}, a.name), h('span', { class: 'p' }, a.note ? a.note : a.found ? 'Found on this PC' : 'Not found on this PC')), a.found ? h('a', { onClick: () => api('openApp', a.path) }, 'Open') : h('a', { onClick: () => api('openUrl', a.page) }, 'Get it'))))],
+    maps: () => {
+      const hold = h('div', { class: 'maphold' }, h('div', { class: 'hint' }, 'Checking the map service\u2026'));
+      (async () => {
+        const st = await api('mapStatus');
+        const inp = h('input', { value: st.proxy || '', placeholder: 'https://maps.your-domain.com', style: { width: '100%' } });
+        const out = h('div', { class: 'hint', style: { marginTop: '8px' } });
+        const dot = (ok, txt) => h('div', { class: 'safe' + (ok ? '' : ' no') }, h('span', {}, ok ? '\u2713' : '!'), h('div', {}, h('div', { class: 'st' }, txt)));
+        const check = async (url) => {
+          out.textContent = 'Trying it\u2026';
+          const r = await api('mapTestProxy', url);
+          out.textContent = r.ok ? 'That worked. Maps are on.' : r.error;
+          out.style.color = r.ok ? 'var(--ok)' : 'var(--amber)';
+          return r.ok;
+        };
+        setKids(hold,
+          st.configured && !st.usingFallback ? dot(true, 'Google maps are on') : dot(false, st.configured ? 'The map service cannot be reached, so the free map is being used' : 'No map service set, so the free map is being used'),
+          h('div', { class: 'f', style: { marginTop: '10px' } }, h('label', {}, 'Map service address'), inp,
+            h('div', { class: 'hint', style: { marginTop: '6px' } }, 'The address of your own map server. It holds the Google key so this app does not have to. Leave it empty to use the free OpenStreetMap maps.')),
+          h('div', { class: 'btns' },
+            h('button', { class: 'go', onClick: async () => { await api('mapSetProxy', inp.value.trim()); if (await check(inp.value.trim())) setTimeout(() => show('maps'), 700); } }, 'Save and test'),
+            h('button', { class: 'ob2', onClick: () => check(inp.value.trim()) }, 'Test only')),
+          out,
+          h('div', { class: 'hint', style: { marginTop: '14px', lineHeight: '1.55' } },
+            'With a map service set, the addresses you type are sent to it and on to Google so they can be checked and put on the map. Everything else in your book stays on this computer.'));
+      })();
+      return [hold];
+    },
     backups: () => [h('div', { class: 'bkhold' }, h('div', { class: 'hint' }, 'Looking at your backup locations\u2026'))],
     about: () => {
       const grp = (title, lines) => h('div', { class: 'abgrp' }, h('h4', {}, title), h('ul', { class: 'ab' }, lines.map((t) => h('li', {}, t))));
@@ -213,7 +240,7 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
           h('p', { class: 'hint' }, 'Suggestions are welcome and get read. Report a problem is above, or write from eyalf.com.'))];
     } };
 
-  const TABS = [['me', 'My profile'], ['look', 'Look and saving'], ['pc', 'This computer'], ['backups', 'Backups'], ['pass', 'Password'], ['lists', 'My lists'], ['apps', 'Other apps'], ['about', 'About']];
+  const TABS = [['me', 'My profile'], ['look', 'Look and saving'], ['pc', 'This computer'], ['backups', 'Backups'], ['maps', 'Maps'], ['pass', 'Password'], ['lists', 'My lists'], ['apps', 'Other apps'], ['about', 'About']];
   const body = h('div', { class: 'scroll' }); const tabs = h('div', { class: 'tabs' });
   const show = (k) => { K.stab = k; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === k)); body.replaceChildren(...T[k]());
     if (k === 'backups') { const hold = body.querySelector('.bkhold'); backupsSections().then((ns) => { if (hold.isConnected) setKids(hold, ...ns); }); } if (k === 'me') profileTab(sec).then((n) => { if (K.stab === 'me') body.replaceChildren(...n); }); };

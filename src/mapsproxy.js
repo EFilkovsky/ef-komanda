@@ -1,0 +1,161 @@
+'use strict';
+// The app's side of the map proxy.
+//
+// No Google key is here, and none is wanted: the app asks the proxy, the proxy holds
+// the key. Everything below is about two things - keeping the person out of all of
+// that, and getting the address right.
+//
+// Addresses are right when the person picks a real place rather than typing one. So
+// the address box offers Google's suggestions, and what comes back fills the boxes
+// from Google's own structured parts, never from the line of text on screen. The
+// place id that comes with it is kept: it is the one piece Google lets you store
+// indefinitely, and it is what makes an address still correct in two years when the
+// street has been renamed.
+//
+// If the proxy cannot be reached the app does not stop working. It falls back to the
+// free OpenStreetMap services, says so quietly, and carries on. A map that breaks
+// because a server is down is not a stress-free map.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const DEFAULT_PROXY = '';          // set in Settings, or baked in at build time below
+const BUILD_PROXY = process.env.KOMANDA_MAP_PROXY || DEFAULT_PROXY;
+
+let dir = null;
+const cfgPath = () => path.join(dir, 'maps.json');
+
+function load() {
+  try { return JSON.parse(fs.readFileSync(cfgPath(), 'utf8')); } catch { return {}; }
+}
+function save(c) {
+  try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(cfgPath(), JSON.stringify(c, null, 2)); } catch { /* not worth an error */ }
+}
+
+// A random string made once on this machine. Not an account, and it says nothing about
+// who the person is - it exists so one copy of the app cannot use up the daily
+// allowance that belongs to everybody else.
+function installId() {
+  const c = load();
+  if (c.installId) return c.installId;
+  c.installId = crypto.randomBytes(12).toString('base64url');
+  save(c);
+  return c.installId;
+}
+
+const proxyUrl = () => String((load().proxy ?? BUILD_PROXY) || '').replace(/\/$/, '');
+function setProxy(url) {
+  const c = load();
+  c.proxy = String(url || '').trim().replace(/\/$/, '');
+  save(c);
+  state.lastFail = 0;
+  return { ok: true, proxy: c.proxy };
+}
+
+const state = { lastFail: 0, usingFallback: false };
+// After a failure, stop hammering a server that is down: wait a minute before trying it
+// again. Everything keeps working on the fallback in the meantime.
+const COOLDOWN = 60 * 1000;
+const proxyUsable = () => !!proxyUrl() && Date.now() - state.lastFail > COOLDOWN;
+
+async function ask(path, body, timeout = 8000) {
+  const base = proxyUrl();
+  if (!base) throw Object.assign(new Error('no-proxy'), { soft: true });
+  const res = await fetch(base + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Komanda-Install': installId() },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeout),
+  });
+  if (res.status === 429) {
+    const j = await res.json().catch(() => ({}));
+    throw Object.assign(new Error(j.error || 'Busy.'), { busy: true, retryAfter: j.retryAfter });
+  }
+  if (!res.ok) throw new Error('proxy ' + res.status);
+  return res.json();
+}
+
+// ---- what the app actually calls ---------------------------------------------------
+
+// One session token covers the letters typed and the single lookup that follows, so
+// the whole act of picking an address is billed once instead of once per keystroke.
+let session = null;
+const newSession = () => { session = crypto.randomUUID(); return session; };
+const sessionNow = () => session || newSession();
+
+async function suggest(text, osmFallback) {
+  const t = String(text || '').trim();
+  if (t.length < 4) return [];
+  if (proxyUsable()) {
+    try {
+      const j = await ask('/v1/autocomplete', { input: t, sessionToken: sessionNow() });
+      state.usingFallback = false;
+      return (j.suggestions || []).map((s) => ({
+        placeId: s.placeId, name: s.main, street: '', city: '', state: '', zip: '',
+        line: [s.main, s.secondary].filter(Boolean).join(', '), secondary: s.secondary, google: true,
+      }));
+    } catch (e) {
+      if (e.busy) return [];                  // the person is typing fast; say nothing and let them carry on
+      state.lastFail = Date.now();
+    }
+  }
+  state.usingFallback = true;
+  return osmFallback ? osmFallback(t) : [];
+}
+
+// Called when a suggestion is picked. This is where the address becomes accurate: the
+// boxes are filled from Google's structured parts, and the session is closed.
+async function pick(placeId) {
+  if (!placeId || !proxyUsable()) return null;
+  try {
+    const j = await ask('/v1/place', { placeId, sessionToken: sessionNow() });
+    newSession();                             // that session is spent; the next search starts a new one
+    return j.place || null;
+  } catch (e) { if (!e.busy) state.lastFail = Date.now(); return null; }
+}
+
+async function geocode(address, osmFallback) {
+  const a = String(address || '').trim();
+  if (!a) return null;
+  if (proxyUsable()) {
+    try {
+      const j = await ask('/v1/geocode', { address: a });
+      state.usingFallback = false;
+      return j.result ? { ...j.result, source: 'google' } : null;
+    } catch (e) { if (!e.busy) state.lastFail = Date.now(); }
+  }
+  state.usingFallback = true;
+  return osmFallback ? osmFallback(a) : null;
+}
+
+async function route(from, to, mode = 'DRIVE') {
+  if (!proxyUsable()) return null;
+  try { return (await ask('/v1/route', { from, to, mode })).route; }
+  catch (e) { if (!e.busy) state.lastFail = Date.now(); return null; }
+}
+
+const status = () => ({
+  proxy: proxyUrl(),
+  configured: !!proxyUrl(),
+  usingFallback: state.usingFallback || !proxyUsable(),
+  mapUrl: proxyUrl() ? proxyUrl() + '/map.html' : '',
+});
+
+async function testProxy(url) {
+  const base = String(url || proxyUrl() || '').replace(/\/$/, '');
+  if (!base) return { ok: false, error: 'No address set.' };
+  if (!/^https:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)/i.test(base)) {
+    return { ok: false, error: 'The address must start with https://' };
+  }
+  try {
+    const r = await fetch(base + '/health', { signal: AbortSignal.timeout(6000) });
+    if (!r.ok) return { ok: false, error: 'The server answered ' + r.status };
+    const j = await r.json();
+    return { ok: true, ...j };
+  } catch { return { ok: false, error: 'Could not reach that address.' }; }
+}
+
+const init = (userDir) => { dir = userDir; };
+
+module.exports = { init, installId, proxyUrl, setProxy, suggest, pick, geocode, route, status, testProxy, newSession };

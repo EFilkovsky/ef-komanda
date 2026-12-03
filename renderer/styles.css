@@ -471,3 +471,9 @@ ul.ab li{margin:3px 0;font-size:13px;color:var(--soft);line-height:1.45}
 .cpb:hover{border-color:var(--accent);color:var(--red)}
 .cpb svg{width:13px;height:13px}
 .dd .di.on{background:rgba(200,65,43,.22)}
+
+/* The Google map frame. Nothing is drawn over it: the bottom strip carries Google's
+   logo and the attributions, and covering those breaks the terms of service. */
+.mapwrap.gmap{position:relative;overflow:hidden;background:#0d0d0f}
+.mapwrap.gmap iframe{border:0;width:100%;height:100%;display:block}
+.mapwrap.gmap.fill{flex:1;min-height:180px;height:auto}

@@ -32,6 +32,8 @@ function initCore() {
   catch (e) { if (e.code !== 'BOOK_MISSING' || headless) throw e; locateBook(e); }
 }
 
+const MP = require('./src/mapsproxy');
+
 const ui = {
   pickFile: async (o) => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], ...o }); return r.canceled ? null : r.filePaths[0]; },
   pickFolder: async (def) => { const r = await dialog.showOpenDialog(win, { defaultPath: def && fs.existsSync(def) ? def : app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; },
@@ -70,7 +72,8 @@ const ui = {
   documentsDir: () => { try { return app.getPath('documents'); } catch { return null; } },
   // Photon, the same service the address box already uses, so a location that autocompletes
   // can also be put on a map. Returns coordinates only.
-  geocode: async (text) => {
+  // Kept as the fallback, used when the proxy is not set or cannot be reached.
+  geocodeOSM: async (text) => {
     try {
       const t = String(text || '').trim(); if (t.length < 3) return null;
       const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams({ q: t, limit: '1', lang: 'en' }), { headers: { 'User-Agent': 'EFKomanda/1.7 (+https://www.eyalf.com)' }, signal: AbortSignal.timeout(8000) });
@@ -111,7 +114,7 @@ $h=$p.MainWindowHandle;if([W.U]::IsIconic($h)){[W.U]::ShowWindowAsync($h,9)|Out-
       if (!err && String(out).trim() === 'front') resolve({ ok: true, brought: true }); else start(); });
   }),
   // Address suggestions while typing, from OpenStreetMap's free search.
-  suggest: async (text) => {
+  suggestOSM: async (text) => {
     try {
       const t = String(text || '').trim(); if (t.length < 3) return [];
       const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams({ q: t, limit: '8', lang: 'en' }), { headers: { 'User-Agent': 'EFKomanda/1.1 (+https://www.eyalf.com)' }, signal: AbortSignal.timeout(6000) });
@@ -129,10 +132,22 @@ $h=$p.MainWindowHandle;if([W.U]::IsIconic($h)){[W.U]::ShowWindowAsync($h,9)|Out-
     w.on('closed', () => { try { fs.unlinkSync(tmp); } catch { /* gone */ } });
     await w.loadFile(tmp); return { ok: true };
   },
+  // Addresses go through the proxy, which holds the Google key. If it is not set up, or
+  // is unreachable, these fall back to the free OpenStreetMap services so the app keeps
+  // working rather than stopping.
+  geocode: (text) => MP.geocode(text, ui.geocodeOSM),
+  suggest: (text) => MP.suggest(text, ui.suggestOSM),
+  placePick: (placeId) => MP.pick(placeId),
+  mapRoute: (from, to, mode) => MP.route(from, to, mode),
+  mapStatus: () => MP.status(),
+  mapSetProxy: (url) => MP.setProxy(url),
+  mapTestProxy: (url) => MP.testProxy(url),
+
 };
 
 
 // ---- window position, size and zoom are remembered between runs ----
+MP.init(app.getPath('userData'));
 const stateFile = () => path.join(app.getPath('userData'), 'window-state.json');
 function loadState() { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; } }
 let saveTimer = null;
