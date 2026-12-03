@@ -1,7 +1,7 @@
 // Starts the app and moves between screens.
 function applyTheme() { document.body.classList.toggle('light', K.theme === 'light'); document.body.classList.toggle('dark', K.theme === 'dark'); }
-const PAGES = { people: pagePeople, projects: pageProjects, places: pagePlaces, backups: pageBackups, settings: pageSettings, dupes: pageDupes, mkcs: pageMakeSheet, mkcr: pageMakeCredits };
-const NAVS = [['people', 'People'], ['projects', 'Projects'], ['places', 'Locations'], ['backups', 'Backups'], ['settings', 'Settings']];
+const PAGES = { home: pageHome, people: pagePeople, projects: pageProjects, places: pagePlaces, backups: pageBackups, settings: pageSettings, dupes: pageDupes, mkcs: pageMakeSheet, mkcr: pageMakeCredits };
+const NAVS = [['home', 'Home'], ['people', 'People'], ['projects', 'Projects'], ['places', 'Locations'], ['backups', 'Backups'], ['settings', 'Settings']];
 let navToken = 0;
 async function go(page, param) {
   if (!(await leaveOk())) return;
@@ -38,7 +38,7 @@ async function start() {
   K.status = await api('status'); K.theme = K.status.theme === 'eyal' ? 'eyal' : K.status.theme; applyTheme();
   if (!K.status.setupDone && !K.status.hasPassword) return showSetup(0);
   if (K.status.hasPassword && !K.status.unlocked && !K.status.skipped) { if (K.skipRemember) { K.skipRemember = false; return showUnlock(); } const r = await api('tryRemember'); if (r.ok) { K.status = await api('status'); } else return showUnlock(); }
-  await shell(); await loadLists(); applySide(); if (!K.page || ['person', 'project', 'place'].includes(K.page)) K.page = localStorage.getItem('last_page') || 'people'; go(PAGES[K.page] ? K.page : 'people'); afterStart();
+  await shell(); await loadLists(); applySide(); if (!K.page || ['person', 'project', 'place'].includes(K.page)) K.page = localStorage.getItem('last_page') || 'home'; go(PAGES[K.page] ? K.page : 'people'); afterStart();
   api('backupAuto').catch(() => {});
 }
 window.addEventListener('DOMContentLoaded', start);

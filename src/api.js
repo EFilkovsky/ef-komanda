@@ -2,6 +2,7 @@
 const fs = require('fs');
 const core = require('./core');
 const D = require('./data');
+const HOME = require('./home');
 const B = require('./backup');
 const CR = require('./credits');
 const ML = require('./mail');
@@ -185,6 +186,7 @@ function build(ui) {
     bookUse: async () => { const dir = await ui.pickFolder(); if (!dir) return { ok: false, cancelled: true }; const r = BK.useFolder(dir); if (r.ok) setTimeout(() => ui.relaunch(), 1200); return r; },
     // apps and about
     otherApps: () => A.detect(),
+    home: () => HOME.home(),
     openApp: (p) => ui.openApp(p), openUrl: (u) => ui.openUrl(u),
     about: () => ({ version: DB.APP_VERSION, layout: DB.LAYOUT, file: state.file, dataDir: state.dir }),
     showData: () => ui.showItem(state.file),

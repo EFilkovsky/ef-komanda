@@ -17,7 +17,7 @@ const bump = () => { writes++; };
 // read-only one that did match kept a stale Undo alive. An explicit list cannot drift that way:
 // a name missing from it is treated as a write, which is the safe direction.
 const READS = new Set([
-  'status', 'strength', 'about', 'ask', 'duplicates', 'creditsFlat', 'otherApps', 'addressSuggest',
+  'status', 'strength', 'about', 'ask', 'duplicates', 'creditsFlat', 'otherApps', 'addressSuggest', 'home',
   'peopleAll', 'personGet', 'personUsage', 'peopleSimple', 'photoGet', 'archiveCounts', 'archivedCount',
   'projectsAll', 'projectGet', 'projectCosts', 'locationsAll', 'locationGet', 'listsGet', 'bookStats',
   'imdbList', 'imdbText', 'rollGet', 'rollText', 'rollCardText', 'imdbTitle',

@@ -1,0 +1,97 @@
+// The landing page. One screen, no scrolling, and only things worth acting on.
+// What goes where follows the usual dashboard rule: the thing that matters most is the
+// largest and sits top left, the least important bottom right.
+async function pageHome() {
+  const H = await api('home');
+  const page = h('div', { class: 'page home' });
+
+  const fd = (d) => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const partOfDay = () => { const n = new Date().getHours(); return n < 12 ? 'Good morning' : n < 18 ? 'Good afternoon' : 'Good evening'; };
+  const card = (title, more, ...kids) => h('div', { class: 'hcard' },
+    h('div', { class: 'ch' }, title, more ? h('a', { class: 'more', onClick: more[1] }, more[0] + ' ›') : null), ...kids);
+  const stat = (n, label) => h('div', { class: 'hstat' }, h('b', {}, String(n)), h('span', {}, label));
+
+  // ---- the next shoot day, or the gap where it would be
+  const n = H.next;
+  const when = n ? (n.inDays === 0 ? 'Today' : n.inDays === 1 ? 'Tomorrow' : `In ${n.inDays} days`) : '';
+  const d = n ? new Date(n.date + 'T00:00:00') : null;
+  const timeBox = (label, value) => h('div', { class: 'tbox' }, h('div', { class: 'hint' }, label), h('div', { class: 'tv' }, value || '—'));
+
+  const nextCard = n ? h('div', { class: 'hcard next' },
+    h('div', { class: 'ch' }, 'YOUR NEXT SHOOT DAY · ' + when.toUpperCase(),
+      h('a', { class: 'more', onClick: () => go('mkcs', n.pid) }, (n.hasSheet ? 'Open the call sheet' : 'Make the call sheet') + ' ›')),
+    h('div', { class: 'nrow' },
+      h('div', { class: 'ndate' },
+        h('div', { class: 'dow' }, d.toLocaleDateString(undefined, { weekday: 'long' })),
+        h('div', { class: 'dnum' }, String(d.getDate())),
+        h('div', { class: 'dmon' }, d.toLocaleDateString(undefined, { month: 'long' })),
+        n.dayCount > 1 ? h('div', { class: 'hint' }, `Day ${n.dayNo} of ${n.dayCount}`) : null),
+      h('div', { class: 'nbody' },
+        h('div', { class: 'nproj' }, n.project),
+        h('div', { class: 'hint' }, n.location ? [n.location.name, n.location.address].filter(Boolean).join(' · ') : 'No location on the sheet yet'),
+        h('div', { class: 'tboxes' },
+          timeBox('Crew call', n.times.crew_call),
+          timeBox('Shooting call', n.times.shoot_call),
+          timeBox('Sunrise / sunset', [n.auto.sunrise, n.auto.sunset].filter(Boolean).join('  ·  ')),
+          h('div', { class: 'tbox grow' }, h('div', { class: 'hint' }, 'Weather'), h('div', { class: 'tw' }, n.auto.weather || '—'))),
+        h('div', { class: 'nwho' },
+          h('span', {}, h('b', {}, String(n.crewCalled)), ' crew called'),
+          h('span', {}, h('b', {}, String(n.castCalled)), ' cast called'),
+          n.noTime ? h('span', { class: 'warn' }, `● ${plural(n.noTime, 'one has', 'have')} no call time yet`) : null))))
+    : h('div', { class: 'hcard next' }, h('div', { class: 'ch' }, 'YOUR NEXT SHOOT DAY'),
+        h('div', { class: 'empty' }, 'No shoot days ahead. Add days to a project and the next one shows up here.',
+          h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => go('projects') }, 'Open Projects'))));
+
+  // ---- only what can be acted on
+  const needsCard = card('NEEDS YOU', null,
+    H.needs.length
+      ? h('div', { class: 'needs' }, H.needs.map((x) => h('button', { class: 'need' + (x.tone === 'warn' ? ' warn' : ''), onClick: () => go(...x.go) },
+          h('b', {}, String(x.n)), h('span', {}, x.text), h('span', { class: 'arr' }, '›'))))
+      : h('div', { class: 'allgood' }, h('span', {}, '✓'), 'Nothing is waiting on you.'));
+
+  // ---- the days after the next one
+  const comingCard = card('COMING UP', ['All projects', () => go('projects')],
+    H.coming.length > 1
+      ? h('div', { class: 'coming' }, H.coming.map((c) => h('button', { class: 'cday', onClick: () => go('mkcs', c.pid) },
+          h('div', { class: 'cd' }, h('span', {}, new Date(c.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short' }).toUpperCase()),
+            h('b', {}, new Date(c.date + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))),
+          h('div', { class: 'cp' }, h('div', {}, c.project), h('div', { class: 'hint' }, c.location || '—')),
+          h('div', { class: 'cr' }, h('div', {}, c.call || ''), h('div', { class: 'hint' }, c.hasSheet ? 'sheet ready' : 'no sheet yet')))))
+      : h('div', { class: 'hint' }, 'Nothing else booked in.'));
+
+  // ---- the book at a glance
+  const { counts: C, depts } = H;
+  const top = depts.length ? depts[0].n : 1;
+  const bookCard = card('YOUR BOOK', ['People', () => go('people')],
+    h('div', { class: 'big' }, h('b', {}, String(C.people)), h('span', {}, 'people')),
+    h('div', { class: 'split' }, h('i', { style: { flex: String(C.crew || 1) } }), h('u', { style: { flex: String(C.cast || 1) } })),
+    h('div', { class: 'legend' }, h('span', { class: 'crew' }, `${C.crew} crew`), h('span', { class: 'cast' }, `${C.cast} cast`)),
+    h('div', { class: 'srow' }, stat(C.locations, 'locations'), stat(C.projects, 'projects'), stat(C.callsheets, 'call sheets')),
+    depts.length ? h('div', { class: 'sub2' },
+      h('div', { class: 'hint' }, 'WHO YOU WORK WITH MOST'),
+      depts.map((x) => h('div', { class: 'bar' }, h('span', {}, x.name),
+        h('i', {}, h('u', { style: { width: Math.round((x.n / top) * 100) + '%' } })), h('em', {}, String(x.n))))) : null);
+
+  // ---- the quiet reassurances, bottom right
+  const st = K.status || {};
+  const line = (ok, title, sub) => h('div', { class: 'safe' + (ok ? '' : ' no') }, h('span', {}, ok ? '✓' : '!'),
+    h('div', {}, h('div', { class: 'st' }, title), h('div', { class: 'hint' }, sub)));
+  const safeCard = card('SAFE AND SOUND', ['Backups', () => go('backups')],
+    line(!!st.backupOk, st.backupOk ? 'Your book is backed up' : 'No backup yet',
+      st.backupOk ? (st.backupWhen || 'Checked after writing') : 'A copy somewhere else is the one thing that cannot be undone later'),
+    line(H.unlocked, H.unlocked ? 'Private half unlocked' : 'Private half locked',
+      H.unlocked ? 'Pay, addresses and notes are readable while you work' : 'Unlock to see pay, addresses and notes'),
+    h('div', { class: 'sub2' }, h('div', { class: 'hint' }, 'THIS MONTH'),
+      h('div', { class: 'srow' }, stat(H.month.days, 'shoot days'), stat(H.month.added, 'people added'))));
+
+  page.replaceChildren(
+    h('div', { class: 'hhead' },
+      h('h1', {}, `${partOfDay()}, ${(st.name || '').split(' ')[0] || 'Eyal'}`),
+      h('div', { style: { flex: 1 } }),
+      h('button', { class: 'go', onClick: () => go('mkcs') }, '+ New call sheet'),
+      h('button', { class: 'ob2', onClick: () => go('person', 'new') }, '+ Add person'),
+      h('button', { class: 'ob2', onClick: () => go('projects') }, '+ New project')),
+    h('div', { class: 'hrow a' }, nextCard, needsCard),
+    h('div', { class: 'hrow b' }, comingCard, bookCard, safeCard));
+  return page;
+}

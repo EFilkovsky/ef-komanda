@@ -58,6 +58,15 @@ function withBackupDir(t) {
   t.B.forgetOverview();
   return bdir;
 }
+// An unlocked empty book, plus dates relative to today, for the tests that care about
+// "ahead of now" rather than a fixed calendar.
+async function book() {
+  const t = freshBook();
+  await t.api.setupPassword(PW);
+  return t.api;
+}
+const iso = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+
 const komandaFiles = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.komanda'));
 
-module.exports = { PW, freshBook, seeded, withBackupDir, komandaFiles };
+module.exports = { PW, freshBook, seeded, withBackupDir, komandaFiles, book, iso };
