@@ -1,7 +1,7 @@
 // Starts the app and moves between screens.
 function applyTheme() { document.body.classList.toggle('light', K.theme === 'light'); document.body.classList.toggle('dark', K.theme === 'dark'); }
 const PAGES = { home: pageHome, people: pagePeople, crew: (x) => pagePeople('crew'), cast: (x) => pagePeople('cast'), projects: pageProjects, places: pagePlaces, backups: pageBackups, settings: pageSettings, dupes: pageDupes, mkcs: pageMakeSheet, mkcr: pageMakeCredits };
-const NAVS = [['home', 'Home'], ['people', 'People'], ['cast', 'Cast', 'sub'], ['crew', 'Crew', 'sub'], ['projects', 'Projects'], ['places', 'Locations'], ['backups', 'Backups'], ['settings', 'Settings']];
+const NAVS = [['home', 'Home'], ['people', 'People'], ['cast', 'Cast', 'sub'], ['crew', 'Crew', 'sub'], ['places', 'Locations'], ['projects', 'Projects'], ['backups', 'Backups'], ['settings', 'Settings']];
 let navToken = 0;
 async function go(page, param) {
   if (!(await leaveOk())) return;
