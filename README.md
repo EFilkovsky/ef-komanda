@@ -1,5 +1,35 @@
 # EF Komanda
 
-Free crew book for film and video crews. Part of the EF tools line at eyalf.com.
+A free crew book for film and video crews. Keep your people, projects and
+locations in one place, build a call sheet for any shoot day, send it out, and
+make an end credits roll. Part of the EF tools line at [eyalf.com](https://www.eyalf.com).
 
-Status: spec v1.8 approved, build not started. See SPEC.md.
+Windows. Your data stays on your computer in one file, which the other EF apps
+share. There is no account and no server.
+
+## Getting it
+
+- **Microsoft Store** — the easiest way, and it keeps itself up to date.
+- **Direct download** — the `.exe` installer on the
+  [releases page](https://github.com/EFilkovsky/ef-komanda/releases), for anyone
+  who would rather not use the Store.
+
+## Building it yourself
+
+```
+npm ci
+npm test
+npx electron-builder --win
+```
+
+Released installers are built only by GitHub Actions from a tag on this
+repository, never on anyone's own machine. See
+[`.github/workflows/release.yml`](.github/workflows/release.yml).
+
+## Code signing
+
+See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

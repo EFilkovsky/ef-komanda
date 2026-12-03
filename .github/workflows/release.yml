@@ -24,7 +24,41 @@ jobs:
         with:
           name: installer
           path: dist/*.exe
-      # Code signing (SignPath Foundation) is added here once the project is approved.
+      # Signing. Dormant until SIGNPATH_ORGANIZATION_ID is set as a repository variable,
+      # which happens once SignPath Foundation approves the project, so this file is safe
+      # to merge today and starts signing by itself the moment that variable appears.
+      - name: Sign the installer
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ef-komanda
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist-signed
+
+      # Signing rewrites the .exe, so the checksum electron-builder recorded in latest.yml
+      # stops matching it. Left alone, every installed copy would refuse its own update with
+      # a checksum error. So the signed file replaces the unsigned one and latest.yml is
+      # brought back into agreement with it.
+      - name: Put the signed installer in place and correct latest.yml
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: |
+          Copy-Item dist-signed\*.exe dist\ -Force
+          $exe  = Get-ChildItem dist\*.exe | Select-Object -First 1
+          $sha  = [Convert]::ToBase64String(
+                    [System.Security.Cryptography.SHA512]::Create().ComputeHash(
+                      [IO.File]::ReadAllBytes($exe.FullName)))
+          $size = $exe.Length
+          $yml  = Get-Content dist\latest.yml -Raw
+          $yml  = $yml -replace '(?m)^(\s*)sha512: .*$', "`$1sha512: $sha"
+          $yml  = $yml -replace '(?m)^(\s*)size: \d+$',  "`$1size: $size"
+          Set-Content dist\latest.yml $yml -NoNewline
+          Write-Host "signed $($exe.Name), latest.yml updated"
+
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
