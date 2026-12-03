@@ -156,7 +156,7 @@ input.bad{border-color:var(--err)}
 .bulkbar{display:flex;align-items:center;gap:10px;background:rgba(200,65,43,.16);border:1px solid var(--accent);border-radius:6px;padding:6px 10px;margin-bottom:6px;font-size:12.5px}
 .ck{display:flex;align-items:center;justify-content:center;padding:0!important}.ck input{width:auto;margin:0}
 .r.ticked{background:rgba(200,65,43,.12)!important}
-.stc{cursor:pointer;color:var(--mute);text-align:center;font-size:14px;padding:8px 0!important}.stc.on{color:var(--amber)}
+.stc{cursor:pointer;color:var(--mute);text-align:center;font-size:14px;padding:var(--pad-row) 0!important}.stc.on{color:var(--amber)}
 .ob2.danger{border-color:var(--err);color:var(--err)}
 .more{padding:10px;text-align:center;font-size:12px;color:var(--mute)}
 .pm{width:260px}.pml{max-height:260px;overflow:auto}.pm .di{padding:6px 10px}
@@ -177,20 +177,29 @@ details.more2{margin-top:6px}details.more2 summary{cursor:pointer;color:var(--so
 .wn{margin:0 0 6px;padding-left:18px;font-size:13px;color:var(--soft)}.wn li{margin-bottom:6px}
 .palette input{margin-bottom:6px}
 body.dropping::after{content:'Drop the file to bring it in';position:fixed;inset:10px;border:2px dashed var(--accent);border-radius:12px;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font:600 22px Fraunces,serif;z-index:90;pointer-events:none}
-/* Row spacing. This used to set the padding on list rows only, so on any screen without a list
-   - Settings, a project, a call sheet - the buttons appeared to do nothing at all. */
-body.d-snug .r>div{padding:5px 8px}body.d-comfortable .r>div{padding:8px 8px}body.d-roomy .r>div{padding:11px 8px}
-body.d-snug .hd>div{padding:4px 8px}body.d-roomy .hd>div{padding:10px 8px}
-body.d-snug input,body.d-snug select,body.d-snug textarea{padding:5px 8px}
-body.d-roomy input,body.d-roomy select,body.d-roomy textarea{padding:11px 10px}
-body.d-snug .fld,body.d-snug label{margin-bottom:4px}
-body.d-roomy .fld,body.d-roomy label{margin-bottom:12px}
-body.d-snug .card,body.d-snug .rrow,body.d-snug .sec{padding:6px 8px;gap:6px}
-body.d-roomy .card,body.d-roomy .rrow,body.d-roomy .sec{padding:14px 16px;gap:14px}
-body.d-snug .page{padding:10px 14px}
-body.d-roomy .page{padding:22px 28px}
-body.d-snug .btns{margin-top:6px;gap:6px}
-body.d-roomy .btns{margin-top:16px;gap:12px}
+/* Row spacing.
+   Two things were wrong with this. Every rule hung off .d-snug and .d-roomy with almost
+   nothing on .d-comfortable, so the middle setting was really "whatever the stylesheet
+   happens to say" and the three steps were uneven - snug to comfortable moved a little,
+   comfortable to roomy moved a lot. And every screen built since used its own padding
+   and gaps, so Home, Locations and a project's days ignored the setting completely.
+
+   It is one set of measurements now, named here and used everywhere, so all three
+   settings are real and every screen moves together. */
+body, body.d-comfortable {
+  --pad-row: 8px; --pad-cell: 8px; --pad-page: 16px 20px; --pad-card: 11px 13px;
+  --pad-input: 8px 10px; --gap-lab: 7px; --gap-card: 11px; --gap-btn: 9px; --mt-btn: 11px;
+}
+body.d-snug {
+  --pad-row: 4px; --pad-cell: 8px; --pad-page: 10px 14px; --pad-card: 7px 9px;
+  --pad-input: 5px 8px; --gap-lab: 4px; --gap-card: 7px; --gap-btn: 6px; --mt-btn: 7px;
+}
+body.d-roomy {
+  --pad-row: 12px; --pad-cell: 10px; --pad-page: 24px 30px; --pad-card: 16px 18px;
+  --pad-input: 11px 12px; --gap-lab: 11px; --gap-card: 16px; --gap-btn: 12px; --mt-btn: 16px;
+}
+/* the rules that use them are at the end of this file, so they win over the
+   per-screen padding written since. */
 body.calm *{transition-duration:0s!important;animation-duration:0s!important}
 button,.n,.c,.di,.r,.tab,.ob,.stc,a{cursor:pointer}button:disabled{cursor:default}
 @media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation-duration:0s!important}}
@@ -491,3 +500,24 @@ ul.ab li{margin:3px 0;font-size:13px;color:var(--soft);line-height:1.45}
 .jhead{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);border-bottom:1px solid var(--line)}
 .jhead b{font:inherit}
 .jtot{border-bottom:0;border-top:1px solid var(--line);margin-top:2px}
+
+/* ---- Row spacing, applied last so nothing written later quietly undoes it ---- */
+.r>div{padding:var(--pad-row) var(--pad-cell)}
+.hd>div{padding:calc(var(--pad-row) - 1px) var(--pad-cell)}
+input,select,textarea{padding:var(--pad-input)}
+.fld,label{margin-bottom:var(--gap-lab)}
+.card,.rrow,.sec{padding:var(--pad-card);gap:var(--gap-card)}
+.page{padding:var(--pad-page)}
+.btns{margin-top:var(--mt-btn);gap:var(--gap-btn)}
+/* the screens built later, so they move with everything else */
+.home{padding:var(--pad-page);gap:var(--gap-card)}
+.home .hrow{gap:var(--gap-card)}
+.home .hcard{padding:var(--pad-card)}
+.psplit{gap:var(--gap-card)}
+.daysrow{gap:calc(var(--gap-card) + 4px)}
+.lcols{gap:var(--gap-card)}
+.dways{gap:var(--gap-card)}
+.jh{padding:var(--pad-row) 2px}
+/* boxes that are sized on purpose and must not be re-padded */
+.lrow input[type=checkbox],.r input[type=checkbox],.l3 .payin,.l3 .paysel,.cpb,.qdot,.helpdot{padding:revert}
+.l3 .payin{padding:4px 7px}.l3 .paysel{padding:4px 4px}

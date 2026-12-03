@@ -222,14 +222,24 @@ async function pagePeople(listArg) {
 }
 // Quick add: paste or type anything and Komanda fills in the boxes
 function quickAdd(after) {
-  let close; const box = h('textarea', { placeholder: 'Example: Eyal M Filkovsky, Gaffer, 570-555-0142, eyal@site.com, Scranton PA', style: { minHeight: '90px' } }); const out = h('div', { class: 'hint' });
+  let close; const box = h('textarea', { placeholder: 'Example: Ava Stone, Gaffer, 570-555-0142, ava@site.com, 118 Maggies Road, South Abington Township PA 18411', style: { minHeight: '90px' } }); const out = h('div', { class: 'hint' });
   const parse = (t) => { const r = { email: '', phone: '', city: '', state: '', zip: '' }; let s = ' ' + t + ' ';
     s = s.replace(/[^\s,;]+@[^\s,;]+\.[a-z]{2,}/i, (m) => { r.email = m.toLowerCase(); return ' '; }); s = s.replace(/(\+?\d[\d\-\s().]{8,}\d)/, (m) => { r.phone = phoneFmt(m); return ' '; });
     s = s.replace(/\b([A-Za-z .'-]+?),?\s+([A-Z]{2})\s*(\d{5})?\b(?=\s*$|,)/, (m, c, st, z) => { if (!STATES[st]) return m; r.city = c.trim(); r.state = st; r.zip = z || ''; return ' '; });
-    const parts = s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean); r.name = parts[0] || ''; r.job = parts[1] || ''; return r; };
+    const parts = s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+    r.name = parts[0] || '';
+    // A street address starts with a number, or ends in a road word. Pulling it out here
+    // stops it being read as the job, which is what used to happen - and is why a pasted
+    // address never arrived.
+    const STREETY = /\b(st|street|rd|road|ave|avenue|dr|drive|ln|lane|blvd|boulevard|way|ct|court|pl|place|ter|terrace|cir|circle|hwy|highway|pike|pkwy|parkway|trail|tr|route|rt)\b\.?$/i;
+    const rest = parts.slice(1);
+    const ai = rest.findIndex((x) => /^\d+[\s-]/.test(x) || /^(po box|p\.o\. box)/i.test(x) || STREETY.test(x));
+    if (ai >= 0) { r.address = rest[ai].replace(/\s+/g, ' '); rest.splice(ai, 1); }
+    r.job = rest[0] || '';
+    return r; };
   const go1 = async () => { const r = parse(box.value); if (!r.name) { out.textContent = 'Type a name first.'; return; } const nm = r.name.split(/\s+/); const first = nm[0], last = nm.length > 1 ? nm[nm.length - 1] : '', mi = nm.length > 2 ? nm[1].replace('.', '').slice(0, 1) : '';
-    close(); K.quick = { first, mi, last, phone: r.phone, email: r.email, job: r.job, city: r.city, state: r.state, zip: r.zip }; go('person', 'new'); };
-  close = modal('Quick add a person', h('div', {}, h('p', { class: 'sub' }, 'Paste or type what you know. Komanda finds the name, phone, email and city. You can fix anything on the next screen.'), box, out, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: go1 }, 'Fill in the form'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')))); setTimeout(() => box.focus(), 30);
+    close(); K.quick = { first, mi, last, phone: r.phone, email: r.email, job: r.job, address: r.address || '', city: r.city, state: r.state, zip: r.zip }; go('person', 'new'); };
+  close = modal('Quick add a person', h('div', {}, h('p', { class: 'sub' }, 'Paste or type what you know. Komanda finds the name, job, phone, email and address. You can fix anything on the next screen.'), box, out, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: go1 }, 'Fill in the form'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')))); setTimeout(() => box.focus(), 30);
 }
 
 
@@ -241,6 +251,14 @@ async function pagePerson(id) {
   if (!p) return h('div', { class: 'empty' }, 'That person was not found.');
   if (p.phoneFmt) p.phone = p.phoneFmt; p.first ||= ''; p.mi ||= ''; p.last ||= ''; p.credit ||= '';
   const pf = p.profile || {}; pf.extra ||= {}; pf.safety ||= {}; pf.credit ||= {}; pf.business ||= {}; pf.unions ||= {}; pf.rates ||= {}; pf.tags ||= [];
+  // The address Quick add found. It lives in the private half, which is why it has to be
+  // put in here rather than on the plain person record above.
+  if (Q && isNew) {
+    if (Q.address) pf.extra.street ||= Q.address;
+    if (Q.city) pf.extra.city ||= Q.city;
+    if (Q.state) pf.extra.state ||= Q.state;
+    if (Q.zip) pf.extra.zip ||= Q.zip;
+  }
   if (isNew && Q && p.unlocked) { pf.extra.city = Q.city || ''; pf.extra.state = Q.state || ''; pf.extra.zip = Q.zip || ''; }
   const jobs = p.jobs.map((j) => ({ ...j })); let tab = K.personTab || 'contact'; K.personTab = null; const box = h('div', { class: 'scroll' }); const reg = new Map(); const ticked = new Set();
   const dirtyNow = () => K.guard && K.guard.paint && K.guard.paint();
