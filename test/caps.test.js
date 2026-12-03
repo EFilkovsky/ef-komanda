@@ -124,3 +124,33 @@ test('importing does not touch a name that was already typed properly', async ()
   assert.ok(p, 'the person was saved');
   assert.match(p.name, /van Beethoven/, 'the particle kept its small letter');
 });
+
+test('a phone number typed without its dashes still finds the person', async () => {
+  const t = await seeded();
+  await t.api.personSave({ first: 'Marguerite', last: 'Okonjo', phone: '570-555-0184' });
+  const D = require('../src/data');
+  const row = D.peopleAll({}).find((p) => /Okonjo/.test(p.name || ''));
+  assert.ok(row, 'the person was saved');
+  // This is the text the People search matches against.
+  assert.ok(row.search.includes('570-555-0184'), 'the number as written');
+  assert.ok(row.search.includes('5705550184'), 'and the same number as bare digits');
+});
+
+test('a record with nothing in it is refused rather than filed as a blank row', async () => {
+  const t = await seeded();
+  const before = (await t.api.peopleAll()).length;
+
+  const empty = await t.api.personSave({});
+  assert.strictEqual(empty.ok, false, 'an empty person is refused');
+  assert.match(empty.error, /name, a phone number or an email/i);
+
+  const noName = await t.api.projectSave({ name: '' });
+  assert.strictEqual(noName.ok, false, 'a nameless project is refused');
+  assert.match(noName.error, /needs a name/i);
+
+  assert.strictEqual((await t.api.peopleAll()).length, before, 'nothing was filed');
+
+  // A number before a name is how it really happens on set, so that still saves.
+  const justPhone = await t.api.personSave({ phone: '570-555-0199' });
+  assert.strictEqual(justPhone.ok, true, 'a phone with no name yet is allowed');
+});

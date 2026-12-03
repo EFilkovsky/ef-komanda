@@ -69,7 +69,9 @@ function peopleAllFresh({ archived = false } = {}) {
       const rt = pf.rates || {}; const first = js.find((j) => rt[j.id] && rt[j.id].amount);
       row.dayRate = first ? (rt[first.id].type === 'hourly' ? rt[first.id].amount * (rt[first.id].dayLen || 10) : rt[first.id].amount) : '';
     }
-    row.search = [row.name, row.phone, row.email, row.jobsText, row.projects.join(' '), row.locRoles.map((x) => x.place + ' ' + x.label).join(' '), row.city, row.state, row.zip, (row.tags || []).join(' ')].join(' ').toLowerCase();
+    // The phone goes in twice: as it is written, and as bare digits, because people
+    // type a number straight off a call sheet without its dashes.
+    row.search = [row.name, row.phone, String(row.phone || '').replace(/\D/g, ''), row.email, row.jobsText, row.projects.join(' '), row.locRoles.map((x) => x.place + ' ' + x.label).join(' '), row.city, row.state, row.zip, (row.tags || []).join(' ')].join(' ').toLowerCase();
     return row;
   });
 }
@@ -101,6 +103,12 @@ function photoSet(kind, id, dataUrl) {
 function personSave(p, baseChange) {
   const nm = (p.first != null || p.last != null) ? { first: String(p.first || '').trim(), mi: String(p.mi || '').trim().replace('.', '').slice(0, 1).toUpperCase(), last: String(p.last || '').trim() } : N.splitName(p.name);
   p = { ...p, name: N.joinName(nm.first, nm.mi, nm.last) || String(p.name || '').trim(), creditName: p.creditName != null ? String(p.creditName).trim() : null };
+  // A record with no name, no phone and no email is nothing at all, and a blank row in the
+  // crew book is worse than a missing one: it cannot be searched for or recognised. A name
+  // is not demanded, because on set a number often arrives before the name does.
+  if (!p.name && !String(p.phone || '').trim() && !String(p.email || '').trim()) {
+    return { ok: false, error: 'A person needs at least a name, a phone number or an email address.' };
+  }
   return tx(() => {
     let id = p.id; const isNew = !id;
     if (isNew) {
@@ -396,6 +404,7 @@ function projectGet(id) {
   return p;
 }
 function projectSave(p) {
+  if (!String(p.name || '').trim()) return { ok: false, error: 'A project needs a name.' };
   const id = p.id || uid();
   if (!p.id) run('INSERT INTO productions(id,name,type,apps,created) VALUES(?,?,?,?,?)', id, p.name, p.type || '', JSON.stringify(p.apps || []), now());
   else run('UPDATE productions SET name=?, type=?, wrangler_link=COALESCE(?, wrangler_link), change_no=change_no+1 WHERE id=?', p.name, p.type || '', p.wranglerLink ?? null, id);
