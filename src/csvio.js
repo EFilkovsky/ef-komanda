@@ -3,7 +3,15 @@ const fs = require('fs');
 const D = require('./data');
 const { parseCSV } = require('./io');
 const XL = require('./xlsx');
-const cell = (v) => { v = String(v == null ? '' : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+// Excel and Sheets treat a cell starting with = + - @ (or a tab or return) as a formula, so a
+// crew member entered as "=cmd|..." would run when someone opens the sheet we emailed them.
+// A leading apostrophe is the usual cure: the spreadsheet shows the text and runs nothing.
+const RISKY = /^[=+\-@\t\r]/;
+const cell = (v) => {
+  v = String(v == null ? '' : v);
+  if (RISKY.test(v)) v = "'" + v;
+  return /["\,\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+};
 const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const writeCsv = (file, head, rows) => fs.writeFileSync(file, '\uFEFF' + [head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n');
 function table(file) { const t = /\.xlsx$/i.test(file) ? XL.read(file) : parseCSV(fs.readFileSync(file, 'utf8')); if (t.length < 2) return []; const h = t[0].map(key);

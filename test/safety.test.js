@@ -108,3 +108,24 @@ test('a name that is not in the read list counts as a write', async () => {
   assert.ok(!t.BK.isRead('someMethodAddedLater'), 'the safe default is to treat it as a write');
   assert.ok(!t.BK.isRead('recover'), 'recover rewrites the key wrapping, so Undo must not survive it');
 });
+
+// A name is data, not a command. Spreadsheets disagree unless you stop them.
+test('a crew name that looks like a formula cannot run when the sheet is opened', () => {
+  const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+  const CSV = require('../src/csvio');
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'csvinj-')), 'out.csv');
+  CSV.writeTable(f, 'csv', { title: 'People', head: ['Name', 'Note'], rows: [
+    ['=cmd|\' /c calc\'!A1', 'ok'],
+    ['+1-570-555-0101', 'ok'],
+    ['-lead', 'ok'],
+    ['@SUM(A1:A9)', 'ok'],
+    ['Ada Vance', 'plain'],
+  ] });
+  const out = fs.readFileSync(f, 'utf8');
+  for (const bad of ['\n=cmd', ',=cmd', '\n+1-570', '\n-lead', '\n@SUM', '"=cmd', '"+1-570', '"-lead', '"@SUM']) {
+    assert.ok(!out.includes(bad), `a cell still starts with a formula character: ${bad}`);
+  }
+  assert.ok(out.includes("'=cmd"), 'the risky cell should be defused with a leading apostrophe');
+  assert.ok(out.includes('Ada Vance'), 'ordinary names must be left exactly as they are');
+  assert.ok(!out.includes("'Ada Vance"), 'an ordinary name must not gain an apostrophe');
+});
