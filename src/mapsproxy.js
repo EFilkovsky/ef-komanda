@@ -20,7 +20,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const DEFAULT_PROXY = '';          // set in Settings, or baked in at build time below
+// The map service every copy of the app talks to unless its owner points it somewhere else.
+// It holds the Google key so this app does not have to; see worker/ for what runs there.
+const DEFAULT_PROXY = 'https://ef-komanda-maps.eyal-eb4.workers.dev';
 const BUILD_PROXY = process.env.KOMANDA_MAP_PROXY || DEFAULT_PROXY;
 
 let dir = null;
@@ -44,7 +46,15 @@ function installId() {
   return c.installId;
 }
 
-const proxyUrl = () => String((load().proxy ?? BUILD_PROXY) || '').replace(/\/$/, '');
+// An empty box means "use the one the app came with", not "use nothing": someone who clears the
+// field is undoing their own entry, not asking to lose maps. OFF is the deliberate way to say no
+// Google at all, and leaves the app on the free OpenStreetMap maps.
+const OFF = 'off';
+const proxyUrl = () => {
+  const mine = String(load().proxy || '').trim();
+  if (mine.toLowerCase() === OFF) return '';
+  return String(mine || BUILD_PROXY || '').replace(/\/$/, '');
+};
 function setProxy(url) {
   const c = load();
   c.proxy = String(url || '').trim().replace(/\/$/, '');
@@ -135,8 +145,14 @@ async function route(from, to, mode = 'DRIVE') {
   catch (e) { if (!e.busy) state.lastFail = Date.now(); return null; }
 }
 
+// `proxy` is the address this person typed in Settings, and is usually empty. `builtIn` is the one
+// the app ships with. They are kept apart so the Settings box shows the built-in as a greyed-out
+// placeholder rather than filling it in as though the person had chosen it.
 const status = () => ({
-  proxy: proxyUrl(),
+  proxy: String(load().proxy || '').replace(/\/$/, ''),
+  off: String(load().proxy || '').trim().toLowerCase() === OFF,
+  builtIn: String(BUILD_PROXY || '').replace(/\/$/, ''),
+  effective: proxyUrl(),
   configured: !!proxyUrl(),
   usingFallback: state.usingFallback || !proxyUsable(),
   mapUrl: proxyUrl() ? proxyUrl() + '/map.html' : '',

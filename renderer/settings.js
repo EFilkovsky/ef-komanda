@@ -211,7 +211,7 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
       const hold = h('div', { class: 'maphold' }, h('div', { class: 'hint' }, 'Checking the map service\u2026'));
       (async () => {
         const st = await api('mapStatus');
-        const inp = h('input', { value: st.proxy || '', placeholder: 'https://maps.your-domain.com', style: { width: '100%' } });
+        const inp = h('input', { value: st.proxy || '', placeholder: st.builtIn || 'https://maps.your-domain.com', style: { width: '100%' } });
         const out = h('div', { class: 'hint', style: { marginTop: '8px' } });
         const dot = (ok, txt) => h('div', { class: 'safe' + (ok ? '' : ' no') }, h('span', {}, ok ? '\u2713' : '!'), h('div', {}, h('div', { class: 'st' }, txt)));
         const check = async (url) => {
@@ -222,15 +222,21 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
           return r.ok;
         };
         setKids(hold,
-          st.configured && !st.usingFallback ? dot(true, 'Google maps are on') : dot(false, st.configured ? 'The map service cannot be reached, so the free map is being used' : 'No map service set, so the free map is being used'),
+          st.off ? dot(false, 'Google maps are turned off, so the free OpenStreetMap maps are being used')
+            : st.configured && !st.usingFallback ? dot(true, st.proxy ? 'Google maps are on, through your own map service' : 'Google maps are on')
+            : dot(false, st.configured ? 'The map service cannot be reached just now, so the free map is being used instead' : 'No map service set, so the free map is being used'),
           h('div', { class: 'f', style: { marginTop: '10px' } }, h('label', {}, 'Map service address'), inp,
-            h('div', { class: 'hint', style: { marginTop: '6px' } }, 'The address of your own map server. It holds the Google key so this app does not have to. Leave it empty to use the free OpenStreetMap maps.')),
+            h('div', { class: 'hint', style: { marginTop: '6px' } }, 'EF Komanda comes with a map service already set up, so there is nothing to do here. This box is for running your own instead: it holds the Google key so the app does not have to. Empty means the one that comes with the app.')),
           h('div', { class: 'btns' },
             h('button', { class: 'go', onClick: async () => { await api('mapSetProxy', inp.value.trim()); if (await check(inp.value.trim())) setTimeout(() => show('maps'), 700); } }, 'Save and test'),
-            h('button', { class: 'ob2', onClick: () => check(inp.value.trim()) }, 'Test only')),
+            h('button', { class: 'ob2', onClick: () => check(inp.value.trim()) }, 'Test only'),
+            // The deliberate opt out, for anyone who would rather no address of theirs went to Google.
+            st.off
+              ? h('button', { class: 'ob2', onClick: async () => { await api('mapSetProxy', ''); show('maps'); } }, 'Turn Google maps back on')
+              : h('button', { class: 'ob2', onClick: async () => { await api('mapSetProxy', 'off'); show('maps'); } }, 'Use free maps only')),
           out,
           h('div', { class: 'hint', style: { marginTop: '14px', lineHeight: '1.55' } },
-            'With a map service set, the addresses you type are sent to it and on to Google so they can be checked and put on the map. Everything else in your book stays on this computer.'));
+            'The addresses you type are sent to the map service and on to Google, so they can be checked and put on the map. Nothing else leaves this computer: names, numbers, call times and the rest of your book never go anywhere. If the map service cannot be reached, the app quietly falls back to free OpenStreetMap maps and carries on.'));
       })();
       return [hold];
     },

@@ -106,3 +106,32 @@ test('a short input never reaches the proxy, let alone Google', async () => {
   assert.deepEqual(await MP.suggest('abc'), []);
   assert.equal(googleCalls, 0);
 });
+
+test('the app ships pointing at a map service, and Settings keeps that apart from a personal one', () => {
+  // Nobody should have to paste an address to get working maps, so there is one baked in.
+  MP.setProxy('');
+  const shipped = MP.status();
+  assert.ok(/^https:\/\//.test(shipped.builtIn), 'a map service must ship with the app');
+  assert.strictEqual(shipped.proxy, '', 'with nothing typed in Settings, the box stays empty');
+  assert.strictEqual(shipped.effective, shipped.builtIn, 'but the built-in one is what gets used');
+  assert.strictEqual(shipped.configured, true, 'so maps are on out of the box');
+
+  // Someone running their own overrides it, and Settings then shows theirs.
+  MP.setProxy('https://maps.example.org');
+  const mine = MP.status();
+  assert.strictEqual(mine.proxy, 'https://maps.example.org');
+  assert.strictEqual(mine.effective, 'https://maps.example.org');
+  assert.strictEqual(mine.builtIn, shipped.builtIn, 'the built-in address is not overwritten');
+
+  MP.setProxy(base);
+});
+
+test('a person can turn Google off altogether and keep the free maps', () => {
+  MP.setProxy('off');
+  const st = MP.status();
+  assert.strictEqual(st.off, true);
+  assert.strictEqual(st.effective, '', 'nothing is sent to any map service');
+  assert.strictEqual(st.configured, false, 'so the app uses the free maps');
+  assert.ok(st.builtIn, 'the built-in address is still remembered, so it can be turned back on');
+  MP.setProxy(base);
+});
