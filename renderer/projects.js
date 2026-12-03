@@ -136,7 +136,7 @@ async function pageProject(id, tab0) {
     const sync = () => { count.textContent = picked.size ? plural(picked.size, 'location') + ' ticked' : 'Nothing ticked yet'; add.textContent = picked.size > 1 ? `Add ${picked.size} locations` : 'Add'; };
     const dr = () => {
       const rows = shown();
-      list.replaceChildren(h('div', { class: 'hd' }, h('div', { style: { width: '34px' } }), h('div', { style: { width: '48%' } }, 'Location'), h('div', { style: { width: '52%' } }, 'Where')),
+      setKids(list, h('div', { class: 'hd' }, h('div', { style: { width: '34px' } }), h('div', { style: { width: '48%' } }, 'Location'), h('div', { style: { width: '52%' } }, 'Where')),
         ...rows.map((l) => {
           const on = already.has(l.id);
           const cb = h('input', { type: 'checkbox', disabled: on ? true : null, checked: picked.has(l.id) ? true : null,
@@ -191,7 +191,7 @@ async function pageProject(id, tab0) {
     };
     const dr = () => {
       const rows = shown();
-      list.replaceChildren(
+      setKids(list, 
         h('div', { class: 'hd' }, h('div', { style: { width: '34px' } }), h('div', { style: { width: '44%' } }, 'Name'), h('div', { style: { width: '56%' } }, 'Jobs')),
         ...rows.slice(0, 300).map((p) => {
           const cb = h('input', { type: 'checkbox', checked: picked.has(p.id) ? true : null,

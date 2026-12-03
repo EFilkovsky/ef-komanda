@@ -216,7 +216,7 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
   const TABS = [['me', 'My profile'], ['look', 'Look and saving'], ['pc', 'This computer'], ['backups', 'Backups'], ['pass', 'Password'], ['lists', 'My lists'], ['apps', 'Other apps'], ['about', 'About']];
   const body = h('div', { class: 'scroll' }); const tabs = h('div', { class: 'tabs' });
   const show = (k) => { K.stab = k; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === k)); body.replaceChildren(...T[k]());
-    if (k === 'backups') { const hold = body.querySelector('.bkhold'); backupsSections().then((ns) => { if (hold.isConnected) hold.replaceChildren(...ns); }); } if (k === 'me') profileTab(sec).then((n) => { if (K.stab === 'me') body.replaceChildren(...n); }); };
+    if (k === 'backups') { const hold = body.querySelector('.bkhold'); backupsSections().then((ns) => { if (hold.isConnected) setKids(hold, ...ns); }); } if (k === 'me') profileTab(sec).then((n) => { if (K.stab === 'me') body.replaceChildren(...n); }); };
   TABS.forEach(([k, t]) => tabs.append(h('button', { class: 'tab', 'data-k': k, onClick: () => show(k) }, t))); show(tab0 || K.stab || 'me');
   const find = h('input', { placeholder: 'Search settings', style: { maxWidth: '260px', marginBottom: '6px' } });
   find.addEventListener('input', () => { const t = find.value.trim().toLowerCase(); if (!t) return show(K.stab || 'me'); tabs.querySelectorAll('.tab').forEach((x) => x.classList.remove('on'));

@@ -109,12 +109,15 @@ async function pageMakeCredits() {
   const layoutSeg = h('div', { class: 'seg' }, [['center', 'Centered'], ['two', 'Two columns']].map(([k, t]) => h('button', { class: S.layout === k ? 'on' : '', onClick: (e) => { S.layout = k; layoutSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === e.currentTarget)); rerender(); } }, t)));
   const savePic = h('button', { class: 'ob2', onClick: async () => { draw(); const r = await api('savePng', proj.name + ' credits', cv.toDataURL('image/png')); if (r.ok) toast('Saved the picture.'); } }, 'Save picture');
   const send = h('button', { class: 'ob2', onClick: () => editorDialog() }, 'Send to an editor');
-  page.append(createHeader({ title: 'Credits for', key, list, proj, onPick: redraw, right: [savePic, send] }),
-    h('div', { class: 'crrow' }, h('span', { class: 'hint' }, 'Shape'), shapeSeg, h('span', { class: 'hint', style: { marginLeft: '14px' } }, 'Layout'), layoutSeg));
-  const empty = !lines.length;
   // Two modes, so credits live in one place. The cast-and-crew list used to be a tab inside the
   // project, which meant two screens doing credits and a roll editor in each.
   K.crmode = K.crmode === 'list' ? 'list' : 'roll';
+  const isList = K.crmode === 'list';
+  // Shape, layout, Save picture and Send to an editor are all about the roll, so they are not
+  // on screen while you are working on the list.
+  page.append(createHeader({ title: 'Credits for', key, list, proj, onPick: redraw, right: isList ? [] : [savePic, send] }));
+  if (!isList) page.append(h('div', { class: 'crrow' }, h('span', { class: 'hint' }, 'Shape'), shapeSeg, h('span', { class: 'hint', style: { marginLeft: '14px' } }, 'Layout'), layoutSeg));
+  const empty = !lines.length;
   const modeChips = h('div', { class: 'chips', style: { marginBottom: '10px' } });
   const listBox = h('div', {});
   const drawMode = async () => {
@@ -125,10 +128,10 @@ async function pageMakeCredits() {
   const right = h('div', { class: 'crside' }, look);
   await drawMode();
   page.append(modeChips);
-  if (K.crmode === 'list') {
+  if (isList) {
     page.append(listBox);
-    listBox.replaceChildren(h('div', { class: 'hint', style: { marginBottom: '8px' } },
-      'Who is in the credits, what their title says, and which group they sit in. The roll above the list uses whatever you set here.'),
+    setKids(listBox, h('div', { class: 'hint', style: { marginBottom: '8px' } },
+      'Who is in the credits, what their title says, and which group they sit in. The roll uses whatever you set here.'),
       await creditsTab(proj.id, proj, { only: 'imdb' }));
     return page;
   }

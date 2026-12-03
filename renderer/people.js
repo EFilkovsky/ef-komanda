@@ -87,7 +87,7 @@ function pickMenu(anchor, items, cur, onPick, allLabel) {
   document.querySelectorAll('.menu').forEach((m) => m.remove()); const r = anchor.getBoundingClientRect();
   const m = h('div', { class: 'menu pm', style: { left: Math.min(r.left, innerWidth - 270) + 'px', top: r.bottom + 4 + 'px' } }); const inp = h('input', { placeholder: 'Search jobs' }); const list = h('div', { class: 'pml' });
   const draw = () => { const t = inp.value.trim().toLowerCase(); const f = items.filter((x) => !t || x.text.toLowerCase().includes(t));
-    list.replaceChildren(h('div', { class: 'di' + (!cur ? ' on' : ''), onClick: () => { m.remove(); onPick(''); } }, allLabel), ...f.map((x) => h('div', { class: 'di' + (x.text === cur ? ' on' : ''), onClick: () => { m.remove(); onPick(x.text); } }, x.text, h('span', { class: 'hint' }, '  ' + x.n))), f.length ? null : h('div', { class: 'hint', style: { padding: '6px 10px' } }, 'No job like that.')); };
+    setKids(list, h('div', { class: 'di' + (!cur ? ' on' : ''), onClick: () => { m.remove(); onPick(''); } }, allLabel), ...f.map((x) => h('div', { class: 'di' + (x.text === cur ? ' on' : ''), onClick: () => { m.remove(); onPick(x.text); } }, x.text, h('span', { class: 'hint' }, '  ' + x.n))), f.length ? null : h('div', { class: 'hint', style: { padding: '6px 10px' } }, 'No job like that.')); };
   inp.addEventListener('input', draw); m.append(h('div', { style: { padding: '2px 2px 6px' } }, inp), list); document.body.append(m); draw(); setTimeout(() => inp.focus(), 20);
   setTimeout(() => document.addEventListener('mousedown', function f(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', f); } }), 0);
 }

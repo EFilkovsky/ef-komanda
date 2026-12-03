@@ -73,16 +73,16 @@ const pl = (n, one, many) => (n === 1 ? one : many);
 function needsYou(next) {
   const out = [];
   const add = (id, n, tone, go, one, many) => { if (n) out.push({ id, n, tone, go, text: pl(n, one, many) }); };
-  if (next) add('notime', next.noTime, 'warn', ['cs', next.pid],
+  if (next) add('notime', next.noTime, 'warn', ['mkcs', next.pid],
     `person on ${next.project} has no call time`, `people on ${next.project} have no call time`);
   add('credits', (one(`SELECT COUNT(*) AS n FROM history WHERE COALESCE(include_credit,1)=1 AND TRIM(COALESCE(credit_title,''))=''`) || {}).n,
-    'warn', ['credits'], 'credit title is still a guess', 'credit titles are still a guess');
+    'warn', ['mkcr'], 'credit title is still a guess', 'credit titles are still a guess');
   add('nophone', (one(`SELECT COUNT(*) AS n FROM people WHERE COALESCE(archived,0)=0 AND TRIM(COALESCE(phone,''))=''`) || {}).n,
     '', ['people'], 'person has no phone number', 'people have no phone number');
   add('nosheet', q(`SELECT d.date FROM prod_days d JOIN productions p ON p.id=d.production_id
                     WHERE COALESCE(p.archived,0)=0 AND d.date>=date('now') AND d.date<=date('now','+14 day')
                       AND NOT EXISTS (SELECT 1 FROM callsheets c WHERE c.production_id=d.production_id AND c.date=d.date)`).length,
-    '', ['cs'], 'shoot day in the next fortnight has no call sheet', 'shoot days in the next fortnight have no call sheet');
+    '', ['mkcs'], 'shoot day in the next fortnight has no call sheet', 'shoot days in the next fortnight have no call sheet');
   return out;
 }
 
