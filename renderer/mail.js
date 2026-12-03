@@ -135,7 +135,8 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
       // Windows had no mailto: handler. Say so, and leave the person somewhere useful.
       modal('No email app is set up', h('div', {},
         h('p', { class: 'sub' }, 'Windows could not open an email app for this message. That usually means the default "mail app" is set to a web browser, which cannot accept a message this way.'),
-        r.saved && r.saved.length ? h('div', { class: 'hint' }, 'Your files are saved in Documents \u2192 EF Komanda \u2192 To send, and the folder is open.') : null,
+        r.saved && r.saved.length ? h('div', {}, h('div', { class: 'hint' }, 'Your files are saved in Documents \u2192 EF Komanda \u2192 To send, and the folder is open. You can also drag them straight from here into your email.'),
+          h('div', { class: 'chips', style: { margin: '8px 0' } }, ...r.saved.map((f) => dragFileOut(h('span', { class: 'chip', title: 'Drag this file into your email' }, String(f).split(/[\\/]/).pop()), f)))) : null,
         h('div', { class: 'btns' },
           h('button', { class: 'go', onClick: () => { copyText(o.body || ''); toast('Message copied. Paste it into your email.'); } }, 'Copy the message'),
           h('button', { class: 'ob2', onClick: () => { copyText([...(r.to || []), ...(r.bcc || [])].join(', ')); toast('Addresses copied.'); } }, 'Copy the addresses'),

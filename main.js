@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, Menu, screen, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, Menu, screen, powerMonitor, nativeImage } = require('electron');
 const path = require('path');
 const { execFile } = require('child_process');
 const fs = require('fs');
@@ -238,6 +238,20 @@ if (headless) {
       dialog.showErrorBox('EF Komanda', e.code === 'APP_TOO_OLD' ? 'The shared data is newer than this app. Please update EF Komanda.' : 'EF Komanda could not open its data. ' + e.message); app.quit(); return;
     }
     api = build(ui);
+    // Dragging a finished file out to the desktop, or into an email. This has to be a
+    // one-way send rather than the usual invoke: startDrag must run while the mouse is
+    // still held down, and a round trip can outlast the gesture.
+    let dragIcon = null;
+    ipcMain.on('dragout', (e, file) => {
+      try {
+        if (!file || typeof file !== 'string' || !fs.existsSync(file)) return;
+        if (!dragIcon) {
+          const i = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
+          dragIcon = i.isEmpty() ? i : i.resize({ width: 32, height: 32 });
+        }
+        e.sender.startDrag({ file, icon: dragIcon });
+      } catch { /* the drag simply does not start */ }
+    });
     ipcMain.handle('api', async (_e, name, args) => {
       try { if (!Object.prototype.hasOwnProperty.call(api, name) || typeof api[name] !== 'function') throw new Error('Unknown action'); return await api[name](...(args || [])); }
       catch (e) { return { ok: false, error: e.code === 'LOCKED' ? 'Unlock first.' : e.message, code: e.code }; }

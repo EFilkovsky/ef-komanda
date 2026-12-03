@@ -44,6 +44,19 @@ function h(tag, props, ...kids) {
   return el;
 }
 const $ = (s, r = document) => r.querySelector(s);
+// Let a row be dragged out to the desktop, an email, or anywhere else that takes a file.
+// Windows wants the drag to start from the main process, so this hands it straight over.
+function dragFileOut(el, file) {
+  el.setAttribute('draggable', 'true');
+  el.addEventListener('dragstart', (e) => {
+    const f = typeof file === 'function' ? file() : file;
+    if (!f || !window.komanda.dragOut) return;
+    e.preventDefault();
+    window.komanda.dragOut(f);
+  });
+  el.classList.add('dragout');
+  return el;
+}
 // A password box you can look at. Long passwords get mistyped, and when every character is a
 // dot there is no way to see which one went wrong. `inp` keeps its identity, so callers go on
 // reading inp.value exactly as before. Named pwField, not pwBox: the Settings screen already
