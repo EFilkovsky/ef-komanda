@@ -138,15 +138,38 @@ function bulkFor(kind, call, isArch, reload) {
   self.menuFor = (id, x) => [{ label: 'Open', run: () => go(kind === 'locations' ? 'place' : 'project', id) }, { label: 'Tick this row', run: x.tick }, ...self.actions.slice(1).map((a) => ({ label: a.label, run: () => a.run([id], () => {}) }))];
   return self;
 }
-async function pagePeople() {
-  const last = (() => { try { return JSON.parse(localStorage.getItem('last_people')) || {}; } catch { return {}; } })();
-  let all = await api('peopleAll'); let q = last.q || '', chip = last.chip === 'archived' ? 'all' : last.chip || 'all', jobF = last.job || '', askIds = null, starOnly = false; let nArch = await api('archivedCount');
+// People, Cast and Crew are one page with the list fixed. On Cast or Crew the chips that
+// would pick between them are pointless, so each list gets the filters that suit it.
+const LIST_CHIPS = {
+  people: [['all', 'Everyone'], ['crew', 'Crew'], ['cast', 'Cast'], ['nophone', 'No phone']],
+  crew: [['all', 'Everyone'], ['nophone', 'No phone'], ['noemail', 'No email']],
+  cast: [['all', 'Everyone'], ['nochar', 'No role set'], ['nophone', 'No phone'], ['noemail', 'No email']],
+};
+const LIST_TITLE = { people: 'People', crew: 'Crew', cast: 'Cast' };
+
+async function pagePeople(listArg) {
+  const list = LIST_CHIPS[listArg] ? listArg : 'people';
+  const key = 'last_people_' + list;
+  const last = (() => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } })();
+  const valid = new Set([...LIST_CHIPS[list].map(([k]) => k), 'archived']);
+  let all = await api('peopleAll'); let q = last.q || '', chip = valid.has(last.chip) && last.chip !== 'archived' ? last.chip : 'all', jobF = last.job || '', askIds = null, starOnly = false; let nArch = await api('archivedCount');
   const stars = new Set((await api('prefGet', 'stars')) || []); let views = (await api('prefGet', 'views.people')) || [];
-  const remember = () => localStorage.setItem('last_people', JSON.stringify({ q, chip, job: jobF }));
+  const remember = () => localStorage.setItem(key, JSON.stringify({ q, chip, job: jobF }));
+  // Which list you are on narrows the book before any chip does.
+  const inList = (p) => (list === 'crew' ? p.isCrew : list === 'cast' ? p.isCast : true);
+  const chipOk = (p) => {
+    if (chip === 'all' || chip === 'archived') return true;
+    if (chip === 'crew') return p.isCrew;
+    if (chip === 'cast') return p.isCast;
+    if (chip === 'nophone') return !String(p.phone || '').trim();
+    if (chip === 'noemail') return !String(p.email || '').trim();
+    if (chip === 'nochar') return !p.jobs.some((j) => String(j.position || '').trim());
+    return true;
+  };
   const search = recentSearches(h('input', { placeholder: 'Search names, phones, jobs, city, state, ZIP. Or ask a question and press Enter.', value: q }), 'people');
   const used = h('div', { class: 'ask' }); const count = h('span', { class: 'hint' }); const banner = h('div', {}); const jobBtn = h('button', { class: 'ob2 sm' }); const viewsBox = h('div', { class: 'chips' });
-  const rows = () => all.filter((p) => (chip === 'all' || chip === 'archived' || (chip === 'crew' && p.isCrew) || (chip === 'cast' && p.isCast)) && (!jobF || p.jobs.some((j) => (j.position || j.dept) === jobF)) && (!starOnly || stars.has(p.id)) && (!askIds || askIds.has(p.id)) && (!q || q.split(/\s+/).every((t) => p.search.includes(t))));
-  const reload = async () => { all = await api('peopleAll', { archived: chip === 'archived' }); nArch = await api('archivedCount'); drawChips(); setBanner(); upd(); };
+  const rows = () => all.filter((p) => inList(p) && chipOk(p) && (!jobF || p.jobs.some((j) => (j.position || j.dept) === jobF)) && (!starOnly || stars.has(p.id)) && (!askIds || askIds.has(p.id)) && (!q || q.split(/\s+/).every((t) => p.search.includes(t))));
+  const reload = async () => { all = await api('peopleAll', { archived: chip === 'archived' }); nArch = await api('archivedCount'); drawChips(); setBanner(); upd(); pubStats(); };
   const undoable = (ids, was) => ({ label: 'Undo', run: async () => { await api('peopleBulk', ids, was); await reload(); toast('Undone.'); } });
   const bulk = { word: 'people', actions: [
     { label: 'Edit', run: (ids, done) => bulkEditDialog(ids, async () => { done(); await reload(); }) },
@@ -173,12 +196,24 @@ async function pagePeople() {
     if (r.kind === 'people') { askIds = new Set(r.ids); q = ''; used.replaceChildren('I used: ', ...r.used.map((u) => h('b', {}, u + '  ')), h('a', { onClick: () => { askIds = null; search.value = ''; used.replaceChildren(); upd(); } }, 'Clear')); upd(); }
     else if (r.kind === 'none') used.textContent = r.tip; else toast('That answer is a list of ' + r.kind + '. Open that page and use the search there.'); });
   const chips = h('div', { class: 'chips' });
-  const drawChips = () => chips.replaceChildren(...[['all', 'Everyone'], ['crew', 'Crew'], ['cast', 'Cast'], ['archived', 'Archived' + (nArch ? ` (${nArch})` : '')]].map(([k, t]) => h('button', { class: 'c' + (k === chip ? ' on' : '') + (k === 'archived' && nArch ? ' hot' : ''), onClick: async () => { chip = k; await reload(); } }, t)), jobBtn);
+  const drawChips = () => chips.replaceChildren(...[...LIST_CHIPS[list], ['archived', 'Archived' + (nArch ? ` (${nArch})` : '')]].map(([k, t]) => h('button', { class: 'c' + (k === chip ? ' on' : '') + (k === 'archived' && nArch ? ' hot' : ''), onClick: async () => { chip = k; await reload(); } }, t)), jobBtn);
   const setBanner = () => { banner.replaceChildren(...(chip === 'archived' ? [h('div', { class: 'note' }, all.length ? 'These people are hidden from your book. Tick them and press Restore, or use the Restore button on a row. Nothing here is lost.' : 'Nobody is archived. When you archive a person, they wait here until you restore them.')] : []));
     lv.setAction(chip === 'archived' ? { label: 'Restore', run: async (p) => { await api('personArchive', p.id, false); toast(p.name + ' is back in your book.'); await reload(); } } : null); };
-  const page = h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'ob2 sm', title: 'Type or paste what you know about someone', onClick: () => quickAdd(reload) }, 'Quick add'), h('button', { class: 'go sm', onClick: () => go('person', 'new') }, '+ Add person')), used,
-    h('div', { class: 'top' }, chips, count, h('span', { style: { flex: 1 } }), h('button', { class: 'ob2 sm', onClick: () => go('dupes') }, 'Find doubles'), ioButton('people', () => go('people'), () => lv.selected()), lv.custom), viewsBox, banner, lv.el);
-  drawChips(); setBanner(); upd(); return page;
+  const pubStats = () => {
+    const mine = all.filter(inList);
+    const t = [[mine.length, LIST_TITLE[list].toLowerCase()]];
+    if (list === 'people') t.push([mine.filter((p) => p.isCrew).length, 'crew'], [mine.filter((p) => p.isCast).length, 'cast']);
+    const starred = mine.filter((p) => stars.has(p.id)).length;
+    const nophone = mine.filter((p) => !String(p.phone || '').trim()).length;
+    // A zero is not news. Only the headline count is shown whatever it says.
+    if (starred) t.push([starred, 'starred']);
+    if (nophone) t.push([nophone, 'with no phone']);
+    if (nArch) t.push([nArch, 'archived']);
+    topStats(t);
+  };
+  const page = h('div', { class: 'page' }, h('div', { class: 'top' }, h('h2', { class: 'ptitle' }, LIST_TITLE[list]), search, h('button', { class: 'ob2 sm', title: 'Type or paste what you know about someone', onClick: () => quickAdd(reload) }, 'Quick add'), h('button', { class: 'go sm', onClick: () => go('person', 'new') }, '+ Add person')), used,
+    h('div', { class: 'top' }, chips, h('span', { style: { flex: 1 } }), h('button', { class: 'ob2 sm', onClick: () => go('dupes') }, 'Find doubles'), ioButton('people', () => go('people'), () => lv.selected()), lv.custom), viewsBox, banner, lv.el);
+  drawChips(); setBanner(); upd(); pubStats(); return page;
 }
 // Quick add: paste or type anything and Komanda fills in the boxes
 function quickAdd(after) {

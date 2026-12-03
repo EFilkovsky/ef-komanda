@@ -248,3 +248,16 @@ function helpDot(text) {
   const btn = h('button', { class: 'qdot', type: 'button', title: 'What is this?', 'aria-label': 'What is this?', onClick: () => { const on = body.style.display === 'none'; body.style.display = on ? '' : 'none'; btn.classList.toggle('on', on); } }, '?');
   return h('span', { style: { display: 'contents' } }, btn, body);
 }
+
+// Each page says what belongs in the top bar. go() clears it first, so a page that says
+// nothing simply shows nothing rather than the last page's numbers.
+function topStats(pairs) {
+  const box = $('.tstats');
+  if (!box) return;
+  const kids = [];
+  for (const [n, label] of (pairs || [])) {
+    if (kids.length) kids.push(h('span', { class: 'tsep' }));
+    kids.push(h('span', { class: 'tstat' }, h('b', {}, String(n)), label));
+  }
+  box.replaceChildren(...kids);
+}

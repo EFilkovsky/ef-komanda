@@ -84,6 +84,12 @@ async function pageHome() {
     h('div', { class: 'sub2' }, h('div', { class: 'hint' }, 'THIS MONTH'),
       h('div', { class: 'srow' }, stat(H.month.days, 'shoot days'), stat(H.month.added, 'people added'))));
 
+  topStats([
+    ...(n ? [[n.inDays === 0 ? 'Today' : n.inDays, n.inDays === 0 ? 'is a shoot day' : plural(n.inDays, 'day to the next shoot', 'days to the next shoot')]] : []),
+    [C.people, 'people'], [C.projects, 'projects'],
+    ...(H.needs.length ? [[H.needs.reduce((a, x) => a + x.n, 0), 'things need you']] : []),
+  ]);
+
   page.replaceChildren(
     h('div', { class: 'hhead' },
       h('h1', {}, `${partOfDay()}, ${(st.name || '').split(' ')[0] || 'Eyal'}`),

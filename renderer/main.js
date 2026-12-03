@@ -1,15 +1,16 @@
 // Starts the app and moves between screens.
 function applyTheme() { document.body.classList.toggle('light', K.theme === 'light'); document.body.classList.toggle('dark', K.theme === 'dark'); }
-const PAGES = { home: pageHome, people: pagePeople, projects: pageProjects, places: pagePlaces, backups: pageBackups, settings: pageSettings, dupes: pageDupes, mkcs: pageMakeSheet, mkcr: pageMakeCredits };
-const NAVS = [['home', 'Home'], ['people', 'People'], ['projects', 'Projects'], ['places', 'Locations'], ['backups', 'Backups'], ['settings', 'Settings']];
+const PAGES = { home: pageHome, people: pagePeople, crew: (x) => pagePeople('crew'), cast: (x) => pagePeople('cast'), projects: pageProjects, places: pagePlaces, backups: pageBackups, settings: pageSettings, dupes: pageDupes, mkcs: pageMakeSheet, mkcr: pageMakeCredits };
+const NAVS = [['home', 'Home'], ['people', 'People'], ['cast', 'Cast', 'sub'], ['crew', 'Crew', 'sub'], ['projects', 'Projects'], ['places', 'Locations'], ['backups', 'Backups'], ['settings', 'Settings']];
 let navToken = 0;
 async function go(page, param) {
   if (!(await leaveOk())) return;
   if (K.draftKey) { localStorage.removeItem(K.draftKey); K.draftKey = null; clearInterval(K.draftTimer); }
-  K.page = page; K.param = param; if (PAGES[page]) localStorage.setItem('last_page', page); const tok = ++navToken; const host = $('.main'); if (!host) return;
+  K.page = page; K.param = param; topStats([]); if (PAGES[page]) localStorage.setItem('last_page', page); const tok = ++navToken; const host = $('.main'); if (!host) return;
   let node; try { node = page === 'person' ? await pagePerson(param) : page === 'project' ? await pageProject(param) : page === 'place' ? await pagePlace(param) : await PAGES[page](); }
   catch (e) { node = h('div', { class: 'empty' }, 'Something went wrong: ' + e.message); }
   if (tok !== navToken) return; host.replaceChildren(node);
+  refreshNavCounts();
   document.querySelectorAll('.n').forEach((n) => n.classList.toggle('on', n.dataset.k === (page === 'person' || page === 'dupes' ? 'people' : page === 'project' ? 'projects' : page === 'place' ? 'places' : page)));
 }
 const APP_ICON = { callsheet: 'EF_Call_Sheet_Studio_512.png', wrangler: 'EF_Wrangler_512.png', imagetool: 'EF_Image_Tool_512.png' };
@@ -22,12 +23,13 @@ async function sideBits() {
 async function refreshSide() { const o = $('.open'); if (o) o.replaceChildren(...(await sideBits())); }
 async function lockNow(forget) { if (!(await leaveOk())) return; await api('lockNow', forget); K.status = await api('status'); K.skipRemember = true; start(); }
 async function shell() {
-  const navBtn = ([k, t]) => h('button', { class: 'n', 'data-k': k, title: t, onClick: () => go(k) }, navIcon(k), h('span', { class: 'lb' }, t));
+  const navBtn = ([k, t, sub]) => h('button', { class: 'n' + (sub ? ' sub' : ''), 'data-k': k, title: t, onClick: () => go(k) },
+    sub ? h('span', { class: 'ic' }) : navIcon(k), h('span', { class: 'lb' }, t), h('span', { class: 'ct', 'data-ct': k }));
   const colb = h('button', { class: 'colb', title: 'Make the menu narrow or wide again (Ctrl+B)', onClick: toggleSide });
   const side = h('div', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: 'logo.png' }), h('div', {}, h('b', {}, 'EF Komanda'), h('small', {}, 'Your crew book'))),
     h('div', { class: 'nav' }, NAVS.map(navBtn)), h('div', { class: 'create' }, h('h4', {}, 'Create'), h('div', { class: 'nav' }, CREATES.map(navBtn))), h('div', { class: 'open' }, ...(await sideBits())), colb);
   const hasPw = K.status.hasPassword;
-  const top = h('div', { class: 'topbar' }, h('span', { class: 'sp' }), K.status.unlocked ? h('span', { class: 'pill ok' }, 'Unlocked') : null,
+  const top = h('div', { class: 'topbar' }, h('div', { class: 'tstats' }), h('span', { class: 'sp' }), K.status.unlocked ? h('span', { class: 'pill ok' }, 'Unlocked') : null,
     hasPw ? h('button', { class: 'ob2 sm', title: 'Lock now. Your sign in stays remembered for next time.', onClick: () => lockNow(false) }, 'Lock') : h('button', { class: 'ob2 sm', onClick: () => go('settings') }, 'Make a password'),
     hasPw ? h('button', { class: 'ob2 sm', title: 'Lock and forget my saved sign in', onClick: () => lockNow(true) }, 'Log out') : null,
     h('button', { class: 'ob2 sm acc', title: 'EF Komanda is free. Chip in if it helps you.', onClick: () => donateBox() }, 'Donate'));
@@ -42,3 +44,19 @@ async function start() {
   api('backupAuto').catch(() => {});
 }
 window.addEventListener('DOMContentLoaded', start);
+
+// People, Cast and Crew each carry their count in the sidebar, so the split is visible
+// without opening anything. One call, cached for a few seconds, since go() runs it often.
+let navCountAt = 0, navCounts = null;
+async function refreshNavCounts() {
+  const show = () => { if (!navCounts) return;
+    for (const [k, v] of Object.entries(navCounts)) { const el = document.querySelector(`[data-ct="${k}"]`); if (el) el.textContent = v ? String(v) : ''; } };
+  show();
+  if (Date.now() - navCountAt < 5000) return;
+  navCountAt = Date.now();
+  try {
+    const all = await api('peopleAll');
+    navCounts = { people: all.length, crew: all.filter((p) => p.isCrew).length, cast: all.filter((p) => p.isCast).length };
+    show();
+  } catch { /* the sidebar is not worth an error */ }
+}

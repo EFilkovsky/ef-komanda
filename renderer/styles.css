@@ -416,3 +416,16 @@ ul.ab li{margin:3px 0;font-size:13px;color:var(--soft);line-height:1.45}
 .home .safe>span{color:var(--ok);font-size:16px;line-height:1.25}
 .home .safe.no>span{color:var(--amber)}
 .home .safe .st{font-size:13.5px}
+
+/* Page stats in the top bar, and the Cast/Crew sub-items under People */
+.topbar .tstats{display:flex;align-items:center;gap:9px;min-width:0;overflow:hidden;flex:0 1 auto}
+.topbar .tstat{display:flex;align-items:baseline;gap:6px;font-size:12.5px;color:var(--soft);white-space:nowrap}
+.topbar .tstat b{font:600 15px Fraunces,Georgia,serif;color:var(--txt)}
+.topbar .tsep{width:1px;height:16px;background:var(--line);flex:none;align-self:center}
+.side .n.sub{padding-left:30px;font-size:12.5px}
+.side .n.sub .ic{display:none}
+.side.slim .n.sub{padding-left:0;font-size:11px}
+.side.slim .n.sub .lb{display:block;font-size:10.5px}
+.side .n .ct{margin-left:auto;font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
+.side.slim .n .ct{display:none}
+.page .top .ptitle{font-size:21px;margin-right:4px;white-space:nowrap}
