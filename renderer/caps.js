@@ -1,0 +1,96 @@
+// Standard US capitalisation for things people type in a hurry: names, cities,
+// project and location names, jobs, departments and tags.
+//
+// The guiding rule is to fix what is plainly unconsidered and leave alone what is
+// plainly deliberate. "john smith" and "JOHN SMITH" are someone not bothering;
+// "McDonald", "DeVito" and "iPhone" are someone typing carefully. So a word that
+// already carries a capital inside it is never touched.
+
+// Loaded two ways: required by the main process, and as a plain script in the window,
+// where only the three public functions are put on the global and the rest stays private.
+(function (root) {
+  // Lower case inside a title, but never as the first or last word. The second row is
+  // the particles that run through surnames: "Ludwig van Beethoven", not "Van Beethoven".
+  // They follow the same rule, so a name that opens with one still gets its capital.
+  const SMALL = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'from', 'in', 'into',
+    'nor', 'of', 'off', 'on', 'onto', 'or', 'over', 'per', 'the', 'to', 'up', 'v', 'via', 'vs', 'with',
+    'van', 'von', 'der', 'den', 'de', 'del', 'della', 'di', 'da', 'du', 'la', 'le', 'ter', 'ten', 'bin', 'ibn', 'al']);
+
+  // Stay in capitals wherever they appear. Mostly the trade's own shorthand.
+  const ALLCAPS = new Set(['dp', 'dop', 'ad', 'pa', 'ac', 'dit', 'upm', 'vfx', 'sfx', 'adr', 'bts',
+    'epk', 'ui', 'ux', 'tv', 'av', 'hd', 'uhd', 'hdr', 'led', 'usa', 'uk', 'llc', 'inc', 'ltd', 'co',
+    'ii', 'iii', 'iv', 'vi', 'vii', 'viii', 'ix', 'xi', 'xii', 'nyc', 'la', 'bbc', 'hbo', 'bmw']);
+
+  // Name prefixes that carry a capital on the letter after them.
+  const MAC = /^(ma?c)([a-z])(.*)$/i;      // McDonald, MacGregor
+  const OAP = /^(o)'([a-z])(.*)$/i;        // O'Brien
+
+  const cap = (w) => (w ? w[0].toUpperCase() + w.slice(1) : w);
+
+  // Already-deliberate casing: a capital anywhere but the first letter.
+  const deliberate = (w) => /[A-Z]/.test(w.slice(1));
+
+  function word(w, { first, last, single }) {
+    if (!w) return w;
+    const bare = w.replace(/[^A-Za-z']/g, '');
+    if (!bare) return w;                                  // pure punctuation or digits
+
+    const lower = w.toLowerCase();
+    if (ALLCAPS.has(lower.replace(/[^a-z]/g, ''))) return w.toUpperCase();
+
+    // A single-word field gets its first letter capitalised and nothing else disturbed.
+    if (single) return deliberate(w) ? w : cap(w);
+
+    if (deliberate(w)) return w;                          // McDonald, DeVito, iPhone
+    if (!first && !last && SMALL.has(lower)) return lower;
+
+    let out = cap(lower);
+    const mc = out.match(MAC);
+    if (mc && bare.length > 3) out = cap(mc[1].toLowerCase()) + mc[2].toUpperCase() + mc[3];
+    const ob = out.match(OAP);
+    if (ob) out = "O'" + ob[2].toUpperCase() + ob[3];
+    return out;
+  }
+
+  // Split on spaces but keep hyphens and slashes as joiners, so "smith-jones" and
+  // "grip/electric" each get both halves capitalised.
+  function piece(p, pos) {
+    return p.split(/([-/])/).map((part, i) => (/[-/]/.test(part) ? part : word(part, i === 0 ? pos : { ...pos, first: false, last: false })))
+      .join('');
+  }
+
+  /**
+   * fixCase(text, opts)
+   *   single: true  -> capitalise the first letter only (a one-word field)
+   *   single: false -> standard US title case across the whole value
+   * Returns the text unchanged when there is nothing sensible to do.
+   */
+  function fixCase(text, opts = {}) {
+    if (typeof text !== 'string') return text;
+    let t = text.trim();
+    if (!t) return text;
+    // SHOUTING is the one kind of capital that is not deliberate. It is what a
+    // contacts export hands you. Fold it down first, then treat it as plain text,
+    // so "MCDONALD" can come back as "McDonald" rather than "Mcdonald".
+    if (/[A-Z]/.test(t) && !/[a-z]/.test(t)) t = t.toLowerCase();
+    // Anything still carrying both cases was typed by someone paying attention:
+    // "van Beethoven", "McDonald", "DeVito", "iPhone". Leave the whole value be.
+    // This matters most for a surname field on its own, where "van Beethoven"
+    // would otherwise be read as a first word and given a capital it should not have.
+    else if (/[a-z]/.test(t) && /[A-Z]/.test(t)) return text;
+    if (opts.single) {
+      const w = t.split(/\s+/);
+      return w.map((x, i) => (i === 0 ? word(x, { single: true }) : x)).join(' ');
+    }
+    const parts = t.split(/\s+/);
+    return parts.map((p, i) => piece(p, { first: i === 0, last: i === parts.length - 1 })).join(' ');
+  }
+
+  // A US state is two letters, always capitals. Anything longer is a name.
+  const fixState = (s) => (typeof s === 'string' && /^[A-Za-z]{2}$/.test(s.trim()) ? s.trim().toUpperCase() : fixCase(s));
+  const fixEmail = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : s);
+
+  const api = { fixCase, fixState, fixEmail, SMALL, ALLCAPS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else { root.fixCase = fixCase; root.fixState = fixState; root.fixEmail = fixEmail; }
+}(typeof globalThis !== 'undefined' ? globalThis : this));

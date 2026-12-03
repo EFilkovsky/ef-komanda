@@ -172,7 +172,8 @@ async function pagePlace(id) {
   const isNew = id === 'new'; const L = isNew ? { name: '', address: '', city: '', state: '', zip: '', type: '', tags: '', notes: '', contacts: [], usedOn: [] } : await api('locationGet', id);
   if (!L) return h('div', { class: 'empty' }, 'Location not found.');
   let pendingPhoto = null; const inputs = {};
-  const F = (label, key, o = {}) => { const inp = o.area ? h('textarea', { value: L[key] || '' }) : h('input', { value: L[key] || '', placeholder: o.ph || '' }); inputs[key] = inp; if (o.kind) bindKind(inp, o.kind); inp.addEventListener('input', () => { L[key] = inp.value; });
+  const F = (label, key, o = {}) => { const inp = o.area ? h('textarea', { value: L[key] || '' }) : h('input', { value: L[key] || '', placeholder: o.ph || '' }); inputs[key] = inp; if (o.kind) bindKind(inp, o.kind);
+    { const c = o.caps !== undefined ? o.caps : capsForKind(o.kind); if (c && !o.area) inp.dataset.caps = c; } inp.addEventListener('input', () => { L[key] = inp.value; });
     if (o.suggest) suggestBox(inp, async (it) => {
       let full = it;
       if (it.google && it.placeId) {
@@ -275,7 +276,7 @@ async function pagePlace(id) {
     // in the right place.
     h('div', { class: 'scroll' }, h('div', { class: 'edsplit' },
       h('div', { class: 'edl' },
-        F('Name', 'name', { ph: 'What you call this place' }), F('Street address', 'address', { suggest: true, ph: 'Start typing and pick from the list' }), h('div', { class: 'row' }, F('City', 'city', { kind: 'city' }), F('State', 'state', { kind: 'state', ph: 'PA' }), F('ZIP', 'zip', { kind: 'zip', ph: '18503' })),
+        F('Name', 'name', { ph: 'What you call this place', caps: 'name' }), F('Street address', 'address', { suggest: true, ph: 'Start typing and pick from the list' }), h('div', { class: 'row' }, F('City', 'city', { kind: 'city' }), F('State', 'state', { kind: 'state', ph: 'PA' }), F('ZIP', 'zip', { kind: 'zip', ph: '18503' })),
         h('div', { class: 'row' }, h('div', { class: 'f' }, h('label', {}, 'Kind (house, store, park)'), kindBox.el), h('div', { class: 'f' }, h('label', {}, 'Tags'), tagsBox)), F('Notes (parking, power, rules)', 'notes', { area: true }),
         isNew ? h('div', { class: 'hint' }, 'Save first. Then you can add contacts.') : h('div', {}, h('h3', { class: 'l' }, 'Contacts'), contacts, h('button', { class: 'ob2 sm', onClick: addContact }, '+ Add a contact'),
           h('h3', { class: 'l' }, 'Used on'), L.usedOn.length ? L.usedOn.map((u) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, u.name), h('span', { class: 'p' }, plural(u.days, 'day'))), h('a', { onClick: () => go('project', u.pid) }, 'Open project'))) : h('div', { class: 'hint' }, 'Not used on a project yet.'))),

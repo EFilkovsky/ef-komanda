@@ -44,6 +44,27 @@ function h(tag, props, ...kids) {
   return el;
 }
 const $ = (s, r = document) => r.querySelector(s);
+// Capitalisation is tidied when you leave a field, never while you are typing, so it
+// cannot fight you mid-word. Only fields that ask for it are touched: notes and other
+// free writing are prose, and nobody's password or web address gets retouched.
+function capsFix(el) {
+  if (!el || !el.dataset || !el.dataset.caps || el.disabled || el.readOnly) return;
+  if (typeof fixCase !== 'function') return;
+  const mode = el.dataset.caps;
+  const before = el.value;
+  const after = mode === 'state' ? fixState(before)
+    : mode === 'email' ? fixEmail(before)
+      : mode === 'mi' ? (before || '').trim().toUpperCase()
+        : fixCase(before, { single: mode === 'word' });
+  if (after === before) return;
+  el.value = after;
+  // The screens save on these, so the corrected text is what gets kept.
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+document.addEventListener('focusout', (e) => { if (e.target && e.target.tagName === 'INPUT') capsFix(e.target); });
+// What a field's existing `kind` implies, so most fields need no extra marking.
+const capsForKind = (k) => ({ email: 'email', state: 'state', city: 'name', place: 'name' }[k] || '');
 // Let a row be dragged out to the desktop, an email, or anywhere else that takes a file.
 // Windows wants the drag to start from the main process, so this hands it straight over.
 function dragFileOut(el, file) {
@@ -126,6 +147,8 @@ function confirmBox(title, text, yes = 'Yes', no = 'Cancel') {
 }
 function askBox(title, label, value = '', ok = 'Save', secret = false) {
   return new Promise((res) => { let close; const inp = h('input', { value, type: secret ? 'password' : 'text', autocomplete: 'off', onKeydown: (e) => { if (e.key === 'Enter') { close(); res(inp.value.trim()); } } });
+    // A prompt that asks for a name gets the same tidying as a name field on a screen.
+    if (!secret && /\bname\b/i.test(label)) inp.dataset.caps = 'name';
     close = modal(title, h('div', {}, h('label', {}, label), inp, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => { close(); res(inp.value.trim()); } }, ok), h('a', { class: 'lnk', onClick: () => { close(); res(null); } }, 'Cancel'))), { onClose: () => res(null) });
     setTimeout(() => inp.focus(), 30); });
 }

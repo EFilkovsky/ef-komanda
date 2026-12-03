@@ -4,6 +4,7 @@ const D = require('./data');
 const core = require('./core');
 const N = require('./names');
 const XL = require('./xlsx');
+const C = require('../renderer/caps');
 const { state } = core;
 
 function parseCSV(text) {
@@ -81,10 +82,25 @@ function importPreview(file, mapping) {
   });
   return { kind, rows: ans, total: ans.length, same: ans.filter((x) => x.match).length, table, file };
 }
+// A contacts export is where SHOUTING comes from: Google and Outlook hand back
+// "JOHN SMITH" and "SCRANTON". Tidy each row on the way in, so it is not left to
+// whoever notices it later. Only casing changes; nothing is added or dropped, and
+// matching has already happened by now, so it cannot change who merges with whom.
+const CAPS_FIELDS = ['first', 'last', 'name', 'credit', 'street', 'city', 'position', 'dept', 'title'];
+function tidyCase(r) {
+  const out = { ...r };
+  for (const k of CAPS_FIELDS) if (typeof out[k] === 'string' && out[k]) out[k] = C.fixCase(out[k]);
+  if (typeof out.mi === 'string' && out.mi) out.mi = out.mi.trim().toUpperCase();
+  if (typeof out.state === 'string' && out.state) out.state = C.fixState(out.state);
+  if (typeof out.email === 'string' && out.email) out.email = C.fixEmail(out.email);
+  return out;
+}
+
 function importApply(rows) {
   let added = 0, merged = 0, skipped = 0;
-  D.tx(() => { for (const r of rows) {
-    if (r.action === 'skip') { skipped++; continue; }
+  D.tx(() => { for (const raw of rows) {
+    if (raw.action === 'skip') { skipped++; continue; }
+    const r = tidyCase(raw);
     const jobs = jobsFromRow(r);
     const extra = { street: r.street || '', city: r.city || '', state: r.state || '', zip: r.zip || '' };
     const has = extra.street || extra.city || extra.state || extra.zip;

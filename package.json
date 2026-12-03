@@ -5,7 +5,7 @@
   "description": "EF Komanda - a free crew and places book for film and video people",
   "author": "Eyal Filkovsky",
   "scripts": {
-    "test": "node --test test/fingerprint.test.js test/safety.test.js test/home.test.js test/mapsproxy.test.js test/credits.test.js",
+    "test": "node --test test/fingerprint.test.js test/safety.test.js test/home.test.js test/mapsproxy.test.js test/credits.test.js test/caps.test.js",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
