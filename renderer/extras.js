@@ -21,19 +21,49 @@ const VERSION_NOTES = [
 const SHORTCUTS = [['Ctrl+S', 'On Create Call Sheet: save PDF. On Create Credits: save picture'], ['Ctrl+E', 'On Create Call Sheet: send by email'], ['Ctrl+P', 'On Create Call Sheet: save PDF'], ['Ctrl+N', 'Add a person'], ['Ctrl+F or /', 'Search this list'], ['Ctrl+K', 'Find anything'], ['Ctrl+S', 'Save the person you are editing'], ['Ctrl+Z', 'Undo the last archive'], ['Ctrl+B', 'Show or hide the side bar'],
   ['Ctrl + and Ctrl -', 'Zoom in and out'], ['Ctrl+0', 'Reset zoom'], ['F11', 'Full screen'], ['Ctrl+Shift+V', 'Paste without formatting'], ['Esc', 'Close a box'], ['?', 'Show this list'], ['Alt+F, E, V, W, H', 'Open a menu']];
 function shortcutsSheet() { modal('Keyboard shortcuts', h('div', {}, h('div', { class: 'keys' }, SHORTCUTS.map(([k, t]) => h('div', { class: 'krow' }, h('kbd', {}, k), h('span', {}, t)))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => $('.shade') && $('.shade').remove() }, 'Close')))); }
-// Donate without leaving the app. A browser tab for a thank-you screen is a jarring exit.
+// Three ways to give, each with the QR code from eyalf.com so a phone can take over.
+// The codes are fixed at $5, which is what they encode; the buttons carry whatever amount
+// is picked, so the chips change the buttons and not the codes.
+const DONATE_WAYS = [
+  { id: 'paypal', name: 'PayPal', handle: '@filkove', sub: 'Card or PayPal balance',
+    note: 'Works from any country.', qr: 'img/qr-paypal.png',
+    url: (a) => `https://paypal.me/filkove/${a}USD` },
+  { id: 'venmo', name: 'Venmo', handle: '@EyalF', sub: 'US accounts only',
+    note: 'No fee taken out.', qr: 'img/qr-venmo.png',
+    url: (a) => `https://venmo.com/?txn=pay&recipients=EyalF&amount=${a}&note=${encodeURIComponent('EF Komanda')}` },
+  { id: 'cashapp', name: 'Cash App', handle: '$EyalF', sub: 'US accounts only',
+    note: 'One tap if you already have it.', qr: 'img/qr-cashapp.png',
+    url: (a) => `https://cash.app/$EyalF/${a}` },
+];
+
 function donateBox() {
-  const amt = h('div', { class: 'chips', style: { margin: '10px 0' } });
-  let pick = 10;
-  const draw = () => amt.replaceChildren(...[5, 10, 25, 50].map((v) => h('button', { class: 'c' + (pick === v ? ' on' : ''), onClick: () => { pick = v; draw(); } }, '$' + v)));
+  let pick = 5;
+  const amt = h('div', { class: 'chips' });
+  const cards = h('div', { class: 'dways' });
+  const qrNote = h('div', { class: 'hint' });
+
+  const draw = () => {
+    amt.replaceChildren(...[5, 10, 25, 50].map((v) => h('button', { class: 'c' + (pick === v ? ' on' : ''), onClick: () => { pick = v; draw(); } }, '$' + v)));
+    qrNote.textContent = pick === 5
+      ? 'Scan a code with your phone, or press a button to open it here.'
+      : `Scan a code with your phone to give $5, or press a button to give $${pick}.`;
+    cards.replaceChildren(...DONATE_WAYS.map((w) => h('div', { class: 'dway' },
+      h('b', {}, w.name),
+      h('div', { class: 'hint' }, w.sub),
+      h('img', { src: w.qr, alt: `QR code for ${w.name}`, width: 128, height: 128 }),
+      h('div', { class: 'hnd' }, w.handle),
+      h('div', { class: 'hint' }, w.note),
+      h('button', { class: 'ob2', onClick: () => api('openUrl', w.url(pick)) }, `Open ${w.name}`))));
+  };
   draw();
-  modal('Support EF Komanda', h('div', {},
-    h('p', { class: 'sub' }, 'EF Komanda is free and always will be. There is no paid tier, no advert and no account. If it saves you an afternoon on a shoot, you can put something back.'),
-    h('label', {}, 'Amount'), amt,
-    h('div', { class: 'hint' }, 'The payment page opens in your browser, because payments cannot be taken safely inside an app like this one.'),
-    h('div', { class: 'btns', style: { marginTop: '12px' } },
-      h('button', { class: 'go', onClick: () => api('openUrl', DONATE_URL + '&amount=' + pick) }, 'Continue to payment'),
-      h('a', { class: 'lnk', onClick: () => { const c = $('.shade'); if (c) c.remove(); } }, 'Maybe later'))), { wide: false });
+
+  let close;
+  close = modal('Chip in for EF Komanda', h('div', {},
+    h('p', { class: 'sub' }, 'EF Komanda is free and it stays free. No paid tier, no advert, no account, nothing counting what you do. If it has saved you an afternoon on a shoot, here are three ways to put something back.'),
+    h('label', {}, 'Amount'), amt, qrNote, cards,
+    h('div', { class: 'btns' },
+      h('span', { class: 'hint', style: { flex: '1' } }, 'Whichever you pick handles the payment itself, so your card details never touch this app. Nothing about you is recorded here either way.'),
+      h('a', { class: 'lnk', onClick: () => close() }, 'Maybe later'))), { wide: true });
 }
 
 async function checkUpdatesBox() {

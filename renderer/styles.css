@@ -336,3 +336,13 @@ ul.ab li{margin:3px 0;font-size:13px;color:var(--soft);line-height:1.45}
 .mrow:hover{border-color:var(--accent)}
 .mrow input[type=radio]{width:auto;flex:none;margin:0;accent-color:var(--accent)}
 .mrow b{flex:1;font-size:13.5px}
+
+/* Donate: three ways side by side, each with the QR code from eyalf.com */
+.dways{display:flex;gap:11px;margin:12px 0 4px;align-items:stretch}
+.dway{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;
+  background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:15px 13px}
+.dway b{font-family:Fraunces,Georgia,serif;font-size:16px}
+.dway img{width:128px;height:128px;border-radius:7px;background:#ece8e1;padding:7px;image-rendering:pixelated}
+.dway .hnd{font-size:13px;color:var(--txt);font-variant-numeric:tabular-nums}
+.dway .hint{line-height:1.45}
+.dway button{width:100%;margin-top:auto}
