@@ -15,7 +15,8 @@ const PAGE_ROWS = 300;
 
 // Reusable list: sortable, draggable and resizable columns, tick boxes with a bulk bar, and Customise columns.
 // bulk: { word, actions: [{ label, cls, run(ids, done) }] }. star: { has(id), toggle(id) }. rowMenu(row) returns menu items.
-function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, star, rowMenu, onSelect }) {
+function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, star, rowMenu, onSelect, onRow }) {
+  let curId = null;   // the row the pointer last landed on, for anything showing it alongside
   let RA = rowAction; let shown = PAGE_ROWS; const sel = new Set(); let list = [];
   const P = colPrefs(id, defs); const unlocked = K.status.unlocked;
   const avail = Object.keys(cols).filter((k) => unlocked || !cols[k].priv);
@@ -55,7 +56,8 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
       list = all.slice().sort((a, b) => { const x = kf(a), y = kf(b); const r = sc.num ? (Number(x) || 0) - (Number(y) || 0) : String(x || '').localeCompare(String(y || ''), undefined, { numeric: true, sensitivity: 'base' }); return r * P.sort.d; });
     }
     const part = list.slice(0, shown);
-    const rowEl = (p) => { const r = h('div', { class: 'r' + (sel.has(p.id) ? ' ticked' : ''), 'data-id': p.id, title: 'Double-click to open details', onDblclick: () => onDetails(p) },
+    const rowEl = (p) => { const r = h('div', { class: 'r' + (sel.has(p.id) ? ' ticked' : '') + (curId === p.id ? ' cur' : ''), 'data-id': p.id, title: 'Double-click to open details', onDblclick: () => onDetails(p),
+      onClick: onRow ? () => { if (curId === p.id) return; const was = body.querySelector('.r.cur'); if (was) was.classList.remove('cur'); curId = p.id; r.classList.add('cur'); onRow(p); } : null },
       bulk ? h('div', { class: 'ck', style: { width: '34px', flex: 'none' }, onClick: (e) => e.stopPropagation(), onDblclick: (e) => e.stopPropagation() }, h('input', { type: 'checkbox', class: 'tk', 'aria-label': 'Tick ' + (p.name || p.title || 'this row'), checked: sel.has(p.id) ? true : null, onClick: (e) => { if (e.shiftKey && anchorId) { rangeTo(p.id, e.target.checked); } else { e.target.checked ? sel.add(p.id) : sel.delete(p.id); } anchorId = p.id; sync(); } })) : null,
       star ? h('div', { class: 'stc' + (star.has(p.id) ? ' on' : ''), style: { width: '28px', flex: 'none' }, title: star.has(p.id) ? 'Starred. Click to unstar.' : 'Click to star', onClick: (e) => { e.stopPropagation(); star.toggle(p.id); e.currentTarget.classList.toggle('on', star.has(p.id)); e.currentTarget.textContent = star.has(p.id) ? '★' : '☆'; }, onDblclick: (e) => e.stopPropagation() }, star.has(p.id) ? '★' : '☆') : null,
       ...P.order.map((k) => { const v = cols[k].get(p); return h('div', { 'data-c': k, style: { width: w(k) + 'px', flex: 'none' }, title: String(v) }, cols[k].b ? h('b', {}, v) : v); }),
@@ -70,7 +72,8 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
   const custom = h('button', { class: 'ob2 sm', onClick: (e) => menu(e.currentTarget, [...avail.map((k) => ({ label: cols[k].t, check: P.order.includes(k), keep: true, run: () => { if (P.order.includes(k)) { if (P.order.length > 1) P.order = P.order.filter((x) => x !== k); } else P.order.push(k); saveCols(id, P); draw(); } })),
     { label: 'Reset columns', run: () => { P.order = defs.filter((k) => avail.includes(k)); P.widths = {}; saveCols(id, P); draw(); } }]) }, 'Customise columns');
   inner.append(hd, body); wrap.append(inner); draw(); const outer = h('div', { class: 'lvwrap' }, bar, wrap, h('div', { class: 'tip' }, 'Tip: double-click a row to open its details. Tick the boxes to change many at once.'));
-  return { el: outer, redraw: () => { shown = PAGE_ROWS; draw(); }, custom, setAction: (a) => { RA = a; draw(); }, selected: selIds, clear: () => { sel.clear(); draw(); } };
+  return { el: outer, redraw: () => { shown = PAGE_ROWS; draw(); }, custom, setAction: (a) => { RA = a; draw(); }, selected: selIds, clear: () => { sel.clear(); draw(); },
+    current: () => curId, setCurrent: (v) => { curId = v; draw(); } };
 }
 
 // ---- helpers used by the People list ----

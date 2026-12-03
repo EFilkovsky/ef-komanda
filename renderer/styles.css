@@ -429,3 +429,25 @@ ul.ab li{margin:3px 0;font-size:13px;color:var(--soft);line-height:1.45}
 .side .n .ct{margin-left:auto;font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
 .side.slim .n .ct{display:none}
 .page .top .ptitle{font-size:21px;margin-right:4px;white-space:nowrap}
+
+/* Locations: the list and the map side by side, the map part of the page */
+.places{display:flex;flex-direction:column;min-height:0}
+.psplit{display:flex;gap:12px;flex:1;min-height:0}
+.plist{flex:1.05;min-width:0;display:flex;flex-direction:column;min-height:0}
+.plist .tbl{flex:1;min-height:0}
+.pmap{flex:1.2;min-width:320px;display:flex;flex-direction:column;min-height:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.mapwrap.fill{flex:1;min-height:180px;height:auto}
+.mappins{position:absolute;inset:0;pointer-events:none}
+.mappins .mappin{pointer-events:auto}
+.mapwrap .mappin{position:absolute;width:11px;height:11px;margin:-11px 0 0 -5.5px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#6f6a63;border:1.5px solid #0d0d0f;cursor:pointer}
+.mapwrap .mappin:hover{background:var(--soft)}
+.mapwrap .mappin.on{background:var(--accent);width:13px;height:13px;margin:-13px 0 0 -6.5px;z-index:2}
+.maplab{position:absolute;transform:translate(-50%,calc(-100% - 16px));background:var(--deep);border:1px solid var(--accent);border-radius:6px;padding:4px 9px;white-space:nowrap;pointer-events:none;z-index:3;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+.maplab b{display:block;font-size:12.5px}
+.maplab span{display:block;font-size:11px;color:var(--mute)}
+.mdet{flex:0 0 auto;border-top:1px solid var(--line);padding:11px 13px}
+.mdh{display:flex;align-items:baseline;gap:9px;margin-bottom:8px}
+.mdh b{font:600 16px Fraunces,Georgia,serif}
+.mdg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;font-size:12.5px;color:var(--soft)}
+.mdg>div>div:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl .r.cur{background:rgba(200,65,43,.14);box-shadow:inset 2px 0 0 var(--accent)}

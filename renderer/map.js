@@ -8,19 +8,23 @@ const lat2y = (lat, z) => {
   return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * Math.pow(2, z);
 };
 
-function miniMap({ lat, lon, zoom = 15, height = 320 }) {
+// One map, however many pins. The detail page passes a single point; Locations passes the
+// whole book. Everything below works the same either way.
+function slippyMap({ pins = [], zoom = 15, height = 320, onPick = null, fill = false }) {
   let z = zoom;
-  let cx = lon2x(lon, z) * TILE;       // centre, in pixels at this zoom
-  let cy = lat2y(lat, z) * TILE;
+  let marks = pins.slice();
+  const first = marks.find((m) => m.selected) || marks[0] || { lat: 0, lon: 0 };
+  let cx = lon2x(first.lon, z) * TILE;  // centre, in pixels at this zoom
+  let cy = lat2y(first.lat, z) * TILE;
 
   const layer = h('div', { style: { position: 'absolute', inset: '0', overflow: 'hidden' } });
-  const pin = h('div', { class: 'mappin', title: 'The address' });
+  const pinLayer = h('div', { class: 'mappins' });
   const credit = h('a', { class: 'mapcred', title: 'Map data from OpenStreetMap',
     onClick: () => api('openUrl', 'https://www.openstreetmap.org/copyright') }, '© OpenStreetMap');
   const zin = h('button', { class: 'mapz', title: 'Zoom in', onClick: () => setZoom(z + 1) }, '+');
   const zout = h('button', { class: 'mapz', title: 'Zoom out', onClick: () => setZoom(z - 1) }, '−');
-  const wrap = h('div', { class: 'mapwrap', style: { height: height + 'px' } },
-    layer, pin, h('div', { class: 'mapzs' }, zin, zout), credit);
+  const wrap = h('div', { class: 'mapwrap' + (fill ? ' fill' : ''), style: fill ? {} : { height: height + 'px' } },
+    layer, pinLayer, h('div', { class: 'mapzs' }, zin, zout), credit);
 
   function draw() {
     const w = wrap.clientWidth || 600, hgt = wrap.clientHeight || height;
@@ -42,10 +46,21 @@ function miniMap({ lat, lon, zoom = 15, height = 320 }) {
       }
     }
     layer.replaceChildren(...tiles);
-    // The pin stays on the address, not in the middle, so panning away shows you have moved.
-    const px = lon2x(lon, z) * TILE - left, py = lat2y(lat, z) * TILE - top;
-    pin.style.left = px + 'px'; pin.style.top = py + 'px';
-    pin.style.display = px < -20 || py < -20 || px > w + 20 || py > hgt + 20 ? 'none' : '';
+    // Pins stay on their address rather than in the middle, so panning away shows you moved.
+    const out = [];
+    for (const m of marks) {
+      if (m.lat == null) continue;
+      const px = lon2x(m.lon, z) * TILE - left, py = lat2y(m.lat, z) * TILE - top;
+      if (px < -30 || py < -40 || px > w + 30 || py > hgt + 30) continue;
+      const el = h('div', { class: 'mappin' + (m.selected ? ' on' : ''), title: m.label || '',
+        style: { left: px + 'px', top: py + 'px' },
+        onPointerdown: onPick ? (e) => { e.stopPropagation(); } : null,
+        onClick: onPick ? () => onPick(m.id) : null });
+      out.push(el);
+      if (m.selected && m.label) out.push(h('div', { class: 'maplab', style: { left: px + 'px', top: py + 'px' } },
+        h('b', {}, m.label), m.sub ? h('span', {}, m.sub) : null));
+    }
+    pinLayer.replaceChildren(...out);
   }
   function setZoom(nz, anchor) {
     nz = Math.max(2, Math.min(19, nz));
@@ -77,8 +92,32 @@ function miniMap({ lat, lon, zoom = 15, height = 320 }) {
 
   const ro = new ResizeObserver(() => { if (!wrap.isConnected) return ro.disconnect(); draw(); });
   setTimeout(() => { draw(); ro.observe(wrap); }, 0);
+
+  // Changing the pins or moving to one must not throw away where the person panned to,
+  // unless they asked to go somewhere.
+  wrap.setPins = (next) => { marks = next.slice(); draw(); };
+  wrap.goTo = (lat, lon, nz) => { if (lat == null) return; if (nz) z = Math.max(2, Math.min(19, nz)); cx = lon2x(lon, z) * TILE; cy = lat2y(lat, z) * TILE; draw(); };
+  wrap.fitAll = () => {
+    const pts = marks.filter((m) => m.lat != null);
+    if (!pts.length) return;
+    if (pts.length === 1) return wrap.goTo(pts[0].lat, pts[0].lon, 15);
+    const la = pts.map((p) => p.lat), lo = pts.map((p) => p.lon);
+    const w = wrap.clientWidth || 600, hgt = wrap.clientHeight || height;
+    for (let t = 19; t >= 2; t--) {
+      const dx = (lon2x(Math.max(...lo), t) - lon2x(Math.min(...lo), t)) * TILE;
+      const dy = (lat2y(Math.min(...la), t) - lat2y(Math.max(...la), t)) * TILE;
+      if (dx < w * 0.8 && dy < hgt * 0.8) { z = t; break; }
+    }
+    cx = ((lon2x(Math.max(...lo), z) + lon2x(Math.min(...lo), z)) / 2) * TILE;
+    cy = ((lat2y(Math.max(...la), z) + lat2y(Math.min(...la), z)) / 2) * TILE;
+    draw();
+  };
   return wrap;
 }
+
+// The detail page's single-pin map, unchanged in behaviour.
+const miniMap = ({ lat, lon, zoom = 15, height = 320 }) =>
+  slippyMap({ pins: [{ id: 'one', lat, lon, selected: true }], zoom, height });
 
 // "Show the map" rather than loading one the moment a location opens: the tiles are fetched
 // from the internet, and this app otherwise keeps an address on the person's own computer.

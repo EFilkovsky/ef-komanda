@@ -215,6 +215,23 @@ function listRemove(name, value) { const c = DBm.getJSON(state.db, 'user_lists',
 // Rename a value, or fold several into one, everywhere it is actually used - not just in the
 // list of suggestions. Renaming only the suggestion would leave the old word on every location
 // and person still carrying it, which is worse than not offering a rename at all.
+// Addresses are looked up on the internet, so each one is looked up once and kept. The
+// cache is keyed on the address as typed, so correcting a typo looks the new one up.
+const GEO_KEY = 'geo_cache';
+const geoAll = () => DBm.getJSON(state.db, GEO_KEY, {});
+function geoSave(addr, pt) {
+  const k = String(addr || '').trim().toLowerCase();
+  if (!k) return { ok: false };
+  const c = geoAll();
+  // Keep it from growing without limit: oldest out first, and far more than any one book needs.
+  const keys = Object.keys(c);
+  if (keys.length > 2000 && !c[k]) for (const old of keys.slice(0, 200)) delete c[old];
+  c[k] = pt && pt.lat != null ? { lat: pt.lat, lon: pt.lon, at: now() } : null;
+  DBm.setJSON(state.db, GEO_KEY, c);
+  return { ok: true };
+}
+const geoGet = (addr) => geoAll()[String(addr || '').trim().toLowerCase()] || null;
+
 function listRetag(name, from, to) {
   const olds = (Array.isArray(from) ? from : [from]).map((x) => String(x).trim()).filter(Boolean);
   // An empty dest means remove the word rather than rename it.
@@ -467,6 +484,6 @@ function ask(text) {
   return { kind: 'none', used: [], tip: 'Try: "Who worked as a gaffer on Night Train?", "Gaffers I have used more than twice", "Which projects did Maria Alvarez work on?", "Which locations did we use for Night Train?", or "Who is the contact for Miller Farm?"' };
 }
 
-module.exports = { forgetPeople, listRetag, peopleBulk, addRole, projectsBulk, locationsBulk, fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
+module.exports = { forgetPeople, listRetag, geoAll, geoGet, geoSave, peopleBulk, addRole, projectsBulk, locationsBulk, fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
   decorateHistory, costOf, projectsAll, projectGet, projectSave, projectDelete, dayAdd, dayRemove, projectPlaceAdd, projectPlaceRemove, projectPlaceDays, projectCosts, placeCostSet,
   projectArchive, locationArchive, archiveCounts, archivedCount, listsGet, listAdd, listRemove, locationsAll, locationGet, locationSave, locationDelete, contactAdd, contactUpdate, contactRemove, ask, q, one, run, tx, uid, now, isCast, pattern };

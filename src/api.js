@@ -192,6 +192,7 @@ function build(ui) {
     showData: () => ui.showItem(state.file),
     quit: () => ui.quit(),
     zoomGet: () => ui.zoomGet(), zoomSet: (f) => ui.zoomSet(f), fullscreen: (on) => ui.fullscreen(on), loginGet: () => ui.loginGet(), loginSet: (on) => ui.loginSet(on),
+    geoAll: () => D.geoAll(), geoSave: (addr, pt) => D.geoSave(addr, pt),
     geocode: (t) => ui.geocode(t), updateInfo: () => ui.updateInfo(), updateCheck: () => ui.updateCheck(), updateNow: () => ui.updateNow(),
     recentAdd: (f) => { const l = (api.prefGet('recent') || []).filter((x) => x !== f); l.unshift(f); api.prefSet('recent', l.slice(0, 10)); ui.recent && ui.recent(f); return { ok: true }; },
     recentList: () => (api.prefGet('recent') || []).filter((f) => fs.existsSync(f)).map((f) => ({ file: f, name: require('path').basename(f) })),
