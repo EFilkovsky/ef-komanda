@@ -142,6 +142,7 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
     pass: () => [sec('Password and recovery key', null, pwBox)],
     lists: () => [sec('My lists', 'Kinds, tags, jobs and departments you have added. Click a word to rename it everywhere it is used, tick two or more to merge them, or remove one you typed by mistake. Drag the edge of a column to widen it.', listBox)],
     apps: () => [sec('Your other apps', 'All EF apps share one people book, so a person you add in one shows up in the others.', ...apps.map((a) => h('div', { class: 'pl' }, h('span', { class: 'dot ' + (a.found ? '' : 'amber') }), h('div', { class: 't' }, h('b', {}, a.name), h('span', { class: 'p' }, a.note ? a.note : a.found ? 'Found on this PC' : 'Not found on this PC')), a.found ? h('a', { onClick: () => api('openApp', a.path) }, 'Open') : h('a', { onClick: () => api('openUrl', a.page) }, 'Get it'))))],
+    backups: () => [h('div', { class: 'bkhold' }, h('div', { class: 'hint' }, 'Looking at your backup locations\u2026'))],
     about: () => {
       const grp = (title, lines) => h('div', { class: 'abgrp' }, h('h4', {}, title), h('ul', { class: 'ab' }, lines.map((t) => h('li', {}, t))));
       return [
@@ -212,9 +213,10 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
           h('p', { class: 'hint' }, 'Suggestions are welcome and get read. Report a problem is above, or write from eyalf.com.'))];
     } };
 
-  const TABS = [['me', 'My profile'], ['look', 'Look and saving'], ['pc', 'This computer'], ['pass', 'Password'], ['lists', 'My lists'], ['apps', 'Other apps'], ['about', 'About']];
+  const TABS = [['me', 'My profile'], ['look', 'Look and saving'], ['pc', 'This computer'], ['backups', 'Backups'], ['pass', 'Password'], ['lists', 'My lists'], ['apps', 'Other apps'], ['about', 'About']];
   const body = h('div', { class: 'scroll' }); const tabs = h('div', { class: 'tabs' });
-  const show = (k) => { K.stab = k; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === k)); body.replaceChildren(...T[k]()); if (k === 'me') profileTab(sec).then((n) => { if (K.stab === 'me') body.replaceChildren(...n); }); };
+  const show = (k) => { K.stab = k; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === k)); body.replaceChildren(...T[k]());
+    if (k === 'backups') { const hold = body.querySelector('.bkhold'); backupsSections().then((ns) => { if (hold.isConnected) hold.replaceChildren(...ns); }); } if (k === 'me') profileTab(sec).then((n) => { if (K.stab === 'me') body.replaceChildren(...n); }); };
   TABS.forEach(([k, t]) => tabs.append(h('button', { class: 'tab', 'data-k': k, onClick: () => show(k) }, t))); show(tab0 || K.stab || 'me');
   const find = h('input', { placeholder: 'Search settings', style: { maxWidth: '260px', marginBottom: '6px' } });
   find.addEventListener('input', () => { const t = find.value.trim().toLowerCase(); if (!t) return show(K.stab || 'me'); tabs.querySelectorAll('.tab').forEach((x) => x.classList.remove('on'));

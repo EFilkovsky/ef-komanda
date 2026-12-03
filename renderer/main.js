@@ -1,7 +1,7 @@
 // Starts the app and moves between screens.
 function applyTheme() { document.body.classList.toggle('light', K.theme === 'light'); document.body.classList.toggle('dark', K.theme === 'dark'); }
-const PAGES = { home: pageHome, people: pagePeople, crew: (x) => pagePeople('crew'), cast: (x) => pagePeople('cast'), projects: pageProjects, places: pagePlaces, backups: pageBackups, settings: pageSettings, dupes: pageDupes, mkcs: pageMakeSheet, mkcr: pageMakeCredits };
-const NAVS = [['home', 'Home'], ['people', 'People'], ['cast', 'Cast', 'sub'], ['crew', 'Crew', 'sub'], ['places', 'Locations'], ['projects', 'Projects'], ['backups', 'Backups'], ['settings', 'Settings']];
+const PAGES = { home: pageHome, people: pagePeople, crew: (x) => pagePeople('crew'), cast: (x) => pagePeople('cast'), projects: pageProjects, places: pagePlaces, backups: () => pageSettings('backups'), settings: pageSettings, dupes: pageDupes, mkcs: pageMakeSheet, mkcr: pageMakeCredits };
+const NAVS = [['home', 'Home'], ['people', 'People'], ['cast', 'Cast', 'sub'], ['crew', 'Crew', 'sub'], ['places', 'Locations'], ['projects', 'Projects'], ['settings', 'Settings']];
 let navToken = 0;
 async function go(page, param) {
   if (!(await leaveOk())) return;
@@ -11,7 +11,7 @@ async function go(page, param) {
   catch (e) { node = h('div', { class: 'empty' }, 'Something went wrong: ' + e.message); }
   if (tok !== navToken) return; host.replaceChildren(node);
   refreshNavCounts();
-  document.querySelectorAll('.n').forEach((n) => n.classList.toggle('on', n.dataset.k === (page === 'person' || page === 'dupes' ? 'people' : page === 'project' ? 'projects' : page === 'place' ? 'places' : page)));
+  document.querySelectorAll('.n').forEach((n) => n.classList.toggle('on', n.dataset.k === (page === 'person' || page === 'dupes' ? 'people' : page === 'project' ? 'projects' : page === 'place' ? 'places' : page === 'backups' ? 'settings' : page)));
 }
 const APP_ICON = { callsheet: 'EF_Call_Sheet_Studio_512.png', wrangler: 'EF_Wrangler_512.png', imagetool: 'EF_Image_Tool_512.png' };
 async function sideBits() {

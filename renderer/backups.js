@@ -40,11 +40,18 @@ function placeRow(p, redraw, { compact } = {}) {
     compact ? null : h('a', { onClick: async () => { const fs = await api('backupPlaceFiles', p.id); if (fs[0]) api('showFile', fs[0].full); else api('showFile', p.path); } }, 'Show folder'),
     iconBtn('edit', 'Edit this location', edit), iconBtn('trash', 'Remove this location (files stay)', del));
 }
-async function pageBackups() {
-  const o = await api('backupOverview', true); const page = h('div', { class: 'page' }); const sc = o.schedule;
+// The Backups tab in Settings. Everything that was its own page, minus the page's own
+// heading, since Settings supplies one.
+async function backupsSections() {
+  const o = await api('backupOverview', true); const sc = o.schedule;
   const btnNow = h('button', { class: 'go', disabled: !o.places.length || !o.hasKey, onClick: async () => { btnNow.disabled = true; btnNow.textContent = 'Backing up...'; const r = await api('backupNow'); if (r.ok) toast('Backup saved.'); else toast(r.error || (r.results || []).map((x) => x.error).filter(Boolean)[0] || 'Backup failed.'); go('backups'); } }, 'Back up now');
-  page.append(h('div', { class: 'head' }, h('div', { style: { flex: 1 } }, h('div', { class: 'eye' }, 'Backups'), h('h2', {}, 'Keep your book safe'), h('p', { class: 'sub' }, o.lastAny ? 'Last backup: ' + new Date(o.lastAny).toLocaleString() : 'No backup yet.')), btnNow),
-    h('div', { class: 'scroll' }, !o.hasKey ? h('div', { class: 'note' }, 'Backups are locked with your password. Make a password in Settings first.') : null,
+  // Returned as an array rather than a tree, so a null has to be dropped here: h() skips
+  // them, replaceChildren would print the word.
+  return [
+    h('div', { class: 'head', style: { marginTop: 0 } }, h('div', { style: { flex: 1 } },
+      h('h3', {}, 'Keep your book safe'),
+      h('p', { class: 'sub' }, o.lastAny ? 'Last backup: ' + new Date(o.lastAny).toLocaleString() : 'No backup yet.')), btnNow),
+ !o.hasKey ? h('div', { class: 'note' }, 'Backups are locked with your password. Make a password in Settings first.') : null,
       h('h3', { class: 'l' }, 'Backup locations'), o.places.length ? o.places.map((p) => placeRow(p, () => { go('backups'); refreshSide(); })) : h('div', { class: 'hint' }, 'No backup locations yet.'),
       h('button', { class: 'ob2 sm', onClick: async () => { await need(await api('backupPlaceAdd'), () => go('backups')); } }, '+ Add a backup location'),
       h('h3', { class: 'l' }, 'When'), h('div', { class: 'card' }, h('div', { class: 'row', style: { alignItems: 'end' } }, h('div', {}, h('label', {}, 'How often'), h('select', { id: 'freq' }, [['daily', 'Every day'], ['weekly', 'Every Sunday']].map(([v, t]) => h('option', { value: v, selected: sc.freq === v ? true : null }, t)))), h('div', {}, h('label', {}, 'Time'), h('input', { type: 'time', 'aria-label': 'Time', id: 'tm', value: sc.time })),
@@ -55,6 +62,7 @@ async function pageBackups() {
       h('h3', { class: 'l' }, 'Bring in and send out'), h('div', { class: 'note' }, 'Import and export are always here. Files hold only names, phones, emails and jobs. Pay and private notes never leave in these files.'),
       h('div', { class: 'btns', style: { marginTop: 0, flexWrap: 'wrap' } }, h('button', { class: 'ob2', onClick: () => importFlow(() => go('people')) }, 'Bring people in (CSV, vCard, contacts file)'),
         h('button', { class: 'ob2', onClick: async () => { const r = await api('exportFile', 'people', 'csv'); if (r.ok) toast(`Saved ${plural(r.count, 'person', 'people')}.`); } }, 'Send out as CSV'), h('button', { class: 'ob2', onClick: async () => { const r = await api('exportFile', 'people', 'vcard'); if (r.ok) toast(`Saved ${plural(r.count, 'person', 'people')}.`); } }, 'Send out as vCard'),
-        h('button', { class: 'ob2', onClick: async () => { const r = await api('exportFile', 'people', 'contacts'); if (r.ok) toast(`Saved ${plural(r.count, 'person', 'people')}.`); } }, 'Send out as contacts file'))));
-  return page;
+        h('button', { class: 'ob2', onClick: async () => { const r = await api('exportFile', 'people', 'contacts'); if (r.ok) toast(`Saved ${plural(r.count, 'person', 'people')}.`); } }, 'Send out as contacts file'))
+  ].filter(Boolean);
 }
+
