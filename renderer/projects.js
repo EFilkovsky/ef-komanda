@@ -12,7 +12,12 @@ async function pageProjects() {
   const bf = bulkFor('projects', 'projectsBulk', () => av.archived(), () => av.reload()); const lv = listView({ id: 'projects', rowMenu: (p, x) => bf.menuFor(p.id, x), cols: PCOLS, defs: ['name', 'type', 'year', 'days', 'people', 'places'], rows, bulk: bf, empty: 'No projects yet. Add your first one.', onDetails: (p) => go('project', p.id) });
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); }));
   const av = archiveView({ word: 'projects', listCall: 'projectsAll', archiveCall: 'projectArchive', countKey: 'projects', lv, setAll: (x) => { all = x; lv.redraw(); } });
-  return h('div', { class: 'page' }, h('div', { class: 'top' }, search, h('button', { class: 'go sm', onClick: newProject }, '+ Add project'), ioButton('projects', () => go('projects'), () => lv.selected()), lv.custom), h('div', { class: 'top' }, av.chips), av.banner, lv.el);
+  const pub = () => { const days = all.reduce((a, p) => a + (p.days || 0), 0); const today = new Date().toISOString().slice(0, 10);
+    const ahead = all.reduce((a, p) => a + (p.dates || []).filter((d) => d >= today).length, 0);
+    topStats([[all.length, all.length === 1 ? 'project' : 'projects'], [days, days === 1 ? 'shoot day' : 'shoot days'],
+      ...(ahead ? [[ahead, 'still to shoot']] : [])]); };
+  pub();
+  return h('div', { class: 'page' }, h('div', { class: 'top' }, h('h2', { class: 'ptitle' }, 'Projects'), search, h('button', { class: 'go sm', onClick: newProject }, '+ Add project'), ioButton('projects', () => go('projects'), () => lv.selected()), lv.custom), h('div', { class: 'top' }, av.chips), av.banner, lv.el);
 }
 async function newProject() {
   const n = await askBox('New project', 'Project name'); if (!n) return; const r = await api('projectSave', { name: n }); if (r.ok) go('project', r.id); else toast(r.error);
@@ -274,9 +279,14 @@ async function creditsTab(id, P, { only } = {}) {
   async function imdbView() {
     if (!K.status.unlocked) { /* credits work without the password, but names for credit are private */ }
     const g = await api('imdbList', id);
+    // The counts that used to sit in a row of boxes above the list live in the top strip now.
+    topStats([[g.people, g.people === 1 ? 'person listed' : 'people listed'],
+      ...(g.left ? [[g.left, 'left out']] : []),
+      ...(g.check ? [[g.check, g.check === 1 ? 'title to check' : 'titles to check']] : []),
+      [g.groups.length, 'of ' + g.categories.length + ' groups used']]);
     const sel = (hid, cur, cats) => h('select', { style: { width: '190px', padding: '4px 6px', fontSize: '12px' }, onChange: async (e) => { await api('creditSet', hid, { creditGroup: e.target.value }); draw(); } }, cats.map((c) => h('option', { value: c, selected: c === cur ? true : null }, c)));
-    return h('div', {}, h('div', { class: 'sum' }, h('div', { class: 'box' }, h('b', {}, g.people), h('span', {}, 'people listed')), h('div', { class: 'box' }, h('b', {}, g.left), h('span', {}, 'left out')), h('div', { class: 'box' }, h('b', {}, g.check), h('span', {}, 'to check'))),
-      h('div', { class: 'note' }, 'This list follows the order and wording IMDb uses. Job titles are written in lowercase. Roles marked with an amber bar are a guess. Pick the right group for them.'), exp('imdb'),
+    return h('div', {},
+      h('div', { class: 'hint', style: { marginBottom: '10px' } }, 'This list follows the order and wording IMDb uses. Job titles are written in lowercase. A row with an amber bar is a guess \u2014 pick the right group for it.'), exp('imdb'),
       g.groups.length ? g.groups.map((grp) => h('div', { class: 'cgrp' }, h('h4', {}, grp.name, h('span', { class: 'hint', style: { textTransform: 'none', letterSpacing: 0 } }, grp.ordered ? '  in billing order' : '  A to Z')),
         grp.items.map((i) => h('div', { class: 'crow' + (i.check ? ' chk' : '') }, h('label', { class: 'cb', title: 'Include in final credits' }, h('input', { type: 'checkbox', checked: i.include ? true : null, onChange: async (e) => { await api('creditSet', i.historyId, { include: e.target.checked }); draw(); } }), 'Include in final credits'),
           h('b', { class: 'nm' }, i.name), grp.name === 'Cast' || grp.name === 'Self' ? h('input', { placeholder: 'Character', value: i.character, onChange: (e) => api('creditSet', i.historyId, { character: e.target.value }) }) : h('input', { placeholder: 'Job title in credits', value: i.title, onChange: (e) => api('creditSet', i.historyId, { creditTitle: e.target.value }) }),

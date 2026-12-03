@@ -250,6 +250,7 @@ async function pagePerson(id) {
   const priv = (fn) => (p.unlocked ? fn() : h('div', { class: 'note' }, 'This part is locked. Open Komanda with your password to see and change it.'));
   function draw() {
     box.replaceChildren(...[tab === 'contact' ? contact() : tab === 'work' ? work() : tab === 'history' ? history() : privateTab()]);
+    pubPerson();
     tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === tab));
   }
   const unionOf = (j) => (pf.unions[j.id || j.tk] || {}).status || ''; const rateOf = (j) => pf.rates[j.id || j.tk] || {};
@@ -265,10 +266,19 @@ async function pagePerson(id) {
       h('div', { class: 'row' }, F('Phone', p, 'phone', { ph: '570-555-0100', kind: 'phone' }), F('Email', p, 'email', { ph: 'name@site.com', kind: 'email' }), F('Name for credits', p, 'credit', { ph: 'Only if different', help: '(not private)' })),
       p.unlocked ? h('div', {}, h('div', { class: 'row addr' }, F('Street address', pf.extra, 'street', { ph: '12 Main St', ac: 'street-address' }), F('City', pf.extra, 'city', { kind: 'city' }), F('State', pf.extra, 'state', { ph: 'PA', kind: 'state' }), F('ZIP', pf.extra, 'zip', { ph: '18503', kind: 'zip' })),
         h('div', { class: 'f' }, h('label', {}, 'Tags'), tagPicker({ tags: pf.tags, options: () => listOf('tagsPeople'), onChange: (t) => { pf.tags = t; dirtyNow(); }, onAddNew: (t) => listAdd('tagsPeople', t) })),
-        h('div', { class: 'f' }, h('label', {}, 'Jobs'), jobChips.length ? h('div', {}, ...jobChips) : h('div', { class: 'hint' }, 'No jobs yet.')),
-        h('div', { class: 'f' }, h('label', {}, 'Pay at a glance'), glance())) : h('div', {}, h('div', { class: 'f' }, h('label', {}, 'Jobs'), jobChips.length ? h('div', {}, ...jobChips) : h('div', { class: 'hint' }, 'No jobs yet.')), h('div', { class: 'hint' }, 'Address, tags and pay are private. They show when you open Komanda with your password.')),
+        h('div', { class: 'f' }, h('label', {}, 'Jobs'), jobChips.length ? h('div', {}, ...jobChips) : h('div', { class: 'hint' }, 'No jobs yet. Add one on the Jobs and pay tab.'))) : h('div', {}, h('div', { class: 'f' }, h('label', {}, 'Jobs'), jobChips.length ? h('div', {}, ...jobChips) : h('div', { class: 'hint' }, 'No jobs yet.')), h('div', { class: 'hint' }, 'Address, tags and pay are private. They show when you open Komanda with your password.')),
       p.locRoles && p.locRoles.length ? h('div', {}, h('h3', { class: 'l' }, 'Location roles'), p.locRoles.map((x) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, x.label || 'Contact'), h('span', { class: 'p' }, x.place)), h('a', { onClick: () => go('place', x.lid) }, 'Open location')))) : null);
   }
+  // What this person adds up to, in the top strip.
+  const pubPerson = () => {
+    if (isNew) return topStats([]);
+    const projects = new Set(p.history.map((x) => x.productionId)).size;
+    const days = p.history.reduce((a, x) => a + (x.days || 0), 0);
+    topStats([[projects, projects === 1 ? 'project' : 'projects'],
+      ...(days ? [[days, days === 1 ? 'day worked' : 'days worked']] : []),
+      ...(() => { const n = jobs.filter((j) => j.position || j.dept).length; return [[n, n === 1 ? 'job' : 'jobs']]; })()]);
+  };
+
   function nameChanged() { const t = headEl && headEl.querySelector('h2'); if (t) t.textContent = isNew && !shownName() ? 'Add a person' : shownName(); }
   function work() {
     const rows = jobs.map((j, i) => {
@@ -282,8 +292,11 @@ async function pagePerson(id) {
         h('div', { style: { flex: '0 0 34px', paddingBottom: '10px' } }, iconBtn('trash', 'Remove job', () => { jobs.splice(i, 1); draw(); dirtyNow(); }))),
         h('details', { class: 'more2', open: extraSet ? true : null }, h('summary', {}, 'More settings (optional)'), h('div', { class: 'row', style: { marginTop: '8px' } }, h('div', { class: 'f' }, h('label', {}, 'Department'), jf.dept), p.unlocked ? [num('Hours a day', 'dayLen', 'hours', '10'), num('Gear per project ($)', 'kit', 'money', '0'), num('Food per day ($)', 'food', 'money', '0')] : null)));
     });
-    return h('div', {}, h('h3', { class: 'l' }, 'Jobs'), ...rows, h('button', { class: 'ob2', onClick: () => { jobs.push({ dept: '', position: '' }); draw(); } }, '+ Add a job'),
-      !p.unlocked ? h('div', { class: 'hint', style: { marginTop: '8px' } }, 'Union and pay are private. Open Komanda with your password to see them.') : h('div', { class: 'hint', style: { marginTop: '8px' } }, 'Pay shows on the Contact tab too, so you can see it at a glance.'));
+    return h('div', {},
+      p.unlocked && jobs.length ? h('div', { class: 'f' }, h('label', {}, 'Pay at a glance'), glance()) : null,
+      h('h3', { class: 'l' }, 'Jobs'), ...rows,
+      h('button', { class: 'ob2', onClick: () => { jobs.push({ dept: '', position: '' }); draw(); } }, '+ Add a job'),
+      !p.unlocked ? h('div', { class: 'hint', style: { marginTop: '8px' } }, 'Union and pay are private. Open Komanda with your password to see them.') : null);
   }
   function history() {
     if (isNew) return h('div', { class: 'hint' }, 'Save this person first. Then you can add them to projects.');

@@ -353,7 +353,7 @@ function projectsAll({ archived = false } = {}) {
   const names = {}; for (const r of q(`SELECT h.production_id, p.name FROM history h JOIN people p ON p.id=h.person_id`)) (names[r.production_id] ||= []).push(r.name);
   return ps.map((p) => {
     const d = (days[p.id] || []).sort();
-    return { id: p.id, name: p.name, type: p.type, apps: JSON.parse(p.apps || '[]'), wranglerLink: p.wrangler_link, days: d.length, year: d[0] ? d[0].slice(0, 4) : '',
+    return { id: p.id, name: p.name, type: p.type, apps: JSON.parse(p.apps || '[]'), wranglerLink: p.wrangler_link, days: d.length, dates: d, year: d[0] ? d[0].slice(0, 4) : '',
       people: (ppl[p.id] || {}).n || 0, lines: (ppl[p.id] || {}).lines || 0, places: (locs[p.id] || []).map((x) => x.name),
       cities: (locs[p.id] || []).map((x) => x.city), search: [p.name, p.type, d[0] ? d[0].slice(0, 4) : '', (locs[p.id] || []).map((x) => x.name).join(' '), (names[p.id] || []).join(' ')].join(' ').toLowerCase() };
   });

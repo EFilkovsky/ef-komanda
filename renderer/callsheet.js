@@ -16,7 +16,18 @@ async function pageMakeSheet() {
   const stored = localStorage.getItem('cs_date_' + proj.id); S.date = stored || (S.days.find((d) => !d.made) || S.days[0] || { date: isoOf(new Date()) }).date;
   S.data = await api('csGet', proj.id, S.date);
   const frame = h('iframe', { class: 'sheetframe' }); const pager = h('span', { class: 'hint' }); let timer = null;
-  const prev = () => api('csHtml', proj.id, S.date, S.data, { ...S.opts, time24: is24() }).then((html) => { frame.srcdoc = html; });
+  // What this sheet amounts to, in the top strip: who is called, who has no time yet.
+  const pubCS = () => {
+    const d = S.data || {}; const all = [...(d.crew || []), ...(d.cast || [])];
+    const named = (r) => (r.name || `${r.first || ''} ${r.last || ''}`).trim();
+    const noTime = all.filter((r) => named(r) && !String(r.call || '').trim()).length;
+    const sc = (d.scenes || []).length, lo = (d.locations || []).length;
+    topStats([[(d.crew || []).length, 'crew'], [(d.cast || []).length, 'cast'],
+      ...(noTime ? [[noTime, 'with no call time']] : []),
+      ...(sc ? [[sc, sc === 1 ? 'scene' : 'scenes']] : []),
+      ...(lo ? [[lo, lo === 1 ? 'location' : 'locations']] : [])]);
+  };
+  const prev = () => { pubCS(); return api('csHtml', proj.id, S.date, S.data, { ...S.opts, time24: is24() }).then((html) => { frame.srcdoc = html; }); };
   const changed = () => { clearTimeout(timer); timer = setTimeout(async () => { timer = null; await api('csSave', proj.id, S.date, S.data); S.days = await api('csDays', proj.id); }, 500); prev(); };
   const pgInfo = () => { try { const doc = frame.contentDocument; const p = doc.querySelector('.paper'); if (!p) return; const ph = parseFloat(doc.defaultView.getComputedStyle(p).minHeight) || p.offsetHeight; const n = Math.max(1, Math.ceil((p.offsetHeight - 4) / ph)); S.pages = n; pager.textContent = `Page ${S.cur || 1} of ${n}`; } catch (_) { /* wait */ } };
   frame.addEventListener('load', () => { const doc = frame.contentDocument; frame.style.height = '100%'; fit(); pgInfo(); });
