@@ -28,7 +28,17 @@ repository, never on anyone's own machine. See
 
 ## Code signing
 
+EF Komanda has applied to the SignPath Foundation open-source programme. Once
+approved, the Windows installer will carry:
+
+> Free code signing provided by [SignPath.io](https://about.signpath.io/),
+> certificate by [SignPath Foundation](https://signpath.org/).
+
 See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+
+## Privacy
+
+Your work stays on your computer. See [PRIVACY.md](PRIVACY.md).
 
 ## Licence
 
