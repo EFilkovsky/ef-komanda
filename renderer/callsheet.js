@@ -1,6 +1,9 @@
 // Create Call Sheet: pick the project and the day, fill in the tabs, watch the paper change.
 const CS_TIMES = [['crew_call', 'Crew call'], ['shoot_call', 'Shooting call'], ['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['second_meal', 'Second meal'], ['first_shot', 'First shot'], ['wrap', 'Estimated wrap'], ['out', 'Out of location']];
-const CS_TABS = [['times', 'Call Times'], ['locs', 'Locations'], ['scenes', 'Scenes'], ['cast', 'Cast'], ['crew', 'Crew'], ['notes', 'Notes']];
+// Scenes sits after Cast and Crew because a scene is built out of them: by the time you
+// get here the people and the places are already on the sheet, so a scene is picked from
+// what is there rather than typed again.
+const CS_TABS = [['times', 'Call Times'], ['locs', 'Locations'], ['cast', 'Cast'], ['crew', 'Crew'], ['scenes', 'Scenes'], ['notes', 'Notes']];
 const isoOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const niceDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
 const is24 = () => localStorage.getItem('time_fmt') === '24';
@@ -38,13 +41,52 @@ async function pageMakeSheet() {
   const timeBox = (obj, k) => h('input', { type: 'text', value: fmtT(obj[k]), placeholder: is24() ? '18:30' : '6:30 PM', title: 'Type a time like 6:30 pm or 18:30', onInput: (e) => { const v = parseT(e.target.value); e.target.classList.toggle('bad', !!e.target.value && !v); if (v || !e.target.value) { obj[k] = v || ''; changed(); } }, onBlur: (e) => { if (obj[k]) e.target.value = fmtT(obj[k]); } });
   const input = (obj, k, ph, type = 'text', extra = {}) => h('input', { type, value: obj[k] || '', placeholder: ph || '', ...extra, onInput: (e) => { obj[k] = e.target.value; changed(); } });
   const field = (label, ...kids) => h('label', { class: 'fld' }, h('span', {}, label), ...kids);
+  // A column may name a picker. 'one' offers a list but still takes anything typed;
+  // 'many' opens a tick box and writes back a comma list. Both are fed from what is
+  // already on the sheet, so a scene cannot name a person who was never called.
   const rows = (arr, cols, blank, addLabel, after) => {
     const box = h('div', { class: 'rows' });
-    const draw = () => { box.replaceChildren(...arr.map((r, i) => h('div', { class: 'rrow', onContextmenu: (e) => { e.preventDefault(); menu({ getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY, top: e.clientY, width: 0 }) }, [{ label: 'Add a row below', run: () => { arr.splice(i + 1, 0, blank()); draw(); changed(); } }, { label: 'Copy this row', run: () => { arr.splice(i + 1, 0, JSON.parse(JSON.stringify(r))); draw(); changed(); } }, ...(i > 0 ? [{ label: 'Move up', run: () => { arr.splice(i - 1, 0, arr.splice(i, 1)[0]); draw(); changed(); } }] : []), ...(i < arr.length - 1 ? [{ label: 'Move down', run: () => { arr.splice(i + 1, 0, arr.splice(i, 1)[0]); draw(); changed(); } }] : []), { label: 'Copy the text', run: () => { navigator.clipboard.writeText(Object.values(r).filter(Boolean).join(' | ')); toast('Copied.'); } }, { label: 'Remove this row', run: () => { arr.splice(i, 1); draw(); changed(); } }]); } }, ...cols.map(([k, ph, w, type, dl]) => h('label', { class: 'rc', style: { flex: '1 1 ' + w } }, h('small', {}, ph), type === 'time' ? h('span', { style: { display: 'flex' } }, timeBox(r, k)) : h('input', { type: type || 'text', value: r[k] || '', list: dl || null,
-      onInput: (e) => { r[k] = e.target.value; if (after) after(r, k, draw); changed(); } }))), h('button', { class: 'x', title: 'Remove', onClick: () => { arr.splice(i, 1); draw(); changed(); } }, '\u00d7'))),
+    const cell = (r, c, draw) => {
+      const [k, label, w, pick] = c;
+      const inp = h('input', { value: r[k] || '', placeholder: label, style: { width: w },
+        onInput: (e) => { r[k] = e.target.value; if (after) after(r, k, draw); changed(); } });
+      if (!pick) return inp;
+      if (pick.one) {
+        const id = 'dl-' + k + '-' + Math.random().toString(36).slice(2, 8);
+        inp.setAttribute('list', id);
+        return h('span', { class: 'pickwrap', style: { width: w } }, inp, dl(id, pick.one()));
+      }
+      const btn = h('button', { class: 'pickbtn', type: 'button', title: 'Pick from who is on this sheet',
+        onClick: () => tickPick(pick.many(), String(r[k] || '').split(',').map((x) => x.trim()).filter(Boolean), (chosen) => {
+          r[k] = chosen.join(', '); inp.value = r[k]; changed();
+        }) }, '\u2630');
+      return h('span', { class: 'pickwrap', style: { width: w } }, inp, btn);
+    };
+    const draw = () => { box.replaceChildren(...arr.map((r, i) => h('div', { class: 'rrow', onContextmenu: (e) => { e.preventDefault(); menu({ getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY, top: e.clientY, width: 0 }) }, [{ label: 'Remove this row', run: () => { arr.splice(i, 1); draw(); changed(); } }]); } },
+      ...cols.map((c) => cell(r, c, draw)), h('button', { class: 'x', title: 'Remove', onClick: () => { arr.splice(i, 1); draw(); changed(); } }, '\u00d7'))),
       h('button', { class: 'ob2 sm', onClick: () => { arr.push(blank()); draw(); changed(); } }, '+ ' + addLabel)); };
     draw(); return box;
   };
+
+  // Tick who is in the scene. Everyone already called is listed; anything typed by hand
+  // that is not on the sheet is kept at the top so it is not quietly dropped.
+  function tickPick(options, current, done) {
+    let close; const chosen = new Set(current);
+    const extra = current.filter((x) => !options.includes(x));
+    const list = h('div', { class: 'mlist' });
+    const draw = () => setKids(list, ...[...extra, ...options].map((name) => h('label', { class: 'mrow' },
+      h('input', { type: 'checkbox', checked: chosen.has(name) ? true : null,
+        onChange: (e) => { if (e.target.checked) chosen.add(name); else chosen.delete(name); } }),
+      h('b', {}, name), extra.includes(name) ? h('span', { class: 'hint' }, 'not on this sheet') : null)));
+    draw();
+    close = modal('Who is in this scene?', h('div', {},
+      options.length ? null : h('div', { class: 'hint' }, 'Nobody is on the Cast tab yet. Add them there and they show up here.'),
+      list,
+      h('div', { class: 'btns' },
+        h('button', { class: 'go', onClick: () => { close(); done([...extra, ...options].filter((n) => chosen.has(n))); } }, 'Use these'),
+        h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))));
+  }
+
   const dl = (id, items) => h('datalist', { id }, items.map((t) => h('option', { value: t })));
   const panes = {
     times: () => h('div', {}, h('div', { class: 'tgrid' }, CS_TIMES.map(([k, l]) => field(l, timeBox(S.data.times, k)))),
@@ -54,7 +96,16 @@ async function pageMakeSheet() {
     locs: () => h('div', {}, h('div', { class: 'hint' }, 'Pick from your Locations list, or type a new one.'), dl('dlloc', locs.map((l) => l.name)),
       rows(S.data.locations, [['name', 'Location', '46%', 'text', 'dlloc'], ['address', 'Address', '46%'], ['parking', 'Parking', '46%'], ['notes', 'Notes', '46%']], () => ({ name: '', address: '', parking: '', notes: '' }), 'Add a location', (r, k, draw) => { if (k === 'name') { const l = locs.find((x) => x.name === r.name); if (l && !r.address) { r.address = [l.address, l.city, l.state].filter(Boolean).join(', '); draw(); } } }),
       field('Safety notes', h('textarea', { rows: 4, placeholder: 'Nearest hospital, fire, stunts, anything people must know.', onInput: (e) => { S.data.safety = e.target.value; changed(); } }, S.data.safety || ''))),
-    scenes: () => h('div', {}, rows(S.data.scenes, [['scene', 'Scene', '12%'], ['set', 'Set', '50%'], ['dn', 'D/N', '10%'], ['pages', 'Pages', '16%'], ['cast', 'Cast', '46%'], ['location', 'Location', '46%']], () => ({ scene: '', set: '', dn: 'D', pages: '', cast: '', location: '' }), 'Add a scene')),
+    scenes: () => {
+      const named = (r) => (r.name || `${r.first || ''} ${r.mi ? r.mi + ' ' : ''}${r.last || ''}`).replace(/\s+/g, ' ').trim();
+      const castOnSheet = () => (S.data.cast || []).map(named).filter(Boolean);
+      const locsOnSheet = () => (S.data.locations || []).map((l) => l.name || l.address).filter(Boolean);
+      return h('div', {},
+        h('div', { class: 'hint', style: { marginBottom: '10px' } }, 'Cast and location come from the Cast and Locations tabs. Press the button in a box to pick from them.'),
+        rows(S.data.scenes, [['scene', 'Scene', '12%'], ['set', 'Set', '42%'], ['dn', 'D/N', '10%'], ['pages', 'Pages', '14%'],
+          ['cast', 'Cast', '46%', { many: castOnSheet }], ['location', 'Location', '40%', { one: locsOnSheet }]],
+          () => ({ scene: '', set: '', dn: 'D', pages: '', cast: '', location: locsOnSheet()[0] || '' }), 'Add a scene'));
+    },
     cast: () => h('div', {}, dl('dlpeople', people.map((p) => p.name)), addPersonBtn('cast'), rows(S.data.cast, [['pick', 'Pick from People', '96%', 'text', 'dlpeople'], ['first', 'First name', '40%'], ['mi', 'MI', '12%'], ['last', 'Last name', '40%'], ['character', 'Character', '46%'], ['status', 'Status (W, SW, SWF)', '26%'], ['call', 'Call', '30%', 'time'], ['phone', 'Phone', '46%']], () => ({ first: '', mi: '', last: '', character: '', status: 'W', call: '', phone: '' }), 'Add a person', fillPerson)),
     crew: () => h('div', {}, dl('dlpeople', people.map((p) => p.name)), addPersonBtn('crew'), rows(S.data.crew, [['pick', 'Pick from People', '96%', 'text', 'dlpeople'], ['first', 'First name', '40%'], ['mi', 'MI', '12%'], ['last', 'Last name', '40%'], ['position', 'Job', '46%'], ['dept', 'Department', '46%'], ['call', 'Call', '30%', 'time'], ['phone', 'Phone', '46%']], () => ({ first: '', mi: '', last: '', position: '', dept: '', call: '', phone: '' }), 'Add a person', fillPerson)),
     notes: () => h('div', {}, field('Notes for everyone', h('textarea', { rows: 12, placeholder: 'Lunch, parking, weather plans, reminders.', onInput: (e) => { S.data.notes = e.target.value; changed(); } }, S.data.notes || ''))),

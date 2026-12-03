@@ -521,3 +521,7 @@ input,select,textarea{padding:var(--pad-input)}
 /* boxes that are sized on purpose and must not be re-padded */
 .lrow input[type=checkbox],.r input[type=checkbox],.l3 .payin,.l3 .paysel,.cpb,.qdot,.helpdot{padding:revert}
 .l3 .payin{padding:4px 7px}.l3 .paysel{padding:4px 4px}
+.rrow .pickwrap{display:flex;align-items:center;gap:4px;min-width:0}
+.rrow .pickwrap input{flex:1;min-width:0;width:auto}
+.rrow .pickbtn{flex:none;width:26px;height:26px;padding:0;border:1px solid var(--line);border-radius:5px;background:var(--deep);color:var(--mute);font-size:12px;cursor:pointer}
+.rrow .pickbtn:hover{border-color:var(--accent);color:var(--red)}
