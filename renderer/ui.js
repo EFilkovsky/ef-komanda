@@ -128,19 +128,15 @@ const CHECK = {
   email: (v) => (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v) ? '' : 'That email does not look right. Use a form like name@site.com.'),
 };
 // Money boxes read $0.00 when empty, carry the $ while you type, and tidy themselves to
-// $1,250.00 when you leave. Clicking into one that says $0.00 leaves just the $ so you
-// can type straight away. Clicking into one that already has money in it SELECTS the
-// number instead of wiping it: typing still replaces it, but clicking in to check a
-// figure and clicking out again does not quietly set it to nothing.
+// $1,250.00 when you leave. Clicking into one clears the number and leaves the $, so you
+// can type straight away; clicking out with nothing typed, or only spaces, puts it back
+// to $0.00 rather than restoring what was there.
 function bindMoney(inp) {
   inp.dataset.kind = 'money'; inp.spellcheck = false; inp.inputMode = 'decimal';
   const digits = () => inp.value.replace(/[^0-9.]/g, '');
   const num = () => { const n = Number(digits()); return Number.isFinite(n) ? n : 0; };
   const tidy = () => { inp.value = '$' + num().toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-  inp.addEventListener('focus', () => {
-    if (num() === 0) { inp.value = '$'; setTimeout(() => inp.setSelectionRange(1, 1), 0); }
-    else setTimeout(() => inp.setSelectionRange(1, inp.value.length), 0);
-  });
+  inp.addEventListener('focus', () => { inp.value = '$'; setTimeout(() => inp.setSelectionRange(1, 1), 0); });
   inp.addEventListener('input', () => {
     let t = digits();
     const i = t.indexOf('.');

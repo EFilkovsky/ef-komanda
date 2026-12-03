@@ -302,10 +302,37 @@ function decorateHistory(h, withPay) {
   return out;
 }
 
+// What a row is paid before anyone sets it, in the order a person would guess.
+//
+// What someone was paid last time on this production, for this job, is almost always
+// what they are paid the next day of it. So that comes first. Then the same job on
+// their last production, then the usual rate on their profile. An odd day that pays
+// differently is set on the Pay tab and only affects that row.
 function payFromRate(h) {
-  // default pay for a history row = the job's usual rate in the person's profile
-  if (!state.dk || !h.jobId) return {};
-  const pf = core.getProfile(h.personId) || {}; return (pf.rates || {})[h.jobId] || {};
+  if (!state.dk) return {};
+  const used = (rows) => {
+    for (const r of rows) {
+      if (r.id === h.id) continue;
+      const pay = core.getPriv(r.id, 'pay');
+      if (pay && Number(pay.amount)) return pay;
+    }
+    return null;
+  };
+  const sameJob = (r) => (h.jobId ? r.job_id === h.jobId : r.position === h.position && r.dept === h.dept);
+
+  if (h.personId && h.productionId) {
+    const here = q('SELECT id, job_id, dept, position FROM history WHERE person_id=? AND production_id=? ORDER BY rowid DESC', h.personId, h.productionId);
+    const hit = used(here.filter(sameJob));
+    if (hit) return hit;
+  }
+  if (h.personId) {
+    const anywhere = q('SELECT id, job_id, dept, position FROM history WHERE person_id=? ORDER BY rowid DESC LIMIT 40', h.personId);
+    const hit = used(anywhere.filter(sameJob));
+    if (hit) return hit;
+  }
+  if (!h.jobId) return {};
+  const pf = core.getProfile(h.personId) || {};
+  return (pf.rates || {})[h.jobId] || {};
 }
 function costOf(h) {
   const pay = (h.pay && Object.keys(h.pay).length ? h.pay : payFromRate(h)) || {};
