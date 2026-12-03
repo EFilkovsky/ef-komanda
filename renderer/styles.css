@@ -548,3 +548,18 @@ input,select,textarea{padding:var(--pad-input)}
 .crmode button.on{background:var(--accent);border-color:var(--accent)}
 .crmode button.on b,.crmode button.on span{color:#fff}
 .crmode button.on span{opacity:.85}
+
+/* Cast and crew list: drag to rearrange, by the handle on the left */
+.cgrp,.crow{position:relative}
+.grab{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:22px;
+  margin-right:2px;color:var(--dim);cursor:grab;border-radius:4px;opacity:.55;transition:opacity .12s,color .12s}
+.grab:hover{opacity:1;color:var(--txt);background:var(--row)}
+.grab:active{cursor:grabbing}
+.cgrp h4 .grab{color:var(--soft)}
+.crow.dragging,.cgrp.dragging{opacity:.4}
+/* Where it will land: a line above or below, or the whole department lit up to take someone new. */
+.crow.dropup::before,.crow.dropdn::after,.cgrp.dropup::before,.cgrp.dropdn::after{
+  content:'';position:absolute;left:0;right:0;height:2px;background:var(--accent);z-index:2;pointer-events:none}
+.crow.dropup::before,.cgrp.dropup::before{top:-1px}
+.crow.dropdn::after,.cgrp.dropdn::after{bottom:-1px}
+.cgrp.dropin{outline:2px dashed var(--accent);outline-offset:2px;border-radius:4px}

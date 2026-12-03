@@ -60,14 +60,36 @@ function lines(prodId) {
   });
 }
 
+// Everything the project remembers about its credits lives in one private record.
+function prefs(prodId) { return (state.dk ? core.getPriv(prodId, 'credits') : null) || {}; }
+function prefsSet(prodId, patch) {
+  if (!state.dk) return { ok: false, error: 'Sign in to keep this order.' };
+  core.setPriv(prodId, 'credits', { ...prefs(prodId), ...patch });
+  return { ok: true };
+}
+
+// The house order, with any department the user has dragged sitting where they put it. Groups they
+// have never touched keep their usual place at the back.
+function groupOrder(prodId) {
+  const mine = (prefs(prodId).groupOrder || []).filter((c) => ORDER.includes(c));
+  return [...mine, ...ORDER.filter((c) => !mine.includes(c))];
+}
+
+// Drag order is kept in the billing number, which cast credits already used. A group nobody has
+// dragged has nothing but zeros in it, so it still comes out A to Z.
+function creditsReorder(prodId, ids) {
+  ids.forEach((id, i) => D.historyUpdate(id, { billing: i + 1 }));
+  return { ok: true };
+}
+function creditsGroupOrder(prodId, names) { return prefsSet(prodId, { groupOrder: names }); }
+
 function imdbList(prodId) {
   const L = lines(prodId); const groups = [];
-  for (const cat of ORDER) {
+  for (const cat of groupOrder(prodId)) {
     let items = L.filter((x) => x.group === cat);
     if (!items.length) continue;
-    if (cat === 'Cast' || cat === 'Self') items = items.sort((a, b) => (a.billing || 999) - (b.billing || 999) || a.name.localeCompare(b.name));
-    else items = items.sort((a, b) => a.name.localeCompare(b.name) || a.title.localeCompare(b.title));
-    groups.push({ name: cat, ordered: cat === 'Cast' || cat === 'Self' || cat === 'Writers', items });
+    items = items.sort((a, b) => (a.billing || 999) - (b.billing || 999) || a.name.localeCompare(b.name) || a.title.localeCompare(b.title));
+    groups.push({ name: cat, ordered: cat === 'Cast' || cat === 'Self' || cat === 'Writers', manual: items.some((i) => i.billing > 0), items });
   }
   const left = L.filter((x) => !x.include).length; const check = L.filter((x) => x.check && x.include).length;
   const people = new Set(L.filter((x) => x.include).map((x) => x.personId)).size;
@@ -105,10 +127,26 @@ function defaultCards(prodId) {
   const places = proj.places; if (places.length) cards.push({ id: uidc(), type: 'places', title: 'Location thanks', include: true });
   return cards;
 }
+// The roll and the cast-and-crew list are the same credits seen two ways, so the roll follows the
+// list: departments appear in the order the list has them, a department that gains its first person
+// gets a card, and one that loses its last person loses its card. Anything the user set on a card -
+// its wording, whether it is in - is kept and reused.
+function syncCards(prodId, saved, g) {
+  const live = g.groups.map((x) => x.name);
+  const isGrp = (c) => c.type === 'group' || c.type === 'cast';
+  const before = []; const after = []; let seen = false;
+  for (const c of saved) { if (isGrp(c)) { seen = true; continue; } (seen ? after : before).push(c); }
+  const old = new Map(saved.filter(isGrp).map((c) => [c.type === 'cast' ? 'Cast' : c.group, c]));
+  const mid = live.map((name) => old.get(name)
+    || (name === 'Cast' ? { id: uidc(), type: 'cast', title: 'Cast', include: true }
+      : { id: uidc(), type: 'group', group: name, title: CARD_TITLE[name] || name, include: true }));
+  return [...before, ...mid, ...after];
+}
+
 function rollGet(prodId) {
   const saved = state.dk ? core.getPriv(prodId, 'credits') : {};
-  const cards = (saved.cards && saved.cards.length) ? saved.cards : defaultCards(prodId);
   const g = imdbList(prodId);
+  const cards = (saved.cards && saved.cards.length) ? syncCards(prodId, saved.cards, g) : defaultCards(prodId);
   const proj = D.projectGet(prodId);
   const full = cards.map((c) => {
     let sub = '';
@@ -121,7 +159,7 @@ function rollGet(prodId) {
   });
   return { cards: full, shape: saved.shape || '16:9', style: saved.style || 'cards', roles: saved.roles !== false, safe: saved.safe !== false, project: proj.name, look: saved.look || null, layout: saved.layout || 'center', colors: saved.colors || [] };
 }
-function rollSave(prodId, data) { core.setPriv(prodId, 'credits', { cards: data.cards.map(({ sub, ...c }) => c), shape: data.shape, style: data.style, roles: data.roles, safe: data.safe, look: data.look, layout: data.layout, colors: data.colors }); return { ok: true }; }
+function rollSave(prodId, data) { core.setPriv(prodId, 'credits', { ...prefs(prodId), cards: data.cards.map(({ sub, ...c }) => c), shape: data.shape, style: data.style, roles: data.roles, safe: data.safe, look: data.look, layout: data.layout, colors: data.colors }); return { ok: true }; }
 function rollCardText(prodId, card, roles = true) {
   const g = imdbList(prodId); const proj = D.projectGet(prodId);
   if (card.type === 'title') return [{ big: card.text || proj.name }];
@@ -179,4 +217,4 @@ function otio(prodId, o) {
   const clips = L.map((l) => ({ OTIO_SCHEMA: 'Clip.2', name: lineText(l).slice(0, 60), source_range: { OTIO_SCHEMA: 'TimeRange.1', duration: { OTIO_SCHEMA: 'RationalTime.1', rate: fps, value: Math.round(fps * per) }, start_time: { OTIO_SCHEMA: 'RationalTime.1', rate: fps, value: 0 } }, media_reference: { OTIO_SCHEMA: 'GeneratorReference.1', name: 'Text', generator_kind: 'text', parameters: { text: lineText(l), kind: l.k }, metadata: {} }, metadata: { komanda: { kind: l.k } } }));
   return JSON.stringify({ OTIO_SCHEMA: 'Timeline.1', name: proj.name + ' end credits', global_start_time: null, metadata: {}, tracks: { OTIO_SCHEMA: 'Stack.1', name: 'tracks', metadata: {}, children: [{ OTIO_SCHEMA: 'Track.1', name: 'Credits', kind: 'Video', metadata: {}, children: clips }] } }, null, 2);
 }
-module.exports = { flat, fcpxml, otio, lineText, ORDER, mapJob, mapSet, imdbTitle, imdbList, imdbText, rollGet, rollSave, rollText, rollCardText, creditsHtml, defaultCards };
+module.exports = { flat, fcpxml, otio, lineText, ORDER, mapJob, mapSet, imdbTitle, imdbList, imdbText, rollGet, rollSave, rollText, rollCardText, creditsHtml, defaultCards, creditsReorder, creditsGroupOrder };

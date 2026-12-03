@@ -95,6 +95,10 @@ function copyText(t) { navigator.clipboard.writeText(t).then(() => toast('Copied
 const SV = (d, w = 15) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('viewBox', '0 0 24 24'); e.setAttribute('width', w); e.setAttribute('height', w); e.setAttribute('fill', 'none'); e.setAttribute('stroke', 'currentColor'); e.setAttribute('stroke-width', '2'); e.setAttribute('stroke-linecap', 'round'); e.setAttribute('stroke-linejoin', 'round'); e.innerHTML = d; return e; };
 const trashSvg = () => SV('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/>');
 const editSvg = () => SV('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>');
+// The six-dot grab handle people know from every other list they have dragged.
+const gripSvg = () => SV('<circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/>', 16);
+// A value going into a CSS attribute selector, so a name with a quote in it cannot break it.
+const cssq = (v) => String(v == null ? '' : v).replace(/["\\]/g, '\\$&');
 const eyeSvg = () => SV('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>', 16);
 const eyeOffSvg = () => SV('<path d="M17.9 17.9A10.9 10.9 0 0112 20C5 20 1 12 1 12a18.5 18.5 0 015.1-5.9M9.9 4.2A9.9 9.9 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/>', 16);
 const iconBtn = (kind, title, onClick) => h('button', { class: 'trash ' + (kind === 'edit' ? 'edit' : ''), title, onClick }, kind === 'edit' ? editSvg() : trashSvg());

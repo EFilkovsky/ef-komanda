@@ -302,13 +302,119 @@ async function creditsTab(id, P, { only } = {}) {
       ...(g.check ? [[g.check, g.check === 1 ? 'title to check' : 'titles to check']] : []),
       [g.groups.length, 'of ' + g.categories.length + ' groups used']]);
     const sel = (hid, cur, cats) => h('select', { style: { width: '190px', padding: '4px 6px', fontSize: '12px' }, onChange: async (e) => { await api('creditSet', hid, { creditGroup: e.target.value }); draw(); } }, cats.map((c) => h('option', { value: c, selected: c === cur ? true : null }, c)));
+
+    // --- dragging ---------------------------------------------------------
+    // Everything on this screen can be rearranged by the handle on its left: a person within a
+    // department, a person into another department, or a whole department up or down the list.
+    // The order is kept, so the roll and the saved lists come out the way you left them.
+    let drag = null;                       // { kind: 'row' | 'group', ... }
+    const clearMarks = () => body.querySelectorAll('.dropup,.dropdn,.dropin').forEach((e) => e.classList.remove('dropup', 'dropdn', 'dropin'));
+
+    async function commitRows(groupName) {
+      const box = body.querySelector(`.cgrp[data-g="${cssq(groupName)}"]`); if (!box) return;
+      const ids = [...box.querySelectorAll('.crow')].map((r) => r.dataset.hid);
+      await api('creditsReorder', id, ids);
+    }
+    async function commitGroups() {
+      const names = [...body.querySelectorAll('.cgrp')].map((b) => b.dataset.g);
+      const r = await api('creditsGroupOrder', id, names);
+      if (r && r.ok === false) toast(r.error || 'Could not keep that order.');
+    }
+
+    function rowDrag(row, item, groupName) {
+      const grab = h('span', { class: 'grab', title: 'Drag to move', draggable: 'true' }, gripSvg());
+      grab.addEventListener('dragstart', (e) => {
+        drag = { kind: 'row', hid: item.historyId, from: groupName };
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', item.historyId); e.dataTransfer.setDragImage(row, 16, 14); } catch (err) {}
+        row.classList.add('dragging');
+      });
+      grab.addEventListener('dragend', () => { row.classList.remove('dragging'); clearMarks(); drag = null; });
+      row.addEventListener('dragover', (e) => {
+        if (!drag || drag.kind !== 'row') return;
+        e.preventDefault(); e.stopPropagation(); clearMarks();
+        const b = row.getBoundingClientRect();
+        row.classList.add(e.clientY < b.top + b.height / 2 ? 'dropup' : 'dropdn');
+      });
+      row.addEventListener('drop', async (e) => {
+        if (!drag || drag.kind !== 'row') return;
+        e.preventDefault(); e.stopPropagation();
+        const moving = body.querySelector(`.crow[data-hid="${cssq(drag.hid)}"]`); clearMarks();
+        if (!moving || moving === row) return;
+        const b = row.getBoundingClientRect();
+        row.parentNode.insertBefore(moving, e.clientY < b.top + b.height / 2 ? row : row.nextSibling);
+        const to = row.closest('.cgrp').dataset.g;
+        if (to !== drag.from) await api('creditSet', drag.hid, { creditGroup: to });
+        await commitRows(to);
+        draw();
+      });
+      return grab;
+    }
+
+    function groupDrag(box, name, head) {
+      const grab = h('span', { class: 'grab', title: 'Drag to move this whole department', draggable: 'true' }, gripSvg());
+      grab.addEventListener('dragstart', (e) => {
+        drag = { kind: 'group', name };
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', name); e.dataTransfer.setDragImage(head, 16, 14); } catch (err) {}
+        box.classList.add('dragging');
+      });
+      grab.addEventListener('dragend', () => { box.classList.remove('dragging'); clearMarks(); drag = null; });
+      // A whole department dropped on another one changes places with it; a person dropped on a
+      // department heading joins the end of it, which is how you move someone between departments
+      // without aiming at a particular row.
+      box.addEventListener('dragover', (e) => {
+        if (!drag) return;
+        e.preventDefault(); clearMarks();
+        if (drag.kind === 'group') { if (drag.name === name) return;
+          const b = box.getBoundingClientRect(); box.classList.add(e.clientY < b.top + b.height / 2 ? 'dropup' : 'dropdn'); }
+        else if (drag.from !== name) box.classList.add('dropin');
+      });
+      box.addEventListener('drop', async (e) => {
+        if (!drag) return;
+        e.preventDefault(); clearMarks();
+        if (drag.kind === 'group') {
+          if (drag.name === name) return;
+          const moving = body.querySelector(`.cgrp[data-g="${cssq(drag.name)}"]`); if (!moving) return;
+          const b = box.getBoundingClientRect();
+          box.parentNode.insertBefore(moving, e.clientY < b.top + b.height / 2 ? box : box.nextSibling);
+          await commitGroups(); draw(); return;
+        }
+        if (drag.from === name) return;
+        const moving = body.querySelector(`.crow[data-hid="${cssq(drag.hid)}"]`); if (!moving) return;
+        box.append(moving);
+        await api('creditSet', drag.hid, { creditGroup: name });
+        await commitRows(name);
+        draw();
+      });
+      return grab;
+    }
+
+    const groupBoxes = g.groups.map((grp) => {
+      const box = h('div', { class: 'cgrp', 'data-g': grp.name });
+      const head = h('h4', {}, grp.name, h('span', { class: 'hint', style: { textTransform: 'none', letterSpacing: 0 } },
+        grp.manual ? '  in your order' : grp.ordered ? '  in billing order' : '  A to Z'));
+      head.prepend(groupDrag(box, grp.name, head));
+      box.append(head);
+      for (const i of grp.items) {
+        const row = h('div', { class: 'crow' + (i.check ? ' chk' : ''), 'data-hid': i.historyId },
+          h('label', { class: 'cb', title: 'Include in final credits' }, h('input', { type: 'checkbox', checked: i.include ? true : null, onChange: async (e) => { await api('creditSet', i.historyId, { include: e.target.checked }); draw(); } }), 'Include in final credits'),
+          h('b', { class: 'nm' }, i.name),
+          grp.name === 'Cast' || grp.name === 'Self' ? h('input', { placeholder: 'Character', value: i.character, onChange: (e) => api('creditSet', i.historyId, { character: e.target.value }) }) : h('input', { placeholder: 'Job title in credits', value: i.title, onChange: (e) => api('creditSet', i.historyId, { creditTitle: e.target.value }) }),
+          sel(i.historyId, grp.name, g.categories));
+        row.prepend(rowDrag(row, i, grp.name));
+        box.append(row);
+      }
+      return box;
+    });
+
     return h('div', {},
-      h('div', { class: 'hint', style: { marginBottom: '10px' } }, 'This list follows the order and wording IMDb uses. Job titles are written in lowercase. A row with an amber bar is a guess \u2014 pick the right group for it.'), exp('imdb'),
-      g.groups.length ? g.groups.map((grp) => h('div', { class: 'cgrp' }, h('h4', {}, grp.name, h('span', { class: 'hint', style: { textTransform: 'none', letterSpacing: 0 } }, grp.ordered ? '  in billing order' : '  A to Z')),
-        grp.items.map((i) => h('div', { class: 'crow' + (i.check ? ' chk' : '') }, h('label', { class: 'cb', title: 'Include in final credits' }, h('input', { type: 'checkbox', checked: i.include ? true : null, onChange: async (e) => { await api('creditSet', i.historyId, { include: e.target.checked }); draw(); } }), 'Include in final credits'),
-          h('b', { class: 'nm' }, i.name), grp.name === 'Cast' || grp.name === 'Self' ? h('input', { placeholder: 'Character', value: i.character, onChange: (e) => api('creditSet', i.historyId, { character: e.target.value }) }) : h('input', { placeholder: 'Job title in credits', value: i.title, onChange: (e) => api('creditSet', i.historyId, { creditTitle: e.target.value }) }),
-          sel(i.historyId, grp.name, g.categories))))) : h('div', { class: 'empty' }, 'Add people to this project first.'));
+      h('div', { class: 'hint', style: { marginBottom: '10px' } }, 'This list follows the order and wording IMDb uses. Job titles are written in lowercase. A row with an amber bar is a guess \u2014 pick the right group for it.'),
+      h('div', { class: 'note', style: { marginBottom: '10px' } }, 'Drag the handle on the left to move someone up or down, or onto another department to move them across. The handle next to a department name moves the whole department.'),
+      exp('imdb'),
+      g.groups.length ? groupBoxes : h('div', { class: 'empty' }, 'Add people to this project first.'));
   }
+
   async function rollView() {
     const R = await api('rollGet', id); const save = () => api('rollSave', id, R); let sel = R.cards[0] && R.cards[0].id; let dragId = null;
     const ratios = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:5': [4, 5] };

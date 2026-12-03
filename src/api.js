@@ -53,6 +53,7 @@ function build(ui) {
     lockNow: (forget) => { const r = forget ? core.lock() : core.lockKeepRemember(); return r; },
     // credits
     imdbList: (id) => CR.imdbList(id), imdbText: (id) => CR.imdbText(id), rollGet: (id) => CR.rollGet(id), rollSave: (id, d) => CR.rollSave(id, d), rollText: (id) => CR.rollText(id),
+    creditsReorder: (id, ids) => CR.creditsReorder(id, ids), creditsGroupOrder: (id, names) => CR.creditsGroupOrder(id, names),
     rollCardText: (id, card) => CR.rollCardText(id, card, CR.rollGet(id).roles),
     jobMapSet: (d, p, i) => CR.mapSet(d, p, i),
     imdbTitle: (t) => CR.imdbTitle(t),

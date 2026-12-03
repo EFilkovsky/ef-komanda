@@ -71,3 +71,50 @@ test('jobs with "director" in the name land in the right group', async () => {
   ];
   for (const [dept, pos, want] of cases) assert.strictEqual(C.mapJob(dept, pos).cat, want, `${pos} (${dept})`);
 });
+
+test('the roll follows the list: dragged department order reaches the cards', async () => {
+  const t = await book();
+  const C = require('../src/credits');
+  const names = (cards) => cards.filter((c) => c.type === 'group' || c.type === 'cast')
+    .map((c) => (c.type === 'cast' ? 'Cast' : c.group));
+
+  // Save the roll as it stands, so there is a stored card list to disagree with us later.
+  const first = C.rollGet(t.projectId);
+  C.rollSave(t.projectId, first);
+  const before = names(C.rollGet(t.projectId).cards);
+  assert.ok(before.length > 2, 'the fixture needs a few departments');
+
+  // Drag the last department to the front, the way the list does it.
+  const moved = [before.at(-1), ...before.slice(0, -1)];
+  assert.strictEqual(C.creditsGroupOrder(t.projectId, moved).ok, true);
+
+  assert.deepStrictEqual(names(C.rollGet(t.projectId).cards), moved, 'the roll must reorder with the list');
+  // The title card stays at the top and the thanks stay at the bottom.
+  const cards = C.rollGet(t.projectId).cards;
+  assert.strictEqual(cards[0].type, 'title');
+  assert.strictEqual(cards.at(-1).type, 'places');
+});
+
+test('a department that gains its first person gains a card', async () => {
+  const t = await book();
+  const C = require('../src/credits');
+  C.rollSave(t.projectId, C.rollGet(t.projectId));
+  const has = () => C.rollGet(t.projectId).cards.some((c) => c.group === 'Sound Department');
+  assert.strictEqual(has(), false, 'nobody is in sound yet');
+
+  const id = (await t.api.personSave({ first: 'Ida', last: 'Vance', jobs: [{ dept: 'Sound', position: 'Boom Operator' }] })).id;
+  await t.api.historyAddMany({ personId: id, productionIds: [t.projectId], jobs: [{ dept: 'Sound', position: 'Boom Operator' }] });
+  assert.strictEqual(has(), true, 'the roll must pick up the new department');
+});
+
+test('a manual order inside a department survives, and reaches the roll', async () => {
+  const t = await book();
+  const C = require('../src/credits');
+  const cast = () => C.imdbList(t.projectId).groups.find((g) => g.name === 'Cast').items.map((i) => i.name);
+  const start = cast();
+  assert.ok(start.length >= 1);
+  const ids = C.imdbList(t.projectId).groups.find((g) => g.name === 'Cast').items.map((i) => i.historyId);
+  C.creditsReorder(t.projectId, [...ids].reverse());
+  assert.deepStrictEqual(cast(), [...start].reverse(), 'the order the user set must stick');
+  assert.strictEqual(C.imdbList(t.projectId).groups.find((g) => g.name === 'Cast').manual, true);
+});
