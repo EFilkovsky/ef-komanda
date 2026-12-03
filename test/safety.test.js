@@ -129,3 +129,47 @@ test('a crew name that looks like a formula cannot run when the sheet is opened'
   assert.ok(out.includes('Ada Vance'), 'ordinary names must be left exactly as they are');
   assert.ok(!out.includes("'Ada Vance"), 'an ordinary name must not gain an apostrophe');
 });
+
+test('Redo puts back a change that Undo took away, and the two can pass it back and forth', async () => {
+  const t = await seeded();
+  const before = (await t.api.peopleAll()).length;
+  const id = (await t.api.personSave({ first: 'Rosalind', last: 'Vance' })).id;
+  await t.api.personDelete(id);
+  const gone = (await t.api.peopleAll()).length;
+  assert.strictEqual(gone, before, 'the delete took the person back out');
+
+  assert.strictEqual(t.BK.undoDo().ok, true);
+  assert.strictEqual((await t.api.peopleAll()).length, gone + 1, 'Undo brought the person back');
+  assert.strictEqual(t.BK.redoInfo().ok, true, 'Redo is offered after an Undo');
+
+  assert.strictEqual(t.BK.redoDo().ok, true);
+  assert.strictEqual((await t.api.peopleAll()).length, gone, 'Redo re-applied the delete');
+  assert.strictEqual(t.BK.undoInfo().ok, true, 'Undo is offered again after a Redo');
+
+  assert.strictEqual(t.BK.undoDo().ok, true);
+  assert.strictEqual((await t.api.peopleAll()).length, gone + 1, 'and back again');
+});
+
+test('a fresh change ends the Redo trail, so Redo cannot jump over newer work', async () => {
+  const t = await seeded();
+  const id = (await t.api.personSave({ first: 'Ida', last: 'Okonkwo' })).id;
+  await t.api.personDelete(id);
+  assert.strictEqual(t.BK.undoDo().ok, true);
+  assert.strictEqual(t.BK.redoInfo().ok, true);
+
+  await t.api.personSave({ first: 'Someone', last: 'Else' });
+  assert.strictEqual(t.BK.redoInfo().ok, false, 'Redo is withdrawn once something new happens');
+  assert.match(t.BK.redoDo().error, /not safe any more/i);
+});
+
+test('tidying safety copies never deletes the one Undo or Redo is holding', async () => {
+  const t = await seeded();
+  const id = (await t.api.personSave({ first: 'Marguerite', last: 'Delacroix-Oyelaran' })).id;
+  await t.api.personDelete(id);
+  const held = t.BK.undoInfo();
+  assert.strictEqual(held.ok, true);
+  // Far more snapshots than the six that are normally kept.
+  for (let i = 0; i < 9; i++) t.BK.snapshot();
+  assert.strictEqual(t.BK.undoInfo().ok, true, 'the copy Undo needs survived the tidying');
+  assert.strictEqual(t.BK.undoDo().ok, true, 'and it still works');
+});

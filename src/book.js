@@ -9,6 +9,7 @@ const { state } = core;
 const B = require('./backup');
 const KEEP = 6;
 let undo = null;       // { file, label, writes }
+let redo = null;       // the same, for a change that was just taken back
 let writes = 0;
 const bump = () => { writes++; };
 // Which API calls only read. A write bumps a counter, and when the counter moves Undo is no
@@ -28,7 +29,7 @@ const READS = new Set([
   'showFile', 'showData', 'openUrl', 'openApp', 'printHtml',
   'zoomGet', 'zoomSet', 'fullscreen', 'loginGet', 'loginSet', 'recentAdd', 'recentList',
   'prefGet', 'prefSet', 'setTheme',
-  'undoInfo', 'undoDo', 'tryRemember', 'lock', 'lockNow', 'unlock',
+  'undoInfo', 'undoDo', 'redoInfo', 'redoDo', 'tryRemember', 'lock', 'lockNow', 'unlock',
   'updateInfo', 'updateCheck', 'geocode',
   'projectIcs', 'settingsExport', 'settingsImport', 'quit',
 ]);
@@ -43,7 +44,10 @@ function safeDir() { const d = path.join(state.dir, 'safety copies'); fs.mkdirSy
 function snapshot(label) {
   const f = path.join(safeDir(), 'before-' + new Date().toISOString().replace(/[:.]/g, '-') + '.db');
   state.db.exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`);
-  const all = fs.readdirSync(safeDir()).filter((x) => /^before-.*\.db$/.test(x)).sort();
+  // Undo and Redo each hold on to one of these copies. Tidying away the oldest must never
+  // take one of those two, or taking a change back would delete the very file it needs.
+  const held = new Set([undo && undo.file, redo && redo.file].filter(Boolean).map((x) => path.basename(x)));
+  const all = fs.readdirSync(safeDir()).filter((x) => /^before-.*\.db$/.test(x) && !held.has(x)).sort();
   for (const old of all.slice(0, Math.max(0, all.length - KEEP))) { try { fs.unlinkSync(path.join(safeDir(), old)); } catch { /* in use */ } }
   return f;
 }
@@ -54,16 +58,21 @@ function worthCopy(name) {
   let big = false; try { big = fs.statSync(state.file).size > 30 * 1024 * 1024; } catch { /* ignore */ }
   const now = Date.now(); const rush = now - lastSmall < 3000; lastSmall = now; return !big && !rush;
 }
-function offerUndo(file, label) { undo = { file, label, writes }; }
+function offerUndo(file, label) { undo = { file, label, writes }; redo = null; }
 function undoInfo() { return undo && undo.writes === writes && fs.existsSync(undo.file) ? { ok: true, label: undo.label } : { ok: false }; }
-function undoDo() {
-  const u = undoInfo(); if (!u.ok) return { ok: false, error: 'Something changed after that, so Undo is not safe any more. Open a safety copy from Backups instead.' };
-  if (B.busy()) return { ok: false, error: 'A backup is running right now. Try Undo again in a moment.' };
-  const file = undo.file;
+function redoInfo() { return redo && redo.writes === writes && fs.existsSync(redo.file) ? { ok: true, label: redo.label } : { ok: false }; }
+
+// Put the book back to the state held in `target`, and hand back a copy of where we were
+// standing first, so the move itself can be taken back. That is what lets Undo and Redo
+// pass the book between them instead of Undo being a one-way door.
+function swap(target, word) {
+  if (B.busy()) return { ok: false, error: `A backup is running right now. Try ${word} again in a moment.` };
+  let here = null; try { here = snapshot(); } catch { here = null; }
+  if (!fs.existsSync(target.file)) return { ok: false, error: `That safety copy is no longer there, so ${word} is not possible. Open a safety copy from Backups instead.` };
   try { state.db.pragma('wal_checkpoint(TRUNCATE)'); } catch { /* ignore */ }
   // Same rename-into-place as a restore: never leave the book half written.
   const tmp = state.file + '.undoing';
-  fs.copyFileSync(file, tmp);
+  fs.copyFileSync(target.file, tmp);
   state.db.close();
   try {
     for (const x of ['-wal', '-shm']) { try { fs.unlinkSync(state.file + x); } catch { /* none */ } }
@@ -71,12 +80,33 @@ function undoDo() {
   } catch (e) {
     try { fs.unlinkSync(tmp); } catch { /* none */ }
     const back = D.open(state.dir); state.db = back.db; if (state.dk) core.loadCache();
-    return { ok: false, error: 'Undo could not be finished, so nothing was changed. ' + e.message };
+    return { ok: false, error: `${word[0].toUpperCase()}${word.slice(1)} could not be finished, so nothing was changed. ` + e.message };
   }
   const o = D.open(state.dir); state.db = o.db; if (state.dk) core.loadCache();
-  const label = undo.label; undo = null; writes++;
-  return { ok: true, label };
+  writes++;
+  return { ok: true, label: target.label, here };
 }
+function undoDo() {
+  const u = undoInfo(); if (!u.ok) return { ok: false, error: 'Something changed after that, so Undo is not safe any more. Open a safety copy from Backups instead.' };
+  const was = undo;
+  const r = swap(was, 'undo');
+  if (!r.ok) return r;
+  undo = null;
+  // Where we stood a moment ago becomes what Redo puts back.
+  redo = r.here ? { file: r.here, label: was.label, writes } : null;
+  return { ok: true, label: r.label };
+}
+function redoDo() {
+  const u = redoInfo(); if (!u.ok) return { ok: false, error: 'Something changed after that, so Redo is not safe any more. Open a safety copy from Backups instead.' };
+  const was = redo;
+  const r = swap(was, 'redo');
+  if (!r.ok) return r;
+  redo = null;
+  // And the other way round, so the two can be pressed back and forth.
+  undo = r.here ? { file: r.here, label: was.label, writes } : null;
+  return { ok: true, label: r.label };
+}
+
 
 // Move the book: copy, check the copy, then point every EF app at it. The old file stays.
 function moveTo(folder) {
@@ -101,4 +131,4 @@ function useFolder(folder) {
   if (!folder || !fs.existsSync(path.join(folder, 'ef-tools.db'))) return { ok: false, error: 'There is no EF book in that folder.' };
   D.pointerWrite(folder); return { ok: true, to: folder, relaunch: true };
 }
-module.exports = { worthCopy, snapshot, offerUndo, undoInfo, undoDo, moveTo, useFolder, bump, isRead };
+module.exports = { worthCopy, snapshot, offerUndo, undoInfo, undoDo, redoInfo, redoDo, moveTo, useFolder, bump, isRead };

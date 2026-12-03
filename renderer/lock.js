@@ -14,13 +14,13 @@ const SETUP_STEPS = ['Password', 'Recovery key', 'Backups', 'Bring people in'];
 function showSetup(step = 0, ctx = {}) {
   let pane;
   if (step === 0) {
-    const p1 = h('input', { type: 'password', placeholder: 'Type a password', autofocus: true }), p2 = h('input', { type: 'password', placeholder: 'Type it again' }); const m = strengthMeter(); const e = h('div', { class: 'err' });
+    const p1 = h('input', { type: 'password', placeholder: 'Type a password', autocomplete: 'new-password', autofocus: true }), p2 = h('input', { type: 'password', placeholder: 'Type it again', autocomplete: 'new-password' }); const m = strengthMeter(); const e = h('div', { class: 'err' });
     p1.addEventListener('input', () => m.set(p1.value));
     const go = async () => { e.textContent = ''; if (p1.value !== p2.value) { p2.classList.add('bad'); e.textContent = 'The two passwords do not match.'; return; }
       const r = await api('setupPassword', p1.value); if (!r.ok) { e.textContent = r.error; return; } showSetup(1, { rk: r.recoveryKey }); };
     pane = h('div', { class: 'pane' }, h('div', { class: 'eye' }, 'Step 1 of 4'), h('h2', {}, 'Make a password'),
       h('p', { class: 'sub' }, 'This locks your private notes, pay and backups. Three or four words in a row works well.'),
-      h('div', { class: 'f' }, h('label', {}, 'Password'), p1), m.el, h('div', { class: 'f' }, h('label', {}, 'Password again'), p2), e,
+      h('div', { class: 'f' }, h('label', {}, 'Password'), pwField(p1)), m.el, h('div', { class: 'f' }, h('label', {}, 'Password again'), pwField(p2)), e,
       h('div', { class: 'note' }, 'There is no server, so nobody can reset this for you. The next step gives you a recovery key.'),
       h('div', { class: 'btns' }, h('button', { class: 'go', onClick: go }, 'Next'),
         h('a', { class: 'lnk', onClick: async () => { if (await confirmBox('Skip the password?', 'Names, phones and emails still work. Pay, private notes and locked backups need a password. You can make one later in Settings.', 'Skip for now', 'Go back')) { await api('skipPassword'); start(); } } }, 'Skip for now')));
@@ -52,21 +52,21 @@ function printKey(rk) {
   api('printHtml', `<html><body style="font:16px Arial,sans-serif;padding:30px"><h2>EF Komanda recovery key</h2><p style="font:22px 'Courier New',monospace;letter-spacing:1px;word-break:break-all">${rk}</p><p>${RK_WORDS}</p><p>Keep this page somewhere safe.</p></body></html>`, 'Print recovery key');
 }
 function showUnlock() {
-  const pw = h('input', { type: 'password', placeholder: 'Password', autofocus: true }); const e = h('div', { class: 'err' });
+  const pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password', autofocus: true }); const e = h('div', { class: 'err' });
   const rem = h('select', {}, [['session', 'Until I close Komanda'], ['7', 'For 7 days'], ['30', 'For 30 days'], ['forever', 'Until I lock it myself'], ['none', 'No, ask every time']].map(([v, t]) => h('option', { value: v }, t)));
   const go = async () => { e.textContent = ''; const r = await api('unlock', pw.value, { days: rem.value }); if (!r.ok) { pw.classList.add('bad'); e.textContent = r.error; return; } start(); };
   pw.addEventListener('keydown', (ev) => ev.key === 'Enter' && go());
   mount(h('div', { class: 'center' }, h('div', { class: 'unlock' }, h('img', { src: 'logo.png' }), h('h2', {}, 'Welcome back'), h('p', { class: 'sub' }, 'Type your password to open EF Komanda.'),
-    h('div', { class: 'f' }, pw), e, h('div', { class: 'f' }, h('label', {}, 'Stay signed in?'), rem),
+    h('div', { class: 'f' }, pwField(pw)), e, h('div', { class: 'f' }, h('label', {}, 'Stay signed in?'), rem),
     h('div', { class: 'btns' }, h('button', { class: 'go', onClick: go }, 'Open'), h('a', { class: 'lnk', onClick: showForgot }, 'Forgot my password'),
       h('span', { class: 'sp' }), h('a', { class: 'lnk', onClick: async () => { await api('skipPassword'); start(); } }, 'Open without it')),
     h('div', { class: 'hint', style: { marginTop: '10px' } }, 'Without the password you can see names, phones and emails. Pay and private notes stay hidden.'))));
 }
 function showForgot() {
-  const k = h('input', { placeholder: 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX' }); const p1 = h('input', { type: 'password', placeholder: 'New password' }); const m = strengthMeter(); const e = h('div', { class: 'err' });
+  const k = h('input', { placeholder: 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX' }); const p1 = h('input', { type: 'password', placeholder: 'New password', autocomplete: 'new-password' }); const m = strengthMeter(); const e = h('div', { class: 'err' });
   p1.addEventListener('input', () => m.set(p1.value));
   mount(h('div', { class: 'center' }, h('div', { class: 'unlock', style: { width: 'min(520px,100%)' } }, h('h2', {}, 'Use your recovery key'), h('p', { class: 'sub' }, 'Type the key you saved, then pick a new password.'),
-    h('div', { class: 'f' }, h('label', {}, 'Recovery key'), k), h('div', { class: 'f' }, h('label', {}, 'New password'), p1), m.el, e,
+    h('div', { class: 'f' }, h('label', {}, 'Recovery key'), k), h('div', { class: 'f' }, h('label', {}, 'New password'), pwField(p1)), m.el, e,
     h('div', { class: 'note' }, RK_WORDS),
     h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { const r = await api('recover', k.value, p1.value); if (!r.ok) { e.textContent = r.error; return; }
       await need(r); showNewKey(r.recoveryKey); } }, 'Open'), h('a', { class: 'lnk', onClick: showUnlock }, 'Back')))));

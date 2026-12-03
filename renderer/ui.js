@@ -5,11 +5,28 @@ const K = { status: null, page: 'people', param: null, theme: 'eyal' };
 // Big changes get a copy of the whole book first. After one, Undo is offered (toast for the big ones, Ctrl+Z for all).
 const UNDO_LOUD = new Set(['peopleBulk', 'projectsBulk', 'locationsBulk', 'mergeMany', 'merge', 'personDelete', 'locationDelete', 'eraseEverything']);
 const UNDO_QUIET = new Set(['personSave', 'personArchive']);
-async function doUndo() { const r = await window.komanda.call('undoDo'); K.undo = null; if (r && r.ok) { toast('Undone.'); go(K.page, K.param); } else toast((r && r.error) || 'Could not undo.', 6000); }
+async function doUndo() {
+  const r = await window.komanda.call('undoDo'); K.undo = null;
+  if (!(r && r.ok)) return toast((r && r.error) || 'Could not undo.', 6000);
+  // Offer the way back, so Undo is not a one-way door.
+  const u = await window.komanda.call('redoInfo');
+  if (u && u.ok) { K.redo = { run: doRedo, at: Date.now() }; toast('Undone. You can put ' + u.label + ' back.', 9000, { label: 'Redo', run: doRedo }); }
+  else toast('Undone.');
+  go(K.page, K.param);
+}
+async function doRedo() {
+  const r = await window.komanda.call('redoDo'); K.redo = null;
+  if (!(r && r.ok)) return toast((r && r.error) || 'Could not redo.', 6000);
+  const u = await window.komanda.call('undoInfo');
+  if (u && u.ok) { K.undo = { run: doUndo, at: Date.now() }; toast('Put back. You can undo ' + u.label + ' again.', 9000, { label: 'Undo', run: doUndo }); }
+  else toast('Put back.');
+  go(K.page, K.param);
+}
 const api = async (name, ...a) => {
   const r = await window.komanda.call(name, ...a);
   if ((UNDO_LOUD.has(name) || UNDO_QUIET.has(name)) && !(r && r.ok === false)) {
     const u = await window.komanda.call('undoInfo');
+    K.redo = null;
     if (u && u.ok) { K.undo = { run: doUndo, at: Date.now() }; if (UNDO_LOUD.has(name)) setTimeout(() => toast('Changed. You can undo ' + u.label + '.', 9000, { label: 'Undo', run: doUndo }), 200); }
   }
   return r;
@@ -27,6 +44,25 @@ function h(tag, props, ...kids) {
   return el;
 }
 const $ = (s, r = document) => r.querySelector(s);
+// A password box you can look at. Long passwords get mistyped, and when every character is a
+// dot there is no way to see which one went wrong. `inp` keeps its identity, so callers go on
+// reading inp.value exactly as before. Named pwField, not pwBox: the Settings screen already
+// has a container of its own called pwBox, and a clash there would shadow this quietly.
+// eyeSvg/eyeOffSvg sit further down this file; both are only called while a screen is drawing.
+function pwField(inp, opts = {}) {
+  const btn = h('button', { type: 'button', class: 'pweye' });
+  const sync = () => {
+    const shown = inp.type !== 'password';
+    btn.replaceChildren(shown ? eyeOffSvg() : eyeSvg());
+    const t = shown ? 'Hide the password' : 'Show the password';
+    btn.title = t; btn.setAttribute('aria-label', t);
+  };
+  btn.addEventListener('click', () => { inp.type = inp.type === 'password' ? 'text' : 'password'; sync(); inp.focus(); });
+  sync();
+  const wrap = h('div', { class: 'pwwrap', style: opts.width ? { width: opts.width } : (opts.style || null) }, inp, btn);
+  wrap.syncEye = sync;   // for screens that flip the box to plain text themselves
+  return wrap;
+}
 // A <datalist> of suggestions for an input's list= attribute. Used by several screens.
 const dl = (id, items) => h('datalist', { id }, (items || []).map((t) => h('option', { value: t })));
 // replaceChildren prints a null as the word "null", where h() quietly skips it. Anywhere a

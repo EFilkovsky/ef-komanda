@@ -190,6 +190,7 @@ function build(ui) {
     },
     // where the book lives, and Undo
     undoInfo: () => BK.undoInfo(), undoDo: () => BK.undoDo(),
+    redoInfo: () => BK.redoInfo(), redoDo: () => BK.redoDo(),
     bookMove: async () => { const dir = await ui.pickFolder(); if (!dir) return { ok: false, cancelled: true }; const r = BK.moveTo(dir); if (r.ok) setTimeout(() => ui.relaunch(), 1200); return r; },
     bookUse: async () => { const dir = await ui.pickFolder(); if (!dir) return { ok: false, cancelled: true }; const r = BK.useFolder(dir); if (r.ok) setTimeout(() => ui.relaunch(), 1200); return r; },
     // apps and about

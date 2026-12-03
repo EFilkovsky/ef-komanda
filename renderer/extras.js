@@ -140,7 +140,9 @@ document.addEventListener('keydown', (e) => {
   else if (c && e.key.toLowerCase() === 'n') { e.preventDefault(); go('person', 'new'); }
   else if (c && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSide(); }
   else if (c && e.key.toLowerCase() === 'f') { const s = $('.page .top input'); if (s) { e.preventDefault(); s.focus(); s.select(); } }
-  else if (c && e.key.toLowerCase() === 'z' && !typing && K.undo && Date.now() - K.undo.at < 60000) { e.preventDefault(); const u = K.undo; K.undo = null; u.run(); }
+  else if (c && e.shiftKey && e.key.toLowerCase() === 'z' && !typing && K.redo && Date.now() - K.redo.at < 60000) { e.preventDefault(); const r = K.redo; K.redo = null; r.run(); }
+  else if (c && e.key.toLowerCase() === 'y' && !typing && K.redo && Date.now() - K.redo.at < 60000) { e.preventDefault(); const r = K.redo; K.redo = null; r.run(); }
+  else if (c && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing && K.undo && Date.now() - K.undo.at < 60000) { e.preventDefault(); const u = K.undo; K.undo = null; u.run(); }
   else if (!typing && !c && e.key === '/') { const s = $('.page .top input'); if (s) { e.preventDefault(); s.focus(); } }
   else if (!typing && !c && e.key === '?') { e.preventDefault(); shortcutsSheet(); }
 });
