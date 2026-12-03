@@ -175,6 +175,13 @@ async function pageMakeCredits() {
       h('div', { class: 'note', style: { marginTop: '10px' } }, 'Premiere (.xml) and Avid (.aaf) files are not made yet. These files have not been tested in every editor.'),
       h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { o.look = S.look; const r = await api('creditsEditor', proj.id, o); if (r.ok) { toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + '.'); m(); } } }, 'Save the files'))));
   }
-  setTimeout(() => { fit(); sync(); }, 30); new ResizeObserver(() => { fit(); }).observe(stage);
+  // A roll starts below the frame, so time zero is a black rectangle. That is right for the film
+  // and wrong for a first look at the design, so open on the first thing that is actually on screen.
+  function parkAtFirstLine() {
+    draw(); if (!lay || !lay.items.length || !total) return;
+    const H = SHAPES[S.shape][1];
+    S.t = Math.max(0, Math.min(0.3, (H * 0.68 + lay.items[0].y) / total));
+  }
+  setTimeout(() => { fit(); parkAtFirstLine(); sync(); }, 30); new ResizeObserver(() => { fit(); }).observe(stage);
   return page;
 }

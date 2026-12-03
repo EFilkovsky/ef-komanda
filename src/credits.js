@@ -6,9 +6,15 @@ const { state } = core;
 const ORDER = ['Directors','Writers','Cast','Self','Producers','Composers','Cinematographers','Editors','Casting Directors','Production Designers','Art Directors','Set Decorators','Costume Designers','Makeup Department','Production Managers','Assistant Directors','Art Department','Sound Department','Special Effects','Visual Effects Department','Stunts','Camera and Electrical Department','Casting Department','Costume and Wardrobe Department','Editorial Department','Location Managers','Music Department','Script and Continuity Department','Transportation Department',
   'Accessibility','Animation Department','Choreography','Color Department','Craft Services','Dancers','Health and Safety Department','Intimacy Coordination','Legal Department','Performance and Motion Capture','Production Department','Production Finance and Accounting','Property Department','Publicity','Puppetry','Additional Crew','Thanks'];
 const RULES = [
-  [/director of photography|cinematograph|\bdp\b|\bdop\b/, 'Cinematographers'], [/\bdirector\b(?!.*(art|photo))/, 'Directors'], [/writer|screenplay/, 'Writers'], [/producer/, 'Producers'],
-  [/composer/, 'Composers'], [/editor/, 'Editors'], [/art director/, 'Art Directors'], [/production designer/, 'Production Designers'], [/set decorator/, 'Set Decorators'],
-  [/assistant director|\b[12]st ad\b|\b2nd ad\b|\bad\b|second unit/, 'Assistant Directors'], [/casting director/, 'Casting Directors'], [/casting/, 'Casting Department'],
+  // Every job with the word "director" in it has to be settled before the bare rule below, or a
+  // 1st assistant director ends up credited as the director of the film.
+  [/director of photography|cinematograph|\bdp\b|\bdop\b/, 'Cinematographers'],
+  [/art director/, 'Art Directors'], [/casting director/, 'Casting Directors'],
+  [/assistant director|\b[12]st ad\b|\b2nd ad\b|\bad\b|second unit/, 'Assistant Directors'],
+  [/music director|musical director/, 'Music Department'], [/stunt/, 'Stunts'],
+  [/\bdirector\b/, 'Directors'], [/writer|screenplay/, 'Writers'], [/producer/, 'Producers'],
+  [/composer/, 'Composers'], [/editor/, 'Editors'], [/production designer/, 'Production Designers'], [/set decorator/, 'Set Decorators'],
+  [/casting/, 'Casting Department'],
   [/camera|\bac\b|1st ac|2nd ac|dit|digital imaging|gaffer|electric|grip|best boy|steadicam|lighting|dolly/, 'Camera and Electrical Department'],
   [/costume designer/, 'Costume Designers'], [/costume|wardrobe/, 'Costume and Wardrobe Department'], [/craft|catering/, 'Craft Services'], [/makeup|hair/, 'Makeup Department'],
   [/sound|boom|mixer|foley/, 'Sound Department'], [/script|continuity/, 'Script and Continuity Department'], [/prop/, 'Property Department'], [/art department|art\b|set dress|scenic/, 'Art Department'],

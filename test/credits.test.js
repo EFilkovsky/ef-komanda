@@ -48,3 +48,26 @@ test('each group card gets a readable title, and the thanks card comes last', as
   assert.strictEqual(byGroup.Cinematographers, 'Director of Photography');
   assert.strictEqual(cards.at(-1).type, 'places', 'the location thanks close the roll');
 });
+
+test('jobs with "director" in the name land in the right group', async () => {
+  await seeded();
+  const C = require('../src/credits');
+  const cases = [
+    ['Directing', 'Director', 'Directors'],
+    ['Directing', '1st Assistant Director', 'Assistant Directors'],
+    ['Directing', '2nd Assistant Director', 'Assistant Directors'],
+    ['Directing', 'Second Unit Director', 'Assistant Directors'],
+    ['Casting', 'Casting Director', 'Casting Directors'],
+    ['Art', 'Art Director', 'Art Directors'],
+    ['Camera', 'Director of Photography', 'Cinematographers'],
+    ['Music', 'Music Director', 'Music Department'],
+    ['Stunts', 'Stunt Coordinator', 'Stunts'],
+    ['Production', 'Line Producer', 'Producers'],              // credited under Produced by, as IMDb has it
+    ['Production', 'Unit Production Manager', 'Production Managers'],
+    ['Art', 'Production Designer', 'Production Designers'],
+    ['Electric', 'Gaffer', 'Camera and Electrical Department'],
+    ['Post', 'Editor', 'Editors'],
+    ['Writing', 'Writer', 'Writers'],
+  ];
+  for (const [dept, pos, want] of cases) assert.strictEqual(C.mapJob(dept, pos).cat, want, `${pos} (${dept})`);
+});
