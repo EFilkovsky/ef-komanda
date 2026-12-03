@@ -10,7 +10,7 @@ const lat2y = (lat, z) => {
 
 // One map, however many pins. The detail page passes a single point; Locations passes the
 // whole book. Everything below works the same either way.
-function slippyMap({ pins = [], zoom = 15, height = 320, onPick = null, fill = false }) {
+function slippyMap({ pins = [], zoom = 15, height = 320, onPick = null, fill = false, onMoved = null }) {
   let z = zoom;
   let marks = pins.slice();
   const first = marks.find((m) => m.selected) || marks[0] || { lat: 0, lon: 0 };
@@ -75,7 +75,7 @@ function slippyMap({ pins = [], zoom = 15, height = 320, onPick = null, fill = f
     if (e.button !== 0) return;
     e.preventDefault(); wrap.setPointerCapture(e.pointerId); wrap.classList.add('grabbing');
     const sx = e.clientX, sy = e.clientY, ox = cx, oy = cy;
-    const mv = (m) => { cx = ox - (m.clientX - sx); cy = oy - (m.clientY - sy); draw(); };
+    const mv = (m) => { cx = ox - (m.clientX - sx); cy = oy - (m.clientY - sy); if (onMoved && (Math.abs(m.clientX - sx) > 3 || Math.abs(m.clientY - sy) > 3)) onMoved(); draw(); };
     const up = () => {
       wrap.removeEventListener('pointermove', mv); wrap.removeEventListener('pointerup', up); wrap.removeEventListener('pointercancel', up);
       try { wrap.releasePointerCapture(e.pointerId); } catch { /* gone */ }
@@ -84,7 +84,7 @@ function slippyMap({ pins = [], zoom = 15, height = 320, onPick = null, fill = f
     wrap.addEventListener('pointermove', mv); wrap.addEventListener('pointerup', up); wrap.addEventListener('pointercancel', up);
   });
   wrap.addEventListener('wheel', (e) => {
-    e.preventDefault();
+    e.preventDefault(); if (onMoved) onMoved();
     const r = wrap.getBoundingClientRect();
     setZoom(z + (e.deltaY < 0 ? 1 : -1), { dx: e.clientX - r.left - r.width / 2, dy: e.clientY - r.top - r.height / 2 });
   }, { passive: false });
@@ -97,10 +97,12 @@ function slippyMap({ pins = [], zoom = 15, height = 320, onPick = null, fill = f
   // unless they asked to go somewhere.
   wrap.setPins = (next) => { marks = next.slice(); draw(); };
   wrap.goTo = (lat, lon, nz) => { if (lat == null) return; if (nz) z = Math.max(2, Math.min(19, nz)); cx = lon2x(lon, z) * TILE; cy = lat2y(lat, z) * TILE; draw(); };
-  wrap.fitAll = () => {
-    const pts = marks.filter((m) => m.lat != null);
+  // Frame a named set of pins; with none named, frame them all.
+  wrap.fitPins = (ids) => { const want = new Set(ids || []); fit(marks.filter((m) => m.lat != null && (!ids || want.has(m.id)))); };
+  wrap.fitAll = () => fit(marks.filter((m) => m.lat != null));
+  function fit(pts) {
     if (!pts.length) return;
-    if (pts.length === 1) return wrap.goTo(pts[0].lat, pts[0].lon, 15);
+    if (pts.length === 1) return wrap.goTo(pts[0].lat, pts[0].lon, 16);
     const la = pts.map((p) => p.lat), lo = pts.map((p) => p.lon);
     const w = wrap.clientWidth || 600, hgt = wrap.clientHeight || height;
     for (let t = 19; t >= 2; t--) {
@@ -111,7 +113,7 @@ function slippyMap({ pins = [], zoom = 15, height = 320, onPick = null, fill = f
     cx = ((lon2x(Math.max(...lo), z) + lon2x(Math.min(...lo), z)) / 2) * TILE;
     cy = ((lat2y(Math.max(...la), z) + lat2y(Math.min(...la), z)) / 2) * TILE;
     draw();
-  };
+  }
   return wrap;
 }
 

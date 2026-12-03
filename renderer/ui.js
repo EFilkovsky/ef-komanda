@@ -239,6 +239,8 @@ function ioButton(kind, after, getSelected) {
 // One Clear on every list, which puts the search box, the chips and any job or department
 // menu back to how the page opens. It hides itself when there is nothing set, so it is not
 // a button that does nothing most of the time.
+const copySvg = () => SV('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>');
+
 function clearBtn(isSet, onClear) {
   const b = h('button', { class: 'ob2 sm', title: 'Clear the search and put the filters back', onClick: onClear }, 'Clear filters');
   b.sync = () => { b.style.display = isSet() ? '' : 'none'; };

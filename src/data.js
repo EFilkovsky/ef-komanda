@@ -416,7 +416,7 @@ function placeCostSet(prodPlaceId, cost) { core.setPriv(prodPlaceId, 'cost', cos
 // ---------- locations ----------
 function locationsAll({ archived = false } = {}) {
   const ls = q('SELECT id,name,address,city,state,zip,type,tags,notes FROM locations WHERE COALESCE(archived,0)=? ORDER BY name', archived ? 1 : 0);
-  const cs = {}; for (const r of q(`SELECT lc.location_id, pe.name, lc.label FROM location_contacts lc JOIN people pe ON pe.id=lc.person_id ORDER BY lc.sort`)) (cs[r.location_id] ||= []).push(r);
+  const cs = {}; for (const r of q(`SELECT lc.location_id, pe.name, pe.phone, pe.email, lc.label FROM location_contacts lc JOIN people pe ON pe.id=lc.person_id ORDER BY lc.sort`)) (cs[r.location_id] ||= []).push({ ...r, phone: fmtPhone(r.phone) });
   const last = {}; for (const r of q(`SELECT pl.location_id, MAX(d.date) AS d FROM prod_locations pl JOIN prod_days d ON d.production_id=pl.production_id GROUP BY pl.location_id`)) last[r.location_id] = r.d;
   const pr = {}; for (const r of q(`SELECT pl.location_id, p.name FROM prod_locations pl JOIN productions p ON p.id=pl.production_id`)) (pr[r.location_id] ||= []).push(r.name);
   return ls.map((l) => ({ ...l, contacts: cs[l.id] || [], contactText: (cs[l.id] || []).map((c) => c.name).join(', '), lastUsed: last[l.id] || '', projects: pr[l.id] || [],

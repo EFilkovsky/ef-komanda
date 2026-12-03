@@ -26,21 +26,51 @@ async function pagePlaces() {
     if (!l) { detail.replaceChildren(h('div', { class: 'hint' }, rows().length ? 'Pick a location to see it on the map.' : 'No locations yet.')); return; }
     const g = geo[key(l)];
     const bit = (t, v) => h('div', {}, h('div', { class: 'hint' }, t), h('div', {}, v || '\u2014'));
+    // Phone and email sit in a box you can select from, with a button that copies, because
+    // the point of having them here is putting them somewhere else.
+    const copyBit = (t, v, href) => h('div', {}, h('div', { class: 'hint' }, t),
+      v ? h('div', { class: 'cpy' }, h('a', { href, title: 'Open', onClick: (e) => { e.preventDefault(); api('openUrl', href); } }, v),
+        h('button', { class: 'cpb', title: 'Copy ' + t.toLowerCase(), onClick: async () => { await navigator.clipboard.writeText(v); toast(t + ' copied.'); } }, copySvg()))
+        : h('div', {}, '\u2014'));
+    const c0 = (l.contacts || []).find((c) => c.phone || c.email) || {};
     setKids(detail,
       h('div', { class: 'mdh' }, h('b', {}, l.name), h('span', { class: 'hint' }, [l.type, l.lastUsed ? 'last used ' + fdate(l.lastUsed) : ''].filter(Boolean).join(' \u00b7 ')),
         h('span', { style: { flex: 1 } }),
         g ? h('button', { class: 'ob2 sm', title: 'Open this spot in your browser map', onClick: () => api('openUrl', `https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lon}#map=17/${g.lat}/${g.lon}`) }, 'Directions') : null,
         h('button', { class: 'ob2 sm', onClick: () => go('place', l.id) }, 'Open')),
-      h('div', { class: 'mdg' }, bit('Address', addrOf(l)), bit('Who to call', l.contactText), bit('Tags', l.tags), bit('Projects', l.projects.join(', '))),
+      h('div', { class: 'mdg' }, bit('Address', addrOf(l)), bit('Who to call', l.contactText),
+        copyBit('Phone', c0.phone, 'tel:' + String(c0.phone || '').replace(/[^\d+]/g, '')),
+        copyBit('Email', c0.email, 'mailto:' + (c0.email || ''))),
+      h('div', { class: 'mdg', style: { marginTop: '8px' } }, bit('Kind', l.type), bit('Tags', l.tags), bit('Projects', l.projects.join(', ')), bit('Last used', l.lastUsed ? fdate(l.lastUsed) : '')),
       g && g.exact === false ? h('div', { class: 'hint', style: { marginTop: '8px', color: 'var(--amber)' } },
         'The map could only find the street, not the building number. Drag the map and check the pin before you send anyone here.') : null);
   };
 
-  const refreshMap = () => { if (mapEl) mapEl.setPins(pinsFor()); drawDetail(); };
+  // The map places itself until you move it yourself. Without this it opened at 0,0 - the
+  // Atlantic - on a book whose addresses had never been looked up, and stayed there while
+  // the pins quietly arrived off screen.
+  let moved = false;
+  const refreshMap = () => {
+    if (!mapEl) return drawDetail();
+    mapEl.setPins(pinsFor());
+    if (!moved) mapEl.fitAll();
+    drawDetail();
+  };
+  // Tick two or more and the map frames those; untick back to one and it follows the list again.
+  const onTick = () => {
+    if (!lv || !mapEl) return;
+    const ids = lv.selected();
+    if (ids.length > 1) { moved = false; mapEl.fitPins(ids); moved = true; }
+  };
 
   // Walk the addresses that have never been looked up, slowly, and stop the moment the
   // page is left so a background trickle cannot outlive what asked for it.
   async function fillIn(page) {
+    // The page is handed back before it is put on screen, so wait for it to arrive. Checking
+    // isConnected straight away found it false and gave up, which is why no address was ever
+    // looked up and the map sat empty.
+    for (let i = 0; i < 40 && !page.isConnected; i++) await new Promise((r) => setTimeout(r, 50));
+    if (!page.isConnected) return;
     const todo = all.filter((l) => addrOf(l) && !(key(l) in geo));
     if (!todo.length) { status.textContent = ''; return; }
     for (let i = 0; i < todo.length; i++) {
@@ -59,17 +89,20 @@ async function pagePlaces() {
 
   const clear = clearBtn(() => !!q, () => { q = ''; search.value = ''; lv.redraw(); refreshMap(); clear.sync(); });
   const bf = bulkFor('locations', 'locationsBulk', () => av.archived(), () => av.reload());
-  const lv = listView({ id: 'places', rowMenu: (p, x) => bf.menuFor(p.id, x), cols: LCOLS,
-    defs: ['name', 'address', 'city', 'state', 'contact', 'lastUsed'], rows, bulk: bf,
+  let lv;
+  lv = listView({ id: 'places', rowMenu: (p, x) => bf.menuFor(p.id, x), cols: LCOLS,
+    defs: ['type', 'name', 'address', 'city', 'state', 'contact', 'lastUsed'], rows, bulk: bf,
     empty: 'No locations yet. Add the first one.', onDetails: (l) => go('place', l.id),
-    onRow: (l) => { cur = l.id; const g = geo[key(l)]; if (g && g.lat != null && mapEl) mapEl.goTo(g.lat, g.lon, 16); refreshMap(); } });
+    onRow: (l) => { cur = l.id; const g = geo[key(l)]; if (g && g.lat != null && mapEl) { moved = false; mapEl.goTo(g.lat, g.lon, 16); moved = true; } refreshMap(); },
+    onSelect: () => { if (lv) onTick(); } });
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); refreshMap(); clear.sync(); }));
   const av = archiveView({ word: 'locations', listCall: 'locationsAll', archiveCall: 'locationArchive', countKey: 'locations', lv, setAll: (x) => { all = x; lv.redraw(); refreshMap(); } });
 
   cur = rows().length ? rows()[0].id : null;
   lv.setCurrent(cur);
-  mapEl = slippyMap({ pins: pinsFor(), height: 300, fill: true, onPick: (id) => { cur = id; lv.setCurrent(id); refreshMap(); } });
-  setTimeout(() => { mapEl.fitAll(); }, 60);
+  mapEl = slippyMap({ pins: pinsFor(), height: 300, fill: true, onMoved: () => { moved = true; },
+    onPick: (id) => { cur = id; lv.setCurrent(id); refreshMap(); } });
+  setTimeout(() => { if (!moved) mapEl.fitAll(); }, 60);
 
   const withGeo = () => Object.values(geo).filter(Boolean).length;
   topStats([[all.length, 'locations'], ...(withGeo() ? [[withGeo(), 'on the map']] : [])]);
@@ -79,7 +112,7 @@ async function pagePlaces() {
       h('button', { class: 'go sm', onClick: () => go('place', 'new') }, '+ Add location'),
       ioButton('locations', () => go('places'), () => lv.selected()), lv.custom),
     h('div', { class: 'top' }, av.chips, clear, h('span', { style: { flex: 1 } }), status,
-      h('button', { class: 'ob2 sm', title: 'Move the map so every pin fits', onClick: () => mapEl.fitAll() }, 'Fit all')),
+      h('button', { class: 'ob2 sm', title: 'Move the map so every pin fits', onClick: () => { moved = false; mapEl.fitAll(); moved = true; } }, 'Fit all')),
     av.banner,
     h('div', { class: 'psplit' },
       h('div', { class: 'plist' }, lv.el),
@@ -90,23 +123,95 @@ async function pagePlaces() {
   return page;
 }
 
+// Address suggestions, with a keyboard. Arrow keys move through the list, Enter takes the
+// highlighted one, Escape closes it. Before this there was no key handling at all, so
+// arrowing down to a suggestion and pressing Enter did nothing at all.
 function suggestBox(inp, onPick) {
-  let dd = null, tok = 0; const close = () => { if (dd) { dd.remove(); dd = null; } };
-  const show = (items, msg) => { if (!dd) { dd = h('div', { class: 'dd' }); document.body.append(dd); } const r = inp.getBoundingClientRect(); Object.assign(dd.style, { left: r.left + 'px', top: r.bottom + 2 + 'px', width: Math.max(r.width, 320) + 'px' });
-    dd.replaceChildren(...(msg ? [h('div', { class: 'di hint' }, msg)] : items.map((it) => h('div', { class: 'di', onMousedown: (e) => { e.preventDefault(); close(); onPick(it); } }, [it.name, it.street, it.city, [stateAbbr(it.state), it.zip.slice(0, 5)].filter(Boolean).join(' ')].filter(Boolean).join(', '))))); };
-  const run = debounce(async () => { const t = inp.value.trim(); if (t.length < 4 || document.activeElement !== inp) return close(); const my = ++tok; const r = await api('addressSuggest', t); if (my !== tok) return;
-    if (r === null) return show([], 'Suggestions need an internet connection. You can still type the address.'); if (!r.length) return close(); show(r); }, 350);
-  inp.addEventListener('input', run); inp.addEventListener('blur', () => setTimeout(close, 150)); inp.addEventListener('keydown', (e) => e.key === 'Escape' && close());
+  let dd = null, tok = 0, items = [], idx = -1;
+  const close = () => { if (dd) { dd.remove(); dd = null; } items = []; idx = -1; inp.removeAttribute('aria-activedescendant'); };
+  const mark = () => {
+    if (!dd) return;
+    [...dd.children].forEach((el, i) => el.classList.toggle('on', i === idx));
+    const el = dd.children[idx];
+    if (el) el.scrollIntoView({ block: 'nearest' });
+  };
+  const take = (it) => { close(); onPick(it); };
+  const label = (it) => [it.name, it.street, it.city, it.state, it.zip].filter(Boolean).join(', ');
+  const show = (list, msg) => {
+    if (!dd) { dd = h('div', { class: 'dd', role: 'listbox' }); document.body.append(dd); }
+    const r = inp.getBoundingClientRect();
+    Object.assign(dd.style, { left: r.left + 'px', top: r.bottom + 4 + 'px', width: r.width + 'px' });
+    items = msg ? [] : list; idx = -1;
+    setKids(dd, ...(msg ? [h('div', { class: 'di hint' }, msg)]
+      : list.map((it) => h('div', { class: 'di', role: 'option', onMousedown: (e) => { e.preventDefault(); take(it); } }, label(it)))));
+  };
+  const run = debounce(async () => {
+    const t = inp.value.trim();
+    if (t.length < 4 || document.activeElement !== inp) return close();
+    const my = ++tok; const r = await api('addressSuggest', t);
+    if (my !== tok || document.activeElement !== inp) return;
+    if (r === null) return show([], 'Suggestions need an internet connection. You can still type the address.');
+    if (!r.length) return close();
+    show(r);
+  }, 350);
+  inp.addEventListener('input', run);
+  inp.addEventListener('blur', () => setTimeout(close, 150));
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') return close();
+    if (!items.length) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); idx = (idx + 1) % items.length; mark(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); idx = (idx <= 0 ? items.length : idx) - 1; mark(); }
+    else if (e.key === 'Enter' && idx >= 0) { e.preventDefault(); take(items[idx]); }
+    else if (e.key === 'Tab' && idx >= 0) { take(items[idx]); }
+  });
 }
+
 async function pagePlace(id) {
   const isNew = id === 'new'; const L = isNew ? { name: '', address: '', city: '', state: '', zip: '', type: '', tags: '', notes: '', contacts: [], usedOn: [] } : await api('locationGet', id);
   if (!L) return h('div', { class: 'empty' }, 'Location not found.');
   let pendingPhoto = null; const inputs = {};
   const F = (label, key, o = {}) => { const inp = o.area ? h('textarea', { value: L[key] || '' }) : h('input', { value: L[key] || '', placeholder: o.ph || '' }); inputs[key] = inp; if (o.kind) bindKind(inp, o.kind); inp.addEventListener('input', () => { L[key] = inp.value; });
-    if (o.suggest) suggestBox(inp, (it) => fill(it, key)); return h('div', { class: 'f' }, h('label', {}, label), inp); };
+    if (o.suggest) suggestBox(inp, (it) => { fill(it, key); mapSoon(); });
+    if (['address', 'city', 'state', 'zip'].includes(key)) inp.addEventListener('input', () => mapSoon());
+    return h('div', { class: 'f' }, h('label', {}, label), inp); };
   const setField = (key, v) => { L[key] = v; if (inputs[key]) { inputs[key].value = v; inputs[key].dispatchEvent(new Event('input', { bubbles: true })); } };
-  function fill(it, from) { if (it.name && (from === 'name' || !L.name)) setField('name', it.name); if (it.street) setField('address', it.street); setField('city', it.city); setField('state', stateAbbr(it.state)); setField('zip', String(it.zip || '').replace(/\D/g, '').slice(0, 5)); if (!it.name && !L.name) setField('name', it.street); }
+  const mapSoon = debounce(() => placeOnMap(), 700);
+  // The box you picked in gets filled first. A suggestion without a street - a park, a
+  // stadium - used to leave the address box exactly as you typed it.
+  function fill(it, from) {
+    const street = it.street || it.name || '';
+    if (from === 'address' || !L.address) setField('address', street);
+    if (it.name && !L.name) setField('name', it.name);
+    if (it.city) setField('city', it.city);
+    if (it.state) setField('state', stateAbbr(it.state));
+    if (it.zip) setField('zip', String(it.zip).replace(/\D/g, '').slice(0, 5));
+    if (!L.name) setField('name', it.name || street);
+  }
   const err = h('div', { class: 'err' }); const contacts = h('div', {});
+
+  // The same map as the Locations page, always on screen while you edit. It follows the
+  // address boxes: finish typing, or pick a suggestion, and the pin moves.
+  const mapBox = h('div', { class: 'editmap' });
+  const mapNote = h('div', { class: 'hint' });
+  let eMap = null, lastLooked = '';
+  const addrNow = () => [inputs.address && inputs.address.value, inputs.city && inputs.city.value,
+    [inputs.state && inputs.state.value, inputs.zip && inputs.zip.value].filter(Boolean).join(' ')].filter(Boolean).join(', ').trim();
+  async function placeOnMap() {
+    const a = addrNow();
+    if (!a || a === lastLooked) return;
+    lastLooked = a;
+    mapNote.textContent = 'Finding it on the map\u2026';
+    let pt = await api('geoAll').then((c) => c[a.toLowerCase()]);
+    if (!pt) { pt = await api('geocode', a); if (pt) await api('geoSave', a, pt); }
+    if (lastLooked !== a) return;
+    if (!pt || pt.lat == null) { mapNote.textContent = 'The map could not find that address yet.'; return; }
+    mapNote.textContent = pt.exact === false ? 'Only the street was found, not the building number. Check the pin.' : '';
+    const pins = [{ id: 'here', lat: pt.lat, lon: pt.lon, label: inputs.name && inputs.name.value, selected: true }];
+    if (!eMap) { eMap = slippyMap({ pins, zoom: 16, fill: true }); mapBox.replaceChildren(eMap); }
+    else { eMap.setPins(pins); eMap.goTo(pt.lat, pt.lon, 16); }
+  }
+  const mapPanel = h('div', { class: 'f', style: { marginTop: '6px' } }, h('label', {}, 'On the map'), mapBox, mapNote);
+  setTimeout(() => { mapBox.replaceChildren(h('div', { class: 'hint', style: { padding: '14px' } }, 'Type a street address and it appears here.')); placeOnMap(); }, 0);
   const reload = async () => { const d = await api('locationGet', id); L.contacts = d.contacts; drawContacts(); };
   function drawContacts() {
     contacts.replaceChildren(...(L.contacts.length ? L.contacts.map((c) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, c.name), h('span', { class: 'p' }, `${c.label || 'Contact'}  ·  ${c.phone || ''}${c.note ? '  ·  ' + c.note : ''}`)),
@@ -144,10 +249,9 @@ async function pagePlace(id) {
     isNew ? null : h('button', { class: 'ob2', title: 'Hide this location. You can restore it later.', onClick: async () => { await api('locationArchive', id, !L.archived); K.guard = null; toast(L.archived ? 'Location is back.' : 'Archived. Find it under Archived on the Locations page.'); go('places'); } }, L.archived ? 'Restore' : 'Archive'),
     isNew ? null : iconBtn('trash', 'Delete location', async () => { if (await confirmBox('Delete this location?', `${L.name} will be removed for good${L.usedOn.length ? ' and taken off ' + plural(L.usedOn.length, 'project') + ': ' + L.usedOn.map((u) => u.name).join(', ') : ''}. The contacts stay in your book.`, 'Delete for good')) { await api('locationDelete', id); K.guard = null; go('places'); } }));
   const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('places') }, '‹ Locations'), head,
-    h('div', { class: 'scroll' }, F('Name', 'name', { suggest: true, ph: 'Start typing a location or an address' }), F('Street address', 'address', { suggest: true }), h('div', { class: 'row' }, F('City', 'city', { kind: 'city' }), F('State', 'state', { kind: 'state', ph: 'PA' }), F('ZIP', 'zip', { kind: 'zip', ph: '18503' })),
+    h('div', { class: 'scroll' }, F('Name', 'name', { ph: 'What you call this place' }), F('Street address', 'address', { suggest: true, ph: 'Start typing and pick from the list' }), h('div', { class: 'row' }, F('City', 'city', { kind: 'city' }), F('State', 'state', { kind: 'state', ph: 'PA' }), F('ZIP', 'zip', { kind: 'zip', ph: '18503' })),
       h('div', { class: 'row' }, h('div', { class: 'f' }, h('label', {}, 'Kind (house, store, park)'), kindBox.el), h('div', { class: 'f' }, h('label', {}, 'Tags'), tagsBox)), F('Notes (parking, power, rules)', 'notes', { area: true }),
-      h('h3', { class: 'l' }, 'On the map'),
-      mapPanel([L.address, L.city, L.state, L.zip]),
+      mapPanel,
       isNew ? h('div', { class: 'hint' }, 'Save first. Then you can add contacts.') : h('div', {}, h('h3', { class: 'l' }, 'Contacts'), contacts, h('button', { class: 'ob2 sm', onClick: addContact }, '+ Add a contact'),
         h('h3', { class: 'l' }, 'Used on'), L.usedOn.length ? L.usedOn.map((u) => h('div', { class: 'pl' }, h('div', { class: 't' }, h('b', {}, u.name), h('span', { class: 'p' }, plural(u.days, 'day'))), h('a', { onClick: () => go('project', u.pid) }, 'Open project'))) : h('div', { class: 'hint' }, 'Not used on a project yet.'))),
     err, h('div', { class: 'btns' }, saveBtn, h('a', { class: 'lnk', onClick: () => go('places') }, 'Back to locations')));
