@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EF Komanda map</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0d0f; }
+  #map { position: absolute; inset: 0; }
+  /* Nothing is drawn over the bottom strip of the map: that is where Google puts its
+     logo and the attributions, and covering them breaks the terms of service. */
+  #msg {
+    position: absolute; left: 0; right: 0; top: 0; padding: 10px 14px;
+    font: 13px/1.45 system-ui, sans-serif; color: #ece8e1; background: rgba(13,13,15,.92);
+    border-bottom: 1px solid #2e2e33; display: none;
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="msg"></div>
+<script>
+  // The app talks to this page with postMessage. The page holds no data of its own and
+  // never calls anything but Google Maps.
+  const KEY = decodeURIComponent('__BROWSER_KEY__');
+  const MAP_ID = decodeURIComponent('__MAP_ID__');
+  const el = document.getElementById('map');
+  const msg = document.getElementById('msg');
+  const say = (t) => { msg.textContent = t || ''; msg.style.display = t ? 'block' : 'none'; };
+
+  let map = null, markers = [], info = null, ready = false;
+  const queue = [];
+
+  function tell(type, data) { parent.postMessage({ source: 'komanda-map', type, ...data }, '*'); }
+
+  async function start() {
+    if (!KEY) return say('This server has no browser key set, so the map cannot draw.');
+    try {
+      const { Map } = await google.maps.importLibrary('maps');
+      map = new Map(el, {
+        center: { lat: 41.4090, lng: -75.6624 },
+        zoom: 12,
+        mapId: MAP_ID || undefined,
+        mapTypeControl: true,
+        streetViewControl: true,
+        fullscreenControl: false,
+        colorScheme: 'DARK',
+      });
+      ready = true;
+      tell('ready');
+      while (queue.length) handle(queue.shift());
+    } catch (e) {
+      say('The map could not load. ' + (e && e.message ? e.message : ''));
+    }
+  }
+
+  async function setPins(pins, fit) {
+    if (!map) return;
+    const { AdvancedMarkerElement } = MAP_ID ? await google.maps.importLibrary('marker') : {};
+    markers.forEach((m) => { m.map = null; if (m.setMap) m.setMap(null); });
+    markers = [];
+    const bounds = new google.maps.LatLngBounds();
+    for (const p of pins) {
+      if (p.lat == null) continue;
+      const pos = { lat: p.lat, lng: p.lon };
+      let m;
+      if (AdvancedMarkerElement) {
+        const dot = document.createElement('div');
+        dot.style.cssText = `width:${p.selected ? 16 : 12}px;height:${p.selected ? 16 : 12}px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${p.selected ? '#c8412b' : '#8a857d'};border:2px solid #0d0d0f`;
+        m = new AdvancedMarkerElement({ map, position: pos, title: p.label || '', content: dot, zIndex: p.selected ? 2 : 1 });
+      } else {
+        m = new google.maps.Marker({ map, position: pos, title: p.label || '', zIndex: p.selected ? 2 : 1 });
+      }
+      m.addListener('click', () => tell('pick', { id: p.id }));
+      markers.push(m);
+      bounds.extend(pos);
+      if (p.selected && p.label) {
+        if (info) info.close();
+        info = new google.maps.InfoWindow({ content: `<div style="font:600 13px system-ui;color:#111">${esc(p.label)}</div>${p.sub ? `<div style="font:12px system-ui;color:#555">${esc(p.sub)}</div>` : ''}` });
+        info.open({ map, anchor: m });
+      }
+    }
+    if (fit && markers.length) {
+      if (markers.length === 1) { map.setCenter(bounds.getCenter()); map.setZoom(16); }
+      else map.fitBounds(bounds, 48);
+    }
+  }
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function handle(m) {
+    if (!ready) { queue.push(m); return; }
+    if (m.type === 'pins') setPins(m.pins || [], m.fit !== false);
+    else if (m.type === 'goTo' && m.lat != null) { map.setCenter({ lat: m.lat, lng: m.lon }); if (m.zoom) map.setZoom(m.zoom); }
+    else if (m.type === 'note') say(m.text);
+  }
+
+  addEventListener('message', (e) => { const d = e.data; if (d && d.source === 'komanda-app') handle(d); });
+
+  // Google's own loader. Written out rather than script-tagged so the key is not in the
+  // markup twice, and so a missing key fails with a message instead of a blank square.
+  (function (g) {
+    let h, a, k, p = 'The Google Maps JavaScript API', c = 'google', l = 'importLibrary', q = '__ib__', m = document, b = window;
+    b = b[c] || (b[c] = {});
+    const d = b.maps || (b.maps = {}), r = new Set(), e = new URLSearchParams(), u = () => h || (h = new Promise(async (f, n) => {
+      a = m.createElement('script');
+      e.set('libraries', [...r] + '');
+      for (k in g) e.set(k.replace(/[A-Z]/g, (t) => '_' + t[0].toLowerCase()), g[k]);
+      e.set('callback', c + '.maps.' + q);
+      a.src = `https://maps.${c}apis.com/maps/api/js?` + e;
+      d[q] = f; a.onerror = () => (h = n(Error(p + ' could not load.')));
+      a.nonce = (m.querySelector('script[nonce]') || {}).nonce || ''; m.head.append(a);
+    }));
+    d[l] ? console.warn(p + ' only loads once.') : (d[l] = (f, ...n) => r.add(f) && u().then(() => d[l](f, ...n)));
+  })({ key: KEY, v: 'weekly' });
+
+  start();
+</script>
+</body>
+</html>
