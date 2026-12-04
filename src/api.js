@@ -77,7 +77,7 @@ function build(ui) {
       return { ok: true, file };
     },
     creditsFlat: (id) => CR.flat(id),
-    savePng: async (name, dataUrl) => { const file = await ui.saveFile({ defaultPath: safeName(name) + '.png', filters: [{ name: 'PNG', extensions: ['png'] }] }); if (!file) return { ok: false, cancelled: true }; fs.writeFileSync(file, Buffer.from(String(dataUrl).split(',')[1], 'base64')); return { ok: true, file }; },
+    savePng: async (name, dataUrl) => { if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(String(dataUrl))) return { ok: false, error: 'There is no picture to save.' }; const file = await ui.saveFile({ defaultPath: safeName(name) + '.png', filters: [{ name: 'PNG', extensions: ['png'] }] }); if (!file) return { ok: false, cancelled: true }; fs.writeFileSync(file, Buffer.from(String(dataUrl).split(',')[1], 'base64')); return { ok: true, file }; },
     creditsEditor: async (id, o) => {
       const dir = await ui.pickFolder(); if (!dir) return { ok: false, cancelled: true }; const proj = D.projectGet(id); const base = require('path').join(dir, safeName(proj.name) + ' credits'); const made = [];
       if (o.fcp) { fs.writeFileSync(base + '.fcpxml', CR.fcpxml(id, o)); made.push(base + '.fcpxml'); }
@@ -134,9 +134,9 @@ function build(ui) {
     backupPlaceAdd: async () => { const dir = await ui.pickFolder(B.defaultDir()); if (!dir) return { ok: false, cancelled: true }; const t = B.testPlace(dir); if (!t.ok) return t; return B.placeAdd('', dir); },
     backupPlaceDefault: () => B.placeDefault(),
     backupPlaceMove: async (id) => { const dir = await ui.pickFolder(B.defaultDir()); if (!dir) return { ok: false, cancelled: true }; const t = B.testPlace(dir); if (!t.ok) return t; return B.placeChange(id, { path: dir }); },
-    backupPlaceChange: (id, patch) => B.placeChange(id, patch), backupPlaceRemove: (id) => B.placeRemove(id),
+    backupPlaceChange: (id, patch) => B.placeChange(id, { name: String((patch && patch.name) || '').trim().slice(0, 80) || 'Backup location' }), backupPlaceRemove: (id) => B.placeRemove(id),
     backupPlaceFiles: (id) => { const p = B.places().find((x) => x.id === id); return p ? B.listIn(p.path).map(({ full, ...r }) => ({ ...r, full })) : []; },
-    backupSchedule: async (s) => B.scheduleSet(s),
+    backupSchedule: async (s) => B.scheduleSet({ freq: s && s.freq === 'weekly' ? 'weekly' : 'daily', time: /^([01]\d|2[0-3]):[0-5]\d$/.test(String((s && s.time) || '')) ? s.time : '21:00', onClose: !!(s && s.onClose) }),
     backupSaveCopy: async () => { const f = await ui.saveFile({ defaultPath: `Komanda_Backup_${new Date().toISOString().slice(0, 10)}.komanda`, filters: [{ name: 'EF Komanda backup', extensions: ['komanda'] }] }); if (!f) return { ok: false, cancelled: true }; return B.saveCopy(f); },
     backupPick: async () => { const f = await ui.pickFile({ filters: [{ name: 'EF Komanda backup', extensions: ['komanda'] }] }); return f ? { ok: true, file: grant(f) } : { ok: false, cancelled: true }; },
     restorePreview: (file, secret, rec) => { try { return { ok: true, ...B.restorePreview(need(file), secret, rec) }; } catch (e) { return { ok: false, error: e.message }; } },

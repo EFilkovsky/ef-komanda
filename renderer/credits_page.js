@@ -136,7 +136,7 @@ async function pageMakeCredits() {
   // --- header ---
   const shapeSeg = h('div', { class: 'seg' }, Object.keys(SHAPES).map((s) => h('button', { class: S.shape === s ? 'on' : '', onClick: (e) => { S.shape = s; shapeSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === e.currentTarget)); S.t = Math.min(S.t, 1); rerender(); } }, s)));
   const layoutSeg = h('div', { class: 'seg' }, [['center', 'Centered'], ['two', 'Two columns']].map(([k, t]) => h('button', { class: S.layout === k ? 'on' : '', onClick: (e) => { S.layout = k; layoutSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === e.currentTarget)); rerender(); } }, t)));
-  const savePic = h('button', { class: 'ob2', onClick: async () => { draw(); const r = await api('savePng', proj.name + ' credits', cv.toDataURL('image/png')); if (r.ok) toast('Saved the picture.'); } }, 'Save picture');
+  const savePic = h('button', { class: 'ob2', onClick: async () => { draw(); const r = await api('savePng', proj.name + ' credits', cv.toDataURL('image/png')); if (r.ok) toast('Saved the picture.'); else if (!r.cancelled) toast(r.error || 'The picture could not be saved.'); } }, 'Save picture');
   const send = h('button', { class: 'ob2', onClick: () => editorDialog() }, 'Send to an editor');
   // Two modes, so credits live in one place. The cast-and-crew list used to be a tab inside the
   // project, which meant two screens doing credits and a roll editor in each.

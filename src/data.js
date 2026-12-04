@@ -101,8 +101,11 @@ function photoGet(kind, id) {
   const r = one(`SELECT photo FROM ${kind === 'location' ? 'locations' : 'people'} WHERE id=?`, id);
   return r && r.photo ? 'data:image/jpeg;base64,' + Buffer.from(r.photo).toString('base64') : null;
 }
+const PHOTO_MAX = 1024 * 1024;   // the screens shrink a picture to 256 pixels first; this is far above that
 function photoSet(kind, id, dataUrl) {
+  if (dataUrl && !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(String(dataUrl))) return { ok: false, error: 'That is not a picture Komanda can keep.' };
   const buf = dataUrl ? Buffer.from(String(dataUrl).split(',')[1], 'base64') : null;
+  if (buf && buf.length > PHOTO_MAX) return { ok: false, error: 'That picture is too big to keep.' };
   run(`UPDATE ${kind === 'location' ? 'locations' : 'people'} SET photo=?, change_no=change_no+1 WHERE id=?`, buf, id);
   return { ok: true };
 }
