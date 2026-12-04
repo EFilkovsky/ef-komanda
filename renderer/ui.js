@@ -64,6 +64,13 @@ function h(tag, props, ...kids) {
     else if (k === 'value') el.value = v; else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
     else if (v === true) el.setAttribute(k, ''); else el.setAttribute(k, v);
   }
+  // A link that is really a button (a click handler and nowhere to go) can be reached with
+  // Tab and pressed with Enter or Space, as a button can.
+  if (tag === 'a' && props && props.onClick && props.href == null) {
+    if (props.tabindex == null) el.setAttribute('tabindex', '0');
+    if (props.role == null) el.setAttribute('role', 'button');
+    el.addEventListener('keydown', (e) => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.click(); } });
+  }
   for (const c of kids.flat(9)) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
   return el;
 }
