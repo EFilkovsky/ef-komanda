@@ -44,7 +44,7 @@ function safeDir() { const d = path.join(state.dir, 'safety copies'); fs.mkdirSy
 // Always makes a copy of the whole book first. Needs no backup place.
 function snapshot(label) {
   const f = path.join(safeDir(), 'before-' + new Date().toISOString().replace(/[:.]/g, '-') + '.db');
-  state.db.exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`);
+  state.db.prepare('VACUUM INTO ?').run(f);
   // Undo and Redo each hold on to one of these copies. Tidying away the oldest must never
   // take one of those two, or taking a change back would delete the very file it needs.
   const held = new Set([undo && undo.file, redo && redo.file].filter(Boolean).map((x) => path.basename(x)));
@@ -131,7 +131,7 @@ function moveTo(folder) {
   if (fs.existsSync(dest)) return { ok: false, error: 'That folder already has an EF book. Pick an empty folder, or use "Use a book from a folder".' };
   try {
     fs.mkdirSync(folder, { recursive: true });
-    state.db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);
+    state.db.prepare('VACUUM INTO ?').run(dest);
     const t = new Database(dest, { readonly: true });
     let a, b;
     try { a = state.db.prepare('SELECT COUNT(*) n FROM people').get().n; b = t.prepare('SELECT COUNT(*) n FROM people').get().n; }

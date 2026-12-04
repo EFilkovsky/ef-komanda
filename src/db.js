@@ -74,6 +74,8 @@ CREATE INDEX IF NOT EXISTS lc_l ON location_contacts(location_id);
 CREATE INDEX IF NOT EXISTS lc_p ON location_contacts(person_id);
 CREATE TABLE IF NOT EXISTS prod_locations(
   id TEXT PRIMARY KEY, production_id TEXT NOT NULL, location_id TEXT NOT NULL, days INTEGER DEFAULT 1);
+CREATE INDEX IF NOT EXISTS pl_p ON prod_locations(production_id);
+CREATE INDEX IF NOT EXISTS pl_l ON prod_locations(location_id);
 CREATE TABLE IF NOT EXISTS history(
   id TEXT PRIMARY KEY, person_id TEXT NOT NULL, production_id TEXT NOT NULL, job_id TEXT,
   dept TEXT DEFAULT '', position TEXT DEFAULT '', source TEXT DEFAULT 'Entered by hand',
@@ -101,6 +103,8 @@ function open(dir) {
   const db = new Database(file);
   db.pragma('journal_mode = WAL');
   db.pragma('busy_timeout = 5000');
+  // Off on purpose. The tables are shared with the other EF apps and declare no references,
+  // so every delete in data.js removes its own dependents by hand. Keep the two in step.
   db.pragma('foreign_keys = OFF');
   const has = db.prepare("SELECT name FROM sqlite_master WHERE name='meta'").get();
   if (has) {
@@ -114,8 +118,11 @@ function open(dir) {
   for (const t of ['productions', 'locations']) { if (!db.prepare(`PRAGMA table_info(${t})`).all().some((c) => c.name === 'archived')) db.exec(`ALTER TABLE ${t} ADD COLUMN archived INTEGER DEFAULT 0`); }
   const pcols = db.prepare('PRAGMA table_info(people)').all().map((c) => c.name);
   for (const c of ['first', 'mi', 'last', 'credit_name']) if (!pcols.includes(c)) db.exec(`ALTER TABLE people ADD COLUMN ${c} TEXT`);
-  if (!pcols.includes('first')) { const N = require('./names'); const up = db.prepare('UPDATE people SET first=?, mi=?, last=? WHERE id=?');
-    db.transaction(() => { for (const r of db.prepare('SELECT id,name FROM people').all()) { const n = N.splitName(r.name); up.run(n.first, n.mi, n.last, r.id); } })(); }
+  // Fill in first/mi/last for any row that has none. Asked of the rows rather than of the column
+  // list, so a run that was cut short, or a row another EF app added, is finished next time.
+  { const todo = db.prepare("SELECT id,name FROM people WHERE first IS NULL AND last IS NULL AND COALESCE(name,'')<>''").all();
+    if (todo.length) { const N = require('./names'); const up = db.prepare('UPDATE people SET first=?, mi=?, last=? WHERE id=?');
+      db.transaction(() => { for (const r of todo) { const n = N.splitName(r.name); up.run(n.first || '', n.mi || '', n.last || '', r.id); } })(); } }
   db.prepare('INSERT OR IGNORE INTO book_rev(id,n) VALUES(1,0)').run();
   revTriggers(db);
   const set = db.prepare('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)');
