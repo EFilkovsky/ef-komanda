@@ -102,7 +102,7 @@ async function pageProject(id, tab0) {
         label + (key && K.plsort.k === key ? (K.plsort.dir > 0 ? ' \u25b2' : ' \u25bc') : ''))));
       const cell = (l, key, w, list) => h('div', { style: { width: w } }, h('input', {
         value: l[key] || '', list, class: 'cellin',
-        onChange: async (e) => { l[key] = e.target.value; await api('historyUpdate', l.id, { [key]: e.target.value }); toast('Saved.'); } }));
+        onChange: async (e) => { l[key] = e.target.value; const r = await api('historyUpdate', l.id, { [key]: e.target.value }); if (await need(r)) toast('Saved.'); } }));
       box.replaceChildren(dl('dldept2', DEPTS), head, ...rows.map((l) => h('div', { class: 'r' },
         h('div', { style: { width: '26%' } }, h('a', { onClick: () => go('person', l.person_id), title: 'Open this person' }, l.name)),
         cell(l, 'position', '24%'), cell(l, 'dept', '18%', 'dldept2'),

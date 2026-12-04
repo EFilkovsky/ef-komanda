@@ -71,12 +71,14 @@ function donateBox() {
       h('a', { class: 'lnk', onClick: () => close() }, 'Maybe later'))), { wide: true });
 }
 
+// Restart into the new version, after the usual question about changes that are not saved yet.
+async function restartForUpdate() { if (K.guard && K.guard.dirty() && !(await leaveOk())) return; api('updateNow'); }
 async function checkUpdatesBox() {
   const msg = h('div', { class: 'hint' }, 'Checking...');
   modal('Check for updates', h('div', {}, msg));
   const r = await api('updateCheck');
   if (!r || r.ok === false) { msg.textContent = (r && r.error) || 'Could not check.'; return; }
-  if (r.ready) { msg.replaceChildren(h('div', {}, `Version ${r.version} is downloaded and ready.`), h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => api('updateNow') }, 'Restart and update'))); return; }
+  if (r.ready) { msg.replaceChildren(h('div', {}, `Version ${r.version} is downloaded and ready.`), h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => restartForUpdate() }, 'Restart and update'))); return; }
   if (r.found) { msg.textContent = `Version ${r.version} is available. It downloads in the background, and Komanda will ask before restarting.`; return; }
   msg.textContent = `You are on the newest version (${r.version}).`;
 }
@@ -156,7 +158,7 @@ document.addEventListener('keydown', (e) => {
 // ---- messages from the menu bar and from Windows ----
 function updateBanner(v) {
   if ($('.updbar')) return; const m = $('.main'); if (!m) return;
-  const bar = h('div', { class: 'updbar' }, h('span', {}, `Version ${v} is ready.`), h('button', { class: 'go sm', onClick: async () => { if (K.guard && K.guard.dirty() && !(await leaveOk())) return; api('updateNow'); } }, 'Restart and update'), h('a', { onClick: () => bar.remove() }, 'Later'));
+  const bar = h('div', { class: 'updbar' }, h('span', {}, `Version ${v} is ready.`), h('button', { class: 'go sm', onClick: () => restartForUpdate() }, 'Restart and update'), h('a', { onClick: () => bar.remove() }, 'Later'));
   m.prepend(bar);
 }
 async function afterStart() {

@@ -24,6 +24,12 @@ async function doRedo() {
 }
 const api = async (name, ...a) => {
   const r = await window.komanda.call(name, ...a);
+  // Something broke inside Komanda (not an ordinary "that name is taken"). Say so here, once,
+  // so a screen that never looks at the answer cannot carry on as though it had worked.
+  if (r && r.ok === false && r.thrown && !r.cancelled) {
+    r.shown = true;
+    if (Date.now() - (K.toldBroken || 0) > 5000) { K.toldBroken = Date.now(); setTimeout(() => toast(r.error || 'Something went wrong inside Komanda.', 9000), 0); }
+  }
   if ((UNDO_LOUD.has(name) || UNDO_QUIET.has(name)) && !(r && r.ok === false)) {
     const u = await window.komanda.call('undoInfo');
     K.redo = null;
@@ -184,7 +190,7 @@ function menu(anchor, items) {
   document.body.append(m); setTimeout(() => document.addEventListener('mousedown', function f(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', f); } }), 0); return m;
 }
 function link(url, text) { return h('a', { onClick: () => api('openUrl', url) }, text); }
-async function need(res, ok) { if (res && res.ok === false) { if (!res.cancelled) toast(res.error || 'Something went wrong.'); return false; } ok && ok(res); return true; }
+async function need(res, ok) { if (res && res.ok === false) { if (!res.cancelled && !res.shown) toast(res.error || 'Something went wrong.'); return false; } ok && ok(res); return true; }
 const initials = (n) => String(n || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
 function avatar(kind, id, name, onClick) {
   const a = h('div', { class: 'avatar', onClick }, initials(name));
@@ -378,7 +384,7 @@ async function csvImport(kind, after) {
   const word = kind === 'locations' ? 'locations' : 'projects';
   const r = await api('csvPick', kind); if (!(await need(r))) return; if (!r.total) return toast(`That file has no ${word} in it.`);
   if (!(await confirmBox(`Bring in ${r.total} ${word}?`, `${r.total - r.same} are new. ${r.same} already ${r.same === 1 ? 'exists' : 'exist'} and will be skipped.` + (r.badDates ? ` ${plural(r.badDates, 'date')} could not be read and will be left out. Dates work as 2026-10-09 or 10/9/2026.` : ''), 'Import', 'Cancel'))) return;
-  const res = await api('csvApply', kind, r.rows); toast(`Added ${res.added}, skipped ${res.skipped}.`); after && after();
+  const res = await api('csvApply', kind, r.rows); if (!(await need(res))) return; toast(`Added ${res.added}, skipped ${res.skipped}.`); after && after();
 }
 async function exportAs(kind, fmt, ids) {
   const word = { people: 'people', locations: 'locations', projects: 'projects' }[kind];
