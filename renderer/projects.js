@@ -45,10 +45,10 @@ async function pageProject(id, tab0) {
     let drag = null; const mark = () => { const set = new Set(drag ? span(drag.start, drag.end) : []); cal.querySelectorAll('.cd[data-d]').forEach((c) => { c.classList.toggle('pre', set.has(c.dataset.d)); c.classList.toggle('prerm', set.has(c.dataset.d) && drag.mode === 'remove'); }); };
     const down = (date, e) => { e.preventDefault();
       if (e.shiftKey && calAnchor) { apply(span(calAnchor, date), e.altKey ? 'remove' : 'add'); calAnchor = date; return; }
-      drag = { start: date, end: date, mode: byDate[date] ? 'remove' : 'add' }; calAnchor = date; mark(); };
+      drag = { start: date, end: date, mode: byDate[date] ? 'remove' : 'add' }; calAnchor = date; mark();
+      document.addEventListener('mouseup', up); };   // listened for only while a drag is in progress
     const over = (date) => { if (drag) { drag.end = date; mark(); } };
-    const up = () => { if (!drag) return; const d = drag; drag = null; document.removeEventListener('mouseup', up); apply(span(d.start, d.end), d.mode); };
-    document.addEventListener('mouseup', up);
+    const up = () => { document.removeEventListener('mouseup', up); if (!drag) return; const d = drag; drag = null; apply(span(d.start, d.end), d.mode); };
     const cal = h('div', { class: 'cal' }); const wrap = h('div', {});
     const drawCal = () => { const y = calMonth.getFullYear(), m = calMonth.getMonth(); const first = new Date(y, m, 1).getDay(); const n = new Date(y, m + 1, 0).getDate(); const today = iso(new Date());
       const cells = []; for (let i = 0; i < first; i++) cells.push(h('span', { class: 'cd blank' })); for (let d = 1; d <= n; d++) { const date = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'); const on = !!byDate[date];

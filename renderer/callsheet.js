@@ -163,7 +163,7 @@ async function pageMakeSheet(pidArg) {
       field('Phone', phone),
       h('div', { class: 'hint' }, 'They are added to your People list, put on this project, and added to this call sheet.'),
       h('div', { class: 'btns' }, h('button', { class: 'go', onClick: save }, 'Add them'),
-        h('a', { class: 'lnk', onClick: () => { const c = $('.shade'); if (c) c.remove(); } }, 'Cancel')));
+        h('a', { class: 'lnk', onClick: () => closeTopModal() }, 'Cancel')));
     async function save() {
       if (!f.first.trim() && !f.last.trim()) return toast('Give them a name first.');
       const dpt = kind === 'cast' ? 'Cast' : (f.dept.trim() || 'Other');
@@ -176,7 +176,7 @@ async function pageMakeSheet(pidArg) {
       S.data.newPeople = (S.data.newPeople || []).filter((x) => x.last !== f.last.trim() || x.first !== f.first.trim());
       await api('csSave', proj.id, S.date, S.data);
       people = (await api('peopleAll', {})) || [];
-      const c = $('.shade'); if (c) c.remove();
+      closeTopModal();
       drawLeft(); prev(); toast('Added.');
     }
     modal(kind === 'cast' ? 'Add a cast member' : 'Add a crew member', body);

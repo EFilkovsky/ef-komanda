@@ -128,10 +128,13 @@ function toast(msg, ms = 2600, action) { const t = h('div', { class: 'toast' }, 
 const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');
 const fdate = (d) => { if (!d) return ''; const x = new Date(d.length === 10 ? d + 'T12:00:00' : d); return x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b || a + 's'}`;
+const MODALS = [];   // the close function of every open dialog, oldest first
+// Close the dialog on top the proper way: its key listener goes with it and focus goes back.
+function closeTopModal() { const c = MODALS[MODALS.length - 1]; if (c) c(); }
 function modal(title, body, { wide, onClose } = {}) {
   const prev = document.activeElement; const shade = h('div', { class: 'shade' }); const box = h('div', { class: 'modal' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h3', {}, title), body);
   shade.append(box); document.body.append(shade);
-  let done = false; const close = () => { if (done) return; done = true; shade.remove(); document.removeEventListener('keydown', key, true); if (prev && prev.isConnected) try { prev.focus(); } catch (e) { /* gone */ } };
+  let done = false; const close = () => { if (done) return; done = true; const at = MODALS.indexOf(close); if (at >= 0) MODALS.splice(at, 1); shade.remove(); document.removeEventListener('keydown', key, true); if (prev && prev.isConnected) try { prev.focus(); } catch (e) { /* gone */ } };
   const dismiss = () => { if (done) return; close(); onClose && onClose(); };
   const top = () => { const all = document.querySelectorAll('.shade'); return all[all.length - 1] === shade; };
   const key = (e) => {
@@ -157,6 +160,7 @@ function modal(title, body, { wide, onClose } = {}) {
     if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
   };
   document.addEventListener('keydown', key, true);
+  MODALS.push(close);
   shade.addEventListener('mousedown', (e) => { if (e.target === shade && top()) dismiss(); });
   setTimeout(() => { if (!box.contains(document.activeElement)) { const f = box.querySelector('input,textarea,select,button'); if (f) f.focus(); } }, 30);
   return close;

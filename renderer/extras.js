@@ -25,7 +25,7 @@ const VERSION_NOTES = [
 ];
 const SHORTCUTS = [['Ctrl+S', 'On Create Call Sheet: save PDF. On Create Credits: save picture'], ['Ctrl+E', 'On Create Call Sheet: send by email'], ['Ctrl+P', 'On Create Call Sheet: save PDF'], ['Ctrl+N', 'Add a person'], ['Ctrl+F or /', 'Search this list'], ['Ctrl+K', 'Find anything'], ['Ctrl+S', 'Save the person you are editing'], ['Ctrl+Z', 'Undo the last archive'], ['Ctrl+B', 'Show or hide the side bar'],
   ['Ctrl + and Ctrl -', 'Zoom in and out'], ['Ctrl+0', 'Reset zoom'], ['F11', 'Full screen'], ['Ctrl+Shift+V', 'Paste without formatting'], ['Esc', 'Close a box'], ['?', 'Show this list'], ['Alt+F, E, V, W, H', 'Open a menu']];
-function shortcutsSheet() { modal('Keyboard shortcuts', h('div', {}, h('div', { class: 'keys' }, SHORTCUTS.map(([k, t]) => h('div', { class: 'krow' }, h('kbd', {}, k), h('span', {}, t)))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => $('.shade') && $('.shade').remove() }, 'Close')))); }
+function shortcutsSheet() { modal('Keyboard shortcuts', h('div', {}, h('div', { class: 'keys' }, SHORTCUTS.map(([k, t]) => h('div', { class: 'krow' }, h('kbd', {}, k), h('span', {}, t)))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => closeTopModal() }, 'Close')))); }
 // Three ways to give, each with the QR code from eyalf.com so a phone can take over.
 // The codes are fixed at $5, which is what they encode; the buttons carry whatever amount
 // is picked, so the chips change the buttons and not the codes.
@@ -81,7 +81,7 @@ async function checkUpdatesBox() {
   msg.textContent = `You are on the newest version (${r.version}).`;
 }
 
-function whatsNew() { modal('What is new', h('div', {}, h('ul', { class: 'wn' }, VERSION_NOTES.map((x) => h('li', {}, x))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => $('.shade') && $('.shade').remove() }, 'Close')))); }
+function whatsNew() { modal('What is new', h('div', {}, h('ul', { class: 'wn' }, VERSION_NOTES.map((x) => h('li', {}, x))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => closeTopModal() }, 'Close')))); }
 async function reportProblem() {
   const about = await api('about'); const box = h('textarea', { placeholder: 'What happened? What did you expect?' }); let close;
   const text = () => `EF Komanda ${about.version}\n${navigator.userAgent.replace(/\s+Electron\/\S+/, '')}\nPage: ${K.page}\n\n${box.value.trim()}\n\n(No names, phones, emails, pay or notes are in this report.)`;

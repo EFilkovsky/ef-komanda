@@ -170,7 +170,7 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
         h('div', { class: 'btns' },
           h('button', { class: 'go', onClick: () => { copyText(ed.area.innerText + (S.addSig ? '\n' + sigPrev.innerText : '')); toast('Message copied. Paste it into your email.'); } }, 'Copy the message'),
           h('button', { class: 'ob2', onClick: () => { copyText([...(r.to || []), ...(r.bcc || [])].join(', ')); toast('Addresses copied.'); } }, 'Copy the addresses'),
-          h('a', { class: 'lnk', onClick: () => { const c = $('.shade'); if (c) c.remove(); } }, 'Close'))));
+          h('a', { class: 'lnk', onClick: () => closeTopModal() }, 'Close'))));
       return;
     }
     if (r.ok) { toast('Your email is open. Paste the message (Ctrl+V) and drag in the PDF.', 7000); close(); if (r.trimmed) { const all = [...(r.to || []), ...(r.bcc || [])].join(', '); const ta = h('textarea', { readonly: true, style: { width: '100%', height: '110px' } }, all); modal('Too many people for one link', h('div', {}, h('p', { class: 'sub' }, 'Your email app cannot take this many addresses in one go. Copy them here and paste them into the Bcc box.'), ta, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => copyText(all) }, 'Copy the addresses')))); } } else { msg.textContent = r.error; msg.style.color = '#ee6a52'; upd(); }
