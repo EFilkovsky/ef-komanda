@@ -255,7 +255,9 @@ function quickAdd(after) {
     r.job = rest[0] || '';
     return r; };
   const go1 = async () => { const r = parse(box.value); if (!r.name) { out.textContent = 'Type a name first.'; return; } const nm = r.name.split(/\s+/); const first = nm[0], last = nm.length > 1 ? nm[nm.length - 1] : '', mi = nm.length > 2 ? nm[1].replace('.', '').slice(0, 1) : '';
-    close(); K.quick = { first, mi, last, phone: r.phone, email: r.email, job: r.job, address: r.address || '', city: r.city, state: r.state, zip: r.zip }; go('person', 'new'); };
+    close(); K.quick = { first, mi, last, phone: r.phone, email: r.email, job: r.job, address: r.address || '', city: r.city, state: r.state, zip: r.zip }; go('person', 'new');
+    // Addresses live in the private half. Locked, there is nowhere to put one, so say so.
+    if (!K.status.unlocked && (r.address || r.city || r.zip)) toast('The address was not carried over. Addresses are kept in the private half, which is locked right now.', 9000); };
   close = modal('Quick add a person', h('div', {}, h('p', { class: 'sub' }, 'Paste or type what you know. Komanda finds the name, job, phone, email and address. You can fix anything on the next screen.'), box, out, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: go1 }, 'Fill in the form'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')))); setTimeout(() => box.focus(), 30);
 }
 

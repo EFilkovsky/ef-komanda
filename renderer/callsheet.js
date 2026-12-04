@@ -23,7 +23,7 @@ async function pageMakeSheet(pidArg) {
   // the browser store. Fall back to the defaults instead, as every other screen does.
   const CS_DEFAULTS = { page: 'letter', layout: 'classic' };
   const savedOpts = (() => {
-    try { return { ...CS_DEFAULTS, ...(JSON.parse(localStorage.getItem('cs_opts')) || {}) }; }
+    try { const o = JSON.parse(localStorage.getItem('cs_opts')); return { ...CS_DEFAULTS, ...(o && typeof o === 'object' && !Array.isArray(o) ? o : {}) }; }
     catch { return { ...CS_DEFAULTS }; }
   })();
   const S = { tab: 'times', days: await api('csDays', proj.id), opts: savedOpts, zoom: 0 };
