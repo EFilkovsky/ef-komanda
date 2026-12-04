@@ -33,7 +33,7 @@ async function pageProject(id, tab0) {
   async function draw() { K.ptab = tab; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === tab)); box.replaceChildren(await ({ days: tDays, people: tPeople, places: tPlaces, pay: tPay }[tab])()); }
   // topStats draws the number itself, so these are the words alone.
   const pubStats = () => topStats([[P.dayRows.length, P.dayRows.length === 1 ? 'day' : 'days'],
-    [new Set(P.lines.map((l) => l.personId)).size, 'people'],
+    [new Set(P.lines.map((l) => l.person_id)).size, 'people'],
     [P.places.length, P.places.length === 1 ? 'location' : 'locations']]);
   let calMonth = null, calAnchor = null, synced = false;
   async function tDays() {

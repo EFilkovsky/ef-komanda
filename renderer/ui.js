@@ -212,7 +212,8 @@ const iconBtn = (kind, title, onClick) => h('button', { class: 'trash ' + (kind 
 
 // ---------- show / hide password eyeball on every password box ----------
 function wrapEye(inp) {
-  if (inp.dataset.eye) return; inp.dataset.eye = '1'; const wrap = h('div', { class: 'pw' }); inp.replaceWith(wrap); wrap.append(inp);
+  if (inp.dataset.eye || inp.closest('.pwwrap')) return;   // pwField has already given this box its eye
+  inp.dataset.eye = '1'; const wrap = h('div', { class: 'pw' }); inp.replaceWith(wrap); wrap.append(inp);
   const b = h('button', { class: 'eyeb', type: 'button', title: 'Show or hide', tabindex: '-1' }, eyeSvg());
   b.addEventListener('mousedown', (e) => e.preventDefault());
   b.addEventListener('click', () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.replaceChildren(show ? eyeOffSvg() : eyeSvg()); inp.focus(); });

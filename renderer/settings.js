@@ -155,7 +155,7 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
         ['people', 'Everyone', (ps) => ps],
         ['crew', 'Crew only', (ps) => ps.filter((p) => p.isCrew)],
         ['cast', 'Cast only', (ps) => ps.filter((p) => p.isCast)],
-        ['starred', 'Starred only', (ps) => { const st = starSet(); return ps.filter((p) => st.has(p.id)); }],
+        ['starred', 'Starred only', (ps, stars) => ps.filter((p) => stars.has(p.id))],
         ['locations', 'Locations', null],
         ['projects', 'Projects', null],
       ];
@@ -173,12 +173,12 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
         const n = await howMany();
         count.textContent = n == null ? '' : `${n} ${n === 1 ? 'row' : 'rows'} will go out.`;
       };
-      const starSet = () => { try { return new Set(JSON.parse(localStorage.getItem('stars') || '[]')); } catch { return new Set(); } };
       const pickIds = async () => {
         const row = WHAT.find(([k]) => k === what);
         if (!row[2]) return null;                       // locations and projects go out whole
         const ps = await api('peopleAll');
-        return row[2](ps).map((p) => p.id);
+        const stars = new Set((await api('prefGet', 'stars')) || []);   // stars are kept in the book, not in this browser
+        return row[2](ps, stars).map((p) => p.id);
       };
       const howMany = async () => {
         if (what === 'locations') return (await api('locationsAll')).length;
