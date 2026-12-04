@@ -229,7 +229,7 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
           h('div', { class: 'f', style: { marginTop: '10px' } }, h('label', {}, 'Map service address'), inp,
             h('div', { class: 'hint', style: { marginTop: '6px' } }, 'EF Komanda comes with a map service already set up, so there is nothing to do here. This box is for running your own instead: it holds the Google key so the app does not have to. Empty means the one that comes with the app.')),
           h('div', { class: 'btns' },
-            h('button', { class: 'go', onClick: async () => { await api('mapSetProxy', inp.value.trim()); if (await check(inp.value.trim())) setTimeout(() => show('maps'), 700); } }, 'Save and test'),
+            h('button', { class: 'go', onClick: async () => { const s = await api('mapSetProxy', inp.value.trim()); if (s && s.ok === false) { out.textContent = s.error || 'That address could not be saved.'; out.style.color = 'var(--amber)'; return; } if (await check(inp.value.trim())) setTimeout(() => show('maps'), 700); } }, 'Save and test'),
             h('button', { class: 'ob2', onClick: () => check(inp.value.trim()) }, 'Test only'),
             // The deliberate opt out, for anyone who would rather no address of theirs went to Google.
             st.off

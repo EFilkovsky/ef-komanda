@@ -28,11 +28,26 @@ const BUILD_PROXY = process.env.KOMANDA_MAP_PROXY || DEFAULT_PROXY;
 let dir = null;
 const cfgPath = () => path.join(dir, 'maps.json');
 
+// Read once and kept; every change goes through save(), which also keeps this copy current.
+let cfg = null;
 function load() {
-  try { return JSON.parse(fs.readFileSync(cfgPath(), 'utf8')); } catch { return {}; }
+  if (cfg) return cfg;
+  try { cfg = JSON.parse(fs.readFileSync(cfgPath(), 'utf8')); } catch { cfg = {}; }
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) cfg = {};
+  return cfg;
 }
 function save(c) {
-  try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(cfgPath(), JSON.stringify(c, null, 2)); } catch { /* not worth an error */ }
+  cfg = c;
+  try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(cfgPath(), JSON.stringify(c, null, 2)); return true; } catch { return false; }
+}
+// https only, or this very machine for someone running the service themselves. Parsed rather
+// than pattern-matched: "http://localhost.evil.example" starts with the right letters and is
+// not localhost.
+function okProxyUrl(url) {
+  let u; try { u = new URL(String(url || '')); } catch { return false; }
+  if (u.username || u.password) return false;
+  if (u.protocol === 'https:') return true;
+  return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
 }
 
 // A random string made once on this machine. Not an account, and it says nothing about
@@ -53,12 +68,14 @@ const OFF = 'off';
 const proxyUrl = () => {
   const mine = String(load().proxy || '').trim();
   if (mine.toLowerCase() === OFF) return '';
-  return String(mine || BUILD_PROXY || '').replace(/\/$/, '');
+  // An address saved by an older version that would not be accepted today is not used.
+  return String((mine && okProxyUrl(mine) ? mine : '') || BUILD_PROXY || '').replace(/\/$/, '');
 };
 function setProxy(url) {
-  const c = load();
-  c.proxy = String(url || '').trim().replace(/\/$/, '');
-  save(c);
+  const want = String(url || '').trim().replace(/\/$/, '');
+  if (want && want.toLowerCase() !== OFF && !okProxyUrl(want)) return { ok: false, error: 'The address must start with https://' };
+  const c = { ...load(), proxy: want };
+  if (!save(c)) return { ok: false, error: 'Komanda could not save that setting.' };
   state.lastFail = 0;
   return { ok: true, proxy: c.proxy };
 }
@@ -161,9 +178,7 @@ const status = () => ({
 async function testProxy(url) {
   const base = String(url || proxyUrl() || '').replace(/\/$/, '');
   if (!base) return { ok: false, error: 'No address set.' };
-  if (!/^https:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)/i.test(base)) {
-    return { ok: false, error: 'The address must start with https://' };
-  }
+  if (!okProxyUrl(base)) return { ok: false, error: 'The address must start with https://' };
   try {
     const r = await fetch(base + '/health', { signal: AbortSignal.timeout(6000) });
     if (!r.ok) return { ok: false, error: 'The server answered ' + r.status };
@@ -172,6 +187,6 @@ async function testProxy(url) {
   } catch { return { ok: false, error: 'Could not reach that address.' }; }
 }
 
-const init = (userDir) => { dir = userDir; };
+const init = (userDir) => { dir = userDir; cfg = null; };
 
 module.exports = { init, installId, setProxy, suggest, pick, geocode, route, status, testProxy };
