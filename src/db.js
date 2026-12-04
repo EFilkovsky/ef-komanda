@@ -7,7 +7,8 @@ const LAYOUT = 1;            // this build's layout number
 const NEEDS_AT_LEAST = 1;    // oldest layout this build can safely open
 const APP_VERSION = require('../package.json').version;
 
-const defaultDir = () => path.join(process.env.APPDATA || path.join(process.env.HOME || '.', '.config'), 'EF Tools');
+// Never the current folder: for an installed copy that can be the program folder.
+const defaultDir = () => path.join(process.env.APPDATA || path.join(process.env.HOME || require('os').homedir(), '.config'), 'EF Tools');
 // Every EF app reads this small file to learn where the shared book lives.
 const pointerFile = () => path.join(defaultDir(), 'location.json');
 // No note at all is normal: it means the book is in the usual place. A note that cannot be

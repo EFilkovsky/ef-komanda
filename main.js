@@ -9,6 +9,12 @@ const { build } = require('./src/api');
 const { makeDispatch } = require('./src/dispatch');
 
 const headless = process.argv.includes('--backup');
+// Windows' own programs, by full path, so nothing earlier on the PATH can stand in for them.
+const SYS32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+const POWERSHELL = path.join(SYS32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const UA = 'EFKomanda/' + app.getVersion() + ' (+https://www.eyalf.com)';
+// The book lives under APPDATA. If Windows did not hand that over, ask Electron rather than guess.
+if (!process.env.APPDATA) { try { process.env.APPDATA = app.getPath('appData'); } catch { /* db.js falls back to the home folder */ } }
 // Microsoft Store (MSIX) installs live in a locked WindowsApps folder whose path changes with each
 // update, so Task Scheduler and the jump list start the app through its command name instead.
 const storeExe = process.windowsStore && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'ef-komanda.exe') : null;
@@ -83,13 +89,13 @@ const ui = {
   // A data: URL caps out around 2 MB in Chromium and encodeURIComponent inflates the HTML up to
   // threefold, so a long crew list or a big cast quietly produced a truncated PDF. Load it from
   // a temp file instead. The window renders the user's own data and never needs scripts.
-  pdf: async (html, file) => {
+  pdf: async (html, file, opts = {}) => {
     const tmp = path.join(os.tmpdir(), `komanda-pdf-${process.pid}-${Date.now()}.html`);
     fs.writeFileSync(tmp, html, 'utf8');
     const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true, javascript: false } });
     try {
       await w.loadFile(tmp);
-      const buf = await w.webContents.printToPDF({ printBackground: true, landscape: /landscape/.test(html) });
+      const buf = await w.webContents.printToPDF({ printBackground: true, landscape: !!opts.landscape });   // the caller says so; a crew member called "Landscape photographer" does not
       fs.writeFileSync(file, buf);
     } finally { if (!w.isDestroyed()) w.destroy(); try { fs.unlinkSync(tmp); } catch { /* gone */ } }
   },
@@ -110,7 +116,7 @@ const ui = {
   geocodeOSM: async (text) => {
     try {
       const t = String(text || '').trim(); if (t.length < 3) return null;
-      const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams({ q: t, limit: '1', lang: 'en' }), { headers: { 'User-Agent': 'EFKomanda/1.7 (+https://www.eyalf.com)' }, signal: AbortSignal.timeout(8000) });
+      const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams({ q: t, limit: '1', lang: 'en' }), { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
       if (!r.ok) return null;
       const j = await r.json();
       const f = j && j.features && j.features[0];
@@ -153,14 +159,14 @@ const ui = {
     const ps = `$n=[IO.Path]::GetFileNameWithoutExtension($env:EF_APP_EXE);$p=Get-Process -Name $n -ErrorAction SilentlyContinue|Where-Object{$_.MainWindowHandle -ne 0}|Select-Object -First 1;
 if(-not $p){'none';exit};Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")]public static extern bool ShowWindowAsync(IntPtr h,int c);[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h);';
 $h=$p.MainWindowHandle;if([W.U]::IsIconic($h)){[W.U]::ShowWindowAsync($h,9)|Out-Null}else{[W.U]::ShowWindowAsync($h,5)|Out-Null};[W.U]::SetForegroundWindow($h)|Out-Null;'front'`;
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', ps], { env: { ...process.env, EF_APP_EXE: p }, timeout: 8000, windowsHide: true }, (err, out) => {
+    execFile(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', ps], { env: { ...process.env, EF_APP_EXE: p }, timeout: 8000, windowsHide: true }, (err, out) => {
       if (!err && String(out).trim() === 'front') resolve({ ok: true, brought: true }); else start(); });
   }),
   // Address suggestions while typing, from OpenStreetMap's free search.
   suggestOSM: async (text) => {
     try {
       const t = String(text || '').trim(); if (t.length < 3) return [];
-      const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams({ q: t, limit: '8', lang: 'en' }), { headers: { 'User-Agent': 'EFKomanda/1.1 (+https://www.eyalf.com)' }, signal: AbortSignal.timeout(6000) });
+      const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams({ q: t, limit: '8', lang: 'en' }), { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(6000) });
       const j = await r.json();
       return (j.features || []).map((f) => { const p = f.properties || {}; const street = [p.housenumber, p.street].filter(Boolean).join(' ');
         return { name: p.name && p.name !== p.street ? p.name : '', street, city: p.city || p.town || p.village || p.locality || '', state: p.state || '', zip: p.postcode || '', country: p.countrycode || '' }; })
@@ -211,12 +217,13 @@ function loadState() { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf
 // Fold the journal back into the one file and let go of it, so a copy of ef-tools.db alone is always complete.
 function closeBook() { try { const db = core.state.db; if (db) { db.pragma('wal_checkpoint(TRUNCATE)'); db.close(); core.state.db = null; } } catch (e) { logLine('close: ' + e.message); } }
 const CLOSE_BACKUP_MS = 20000;   // how long a backup on the way out may take before we leave anyway
+// Where the window is, for next time. While maximised or full screen, keep the last ordinary size.
+const stateNow = () => ({ bounds: win.isMaximized() || win.isFullScreen() ? (loadState().bounds || win.getNormalBounds()) : win.getBounds(), max: win.isMaximized(), zoom: win.webContents.getZoomFactor() });
 let saveTimer = null;
 function saveState() {
   clearTimeout(saveTimer); saveTimer = setTimeout(() => {
     if (!win || win.isDestroyed()) return;
-    try { const b = win.isMaximized() || win.isFullScreen() ? (loadState().bounds || win.getNormalBounds()) : win.getBounds();
-      fs.writeFileSync(stateFile(), JSON.stringify({ bounds: b, max: win.isMaximized(), zoom: win.webContents.getZoomFactor() })); } catch { /* ignore */ }
+    try { fs.writeFileSync(stateFile(), JSON.stringify(stateNow())); } catch { /* ignore */ }
   }, 400);
 }
 // Use the saved place only if it is still on a screen. Otherwise open on the main screen.
@@ -231,7 +238,7 @@ function send(ch, ...a) { if (win && !win.isDestroyed()) win.webContents.send('e
 function act(a) { if (!a) return; if (a[0] === 'open-backup' && a[1] && ui.grantPath) ui.grantPath(a[1]); send(...a); }
 function buildMenu() {
   const t = [
-    { label: '&File', submenu: [{ label: 'Create &call sheet', click: () => send('goto', 'mkcs') }, { label: 'Create c&redits', click: () => send('goto', 'mkcr') }, { label: 'My &profile and signature', click: () => send('goto', 'myprofile') }, { type: 'separator' }, { label: '&New person', accelerator: 'CmdOrCtrl+N', click: () => send('new-person') }, { label: '&Import / Export', submenu: [{ label: '&Import and export people, projects and locations...', accelerator: 'CmdOrCtrl+Shift+I', click: () => send('goto', 'backups') }, { label: 'Bring in from the &old Call Sheet Studio...', click: () => send('import-studio') }] }, { label: '&Open a backup file...', click: () => send('open-backup') }, { type: 'separator' }, { label: '&Check for updates...', click: () => send('check-updates') }, { label: '&About EF Komanda', click: () => send('about') }, { type: 'separator' }, { label: 'E&xit', role: 'quit' }] },
+    { label: '&File', submenu: [{ label: 'Create &call sheet', click: () => send('goto', 'mkcs') }, { label: 'Create c&redits', click: () => send('goto', 'mkcr') }, { label: 'My &profile and signature', click: () => send('goto', 'myprofile') }, { type: 'separator' }, { label: '&New person', accelerator: 'CmdOrCtrl+N', click: () => send('new-person') }, { label: '&Import / Export', submenu: [{ label: '&Import and export people, projects and locations...', accelerator: 'CmdOrCtrl+Shift+I', click: () => send('goto', 'backups') }] }, { label: '&Open a backup file...', click: () => send('open-backup') }, { type: 'separator' }, { label: '&Check for updates...', click: () => send('check-updates') }, { label: '&About EF Komanda', click: () => send('about') }, { type: 'separator' }, { label: 'E&xit', role: 'quit' }] },
     { label: '&Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { label: 'Paste without formatting', accelerator: 'CmdOrCtrl+Shift+V', role: 'pasteAndMatchStyle' }, { role: 'selectAll' }, { type: 'separator' }, { label: '&Find', accelerator: 'CmdOrCtrl+F', click: () => send('find') }] },
     { label: '&View', submenu: [{ label: 'Zoom &in', accelerator: 'CmdOrCtrl+=', click: () => ui.zoomSet(ui.zoomGet() + 0.1) }, { label: 'Zoom &out', accelerator: 'CmdOrCtrl+-', click: () => ui.zoomSet(ui.zoomGet() - 0.1) }, { label: '&Reset zoom', accelerator: 'CmdOrCtrl+0', click: () => ui.zoomSet(1) }, { type: 'separator' },
       { label: '&Full screen', accelerator: 'F11', click: () => ui.fullscreen() }, { label: 'Show or hide the &side bar', accelerator: 'CmdOrCtrl+B', click: () => send('toggle-side') }, { label: '&Command palette', accelerator: 'CmdOrCtrl+K', click: () => send('palette') }] },
@@ -308,8 +315,7 @@ async function createWindow() {
   win.once('closed', closeSplash);
   win.webContents.once('did-fail-load', closeSplash);
   for (const e of ['resize', 'move', 'maximize', 'unmaximize']) win.on(e, saveState);
-  win.on('close', () => { clearTimeout(saveTimer); try { if (!win.isDestroyed()) fs.writeFileSync(stateFile(), JSON.stringify({ bounds: win.isMaximized() || win.isFullScreen() ? (st.bounds || win.getNormalBounds()) : win.getBounds(), max: win.isMaximized(), zoom: win.webContents.getZoomFactor() })); } catch { /* ignore */ } });
-  win.on('enter-full-screen', () => send('fullscreen', true)); win.on('leave-full-screen', () => send('fullscreen', false));
+  win.on('close', () => { clearTimeout(saveTimer); try { if (!win.isDestroyed()) fs.writeFileSync(stateFile(), JSON.stringify(stateNow())); } catch { /* ignore */ } });
   powerMonitor.on('resume', () => send('wake'));
   try { win.webContents.session.setSpellCheckerLanguages(['en-US']); } catch { /* uses the system list */ }
   win.webContents.on('context-menu', (_e, p) => {

@@ -88,7 +88,7 @@ ${sec('Notes', d.notes ? `<div class="note">${esc(d.notes)}</div>` : '')}
 module.exports = { get, save, days, copy, html };
 
 // Filled in for you: sunrise, sunset, weather and the closest ER. Needs the internet.
-const UA = { 'User-Agent': 'EFKomanda/1.7 (+https://www.eyalf.com)' };
+const UA = { 'User-Agent': 'EFKomanda/' + require('../package.json').version + ' (+https://www.eyalf.com)' };
 const jget = async (u, init = {}) => { const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(12000), ...init }); if (!r.ok) throw new Error('lookup ' + r.status); return r.json(); };
 const WX = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Cloudy', 45: 'Fog', 48: 'Fog', 51: 'Light drizzle', 53: 'Drizzle', 55: 'Drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 80: 'Showers', 81: 'Showers', 82: 'Heavy showers', 95: 'Thunderstorms', 96: 'Thunderstorms', 99: 'Thunderstorms' };
 const hav = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 3958.8 * 2 * Math.asin(Math.sqrt(x)); };

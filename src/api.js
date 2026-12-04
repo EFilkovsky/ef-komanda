@@ -165,7 +165,7 @@ function build(ui) {
       try {
         if (fmt === 'vcard') return { ...IO.exportVCard(f, ids), file: f }; if (fmt === 'contacts') return { ...IO.exportContacts(f, ids), file: f };
         const t = kind === 'locations' ? CSV.locationsTable(ids) : kind === 'projects' ? CSV.projectsTable(ids) : IO.peopleTable(ids);
-        if (fmt === 'pdf') { await ui.pdf(CSV.tableHtml(t), f); return { ok: true, count: t.rows.length, file: f }; }
+        if (fmt === 'pdf') { await ui.pdf(CSV.tableHtml(t), f, { landscape: true }); return { ok: true, count: t.rows.length, file: f }; }
         return { ...CSV.writeTable(f, fmt, t), file: f };
       } catch (e) { return { ok: false, error: e.message }; }
     },

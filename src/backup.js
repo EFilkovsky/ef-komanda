@@ -233,9 +233,10 @@ function registerTask(s) {
   args.push('/RL', 'LIMITED');
   // Both calls carry a timeout. Without one, a blocked or hung PowerShell never calls back, the
   // promise never settles, and the Settings screen waits on it for ever.
-  return new Promise((res) => execFile('schtasks', args, { windowsHide: true, timeout: 15000 }, (err) => {
+  const sys32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+  return new Promise((res) => execFile(path.join(sys32, 'schtasks.exe'), args, { windowsHide: true, timeout: 15000 }, (err) => {
     // StartWhenAvailable: run at next sign-in if missed
-    if (!err) execFile('powershell', ['-NoProfile', '-Command', "$t=Get-ScheduledTask -TaskName 'EF Komanda Backup'; $t.Settings.StartWhenAvailable=$true; Set-ScheduledTask -InputObject $t | Out-Null"], { windowsHide: true, timeout: 15000 }, () => res({ task: 'ok' }));
+    if (!err) execFile(path.join(sys32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-Command', "$t=Get-ScheduledTask -TaskName 'EF Komanda Backup'; $t.Settings.StartWhenAvailable=$true; Set-ScheduledTask -InputObject $t | Out-Null"], { windowsHide: true, timeout: 15000 }, () => res({ task: 'ok' }));
     else res({ task: 'error', taskError: String(err.message).slice(0, 200) });
   }));
 }
