@@ -184,10 +184,13 @@ function build(ui) {
     projectIcs: async (id) => {
       const P = D.projectGet(id); if (!P.dayRows.length) return { ok: false, error: 'Add shoot days first.' };
       const f = await ui.saveFile({ defaultPath: `${safeName(P.name)} shoot days.ics`, filters: [{ name: 'Calendar file', extensions: ['ics'] }] }); if (!f) return { ok: false, cancelled: true };
-      const days = P.dayRows.map((d) => d.date).sort(); const runs = []; for (const d of days) { const last = runs[runs.length - 1]; const next = last && new Date(last.to + 'T12:00:00'); if (next) next.setDate(next.getDate() + 1); if (last && next.toISOString().slice(0, 10) === d) last.to = d; else runs.push({ from: d, to: d }); }
+      const days = P.dayRows.map((d) => d.date).sort(); const runs = [];
+      // The day after a YYYY-MM-DD date, worked out in UTC so the computer's time zone cannot shift it.
+      const plus1 = (iso) => { const [y, m, dd] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd + 1)).toISOString().slice(0, 10); };
+      for (const d of days) { const last = runs[runs.length - 1]; if (last && plus1(last.to) === d) last.to = d; else runs.push({ from: d, to: d }); }
       const esc = (t) => String(t).replace(/([,;\\])/g, '\\$1'); const comp = (d) => d.replace(/-/g, ''); const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
       const out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//EF Komanda//eyalf.com//EN', 'CALSCALE:GREGORIAN'];
-      runs.forEach((r, i) => { const end = new Date(r.to + 'T12:00:00'); end.setDate(end.getDate() + 1); out.push('BEGIN:VEVENT', `UID:${id}-${i}@komanda.eyalf.com`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${comp(r.from)}`, `DTEND;VALUE=DATE:${comp(end.toISOString().slice(0, 10))}`, `SUMMARY:${esc(P.name)} (shoot)`, 'TRANSP:TRANSPARENT', 'END:VEVENT'); });
+      runs.forEach((r, i) => { out.push('BEGIN:VEVENT', `UID:${id}-${i}@komanda.eyalf.com`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${comp(r.from)}`, `DTEND;VALUE=DATE:${comp(plus1(r.to))}`, `SUMMARY:${esc(P.name)} (shoot)`, 'TRANSP:TRANSPARENT', 'END:VEVENT'); });
       out.push('END:VCALENDAR'); fs.writeFileSync(f, out.join('\r\n') + '\r\n'); return { ok: true, file: f, events: runs.length };
     },
     saveEverything: async () => {
