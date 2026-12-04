@@ -154,7 +154,7 @@ function build(ui) {
         : m || 'That file could not be read.';
       return { ok: false, error: friendly }; } },
     importApply: (rows) => IO.importApply(rows),
-    csvPick: async (kind, given) => { const f = given ? need(given) : await ui.pickFile({ filters: [{ name: 'CSV or Excel', extensions: ['csv', 'xlsx'] }] }); if (!f) return { ok: false, cancelled: true }; try { const rows = kind === 'locations' ? CSV.locationRows(f) : CSV.projectRows(f); return { ok: true, total: rows.length, same: rows.filter((r) => r.same).length, rows }; } catch (e) { return { ok: false, error: e.message }; } },
+    csvPick: async (kind, given) => { const f = given ? need(given) : await ui.pickFile({ filters: [{ name: 'CSV or Excel', extensions: ['csv', 'xlsx'] }] }); if (!f) return { ok: false, cancelled: true }; try { const rows = kind === 'locations' ? CSV.locationRows(f) : CSV.projectRows(f); return { ok: true, total: rows.length, same: rows.filter((r) => r.same).length, badDates: rows.reduce((a, r) => a + (r.badDates || 0), 0), rows }; } catch (e) { return { ok: false, error: e.message }; } },
     csvApply: (kind, rows) => (kind === 'locations' ? CSV.locationsApply(rows) : CSV.projectsApply(rows)),
 
     // kind: people, locations or projects. fmt: csv, xlsx, pdf, vcard or contacts. ids: only these rows (empty means all).

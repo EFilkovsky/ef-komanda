@@ -25,7 +25,7 @@ function locationsTable(ids) {
 }
 function locationRows(file) {
   const have = new Set(D.locationsAll().map((l) => key(l.name) + '|' + key(l.address)));
-  return table(file).filter((o) => g(o, 'name', 'location')).map((o) => { const r = { name: g(o, 'name', 'location'), address: g(o, 'address', 'street', 'streetaddress'), city: g(o, 'city'), state: abbr(g(o, 'state')), zip: g(o, 'zip', 'zipcode', 'postalcode').replace(/\D/g, '').slice(0, 5), type: g(o, 'kind', 'type'), tags: g(o, 'tags'), notes: g(o, 'notes') }; r.same = have.has(key(r.name) + '|' + key(r.address)); return r; });
+  return table(file).filter((o) => g(o, 'name', 'location')).map((o) => { const r = { name: g(o, 'name', 'location'), address: g(o, 'address', 'street', 'streetaddress'), city: g(o, 'city'), state: abbr(g(o, 'state')), zip: ((z) => (/^\d{5}(-\d{4})?$/.test(z) ? z.slice(0, 5) : z))(g(o, 'zip', 'zipcode', 'postalcode', 'postcode').trim()), type: g(o, 'kind', 'type'), tags: g(o, 'tags'), notes: g(o, 'notes') }; r.same = have.has(key(r.name) + '|' + key(r.address)); return r; });
 }
 function locationsApply(rows) { let added = 0, skipped = 0; D.tx(() => { for (const r of rows || []) { if (r.same) { skipped++; continue; } const s = D.locationSave({ name: r.name, address: r.address, city: r.city, state: r.state, zip: r.zip, type: r.type, tags: r.tags, notes: r.notes }); if (s.ok) added++; else skipped++; } }); return { ok: true, added, skipped }; }
 
@@ -33,9 +33,20 @@ function projectsTable(ids) {
   const ps = D.projectsAll().concat(D.projectsAll({ archived: true })).filter((p) => !ids || !ids.length || ids.includes(p.id));
   return { title: 'Projects', head: ['Name', 'Type', 'Days', 'Locations'], rows: ps.map((p) => { const f = D.projectGet(p.id); return [p.name, p.type, f.dayRows.map((d) => d.date).join('; '), f.places.map((x) => x.name).join('; ')]; }) };
 }
+// A date cell: 2026-10-09 as typed, month/day/year, or the day number a real Excel date cell
+// holds. Anything else comes back empty and is counted, so the screen can say dates were left out.
+// Only a day that exists: 2026-02-30 and 13/45/2026 are shaped like dates and are not dates.
+const realDay = (iso) => { const d = new Date(iso + 'T00:00:00Z'); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : ''; };
+function dateCell(x) {
+  const t = String(x || '').trim(); let m;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return realDay(t);
+  if ((m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) return realDay(`${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`);
+  if (/^\d{5}(\.\d+)?$/.test(t) && +t > 20000 && +t < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.floor(+t) * 86400000).toISOString().slice(0, 10);
+  return '';
+}
 function projectRows(file) {
   const have = new Set(D.projectsAll().map((p) => key(p.name)));
-  return table(file).filter((o) => g(o, 'name', 'project')).map((o) => ({ name: g(o, 'name', 'project'), type: g(o, 'type'), days: g(o, 'days', 'dates').split(/[;|]/).map((x) => x.trim()).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)), locations: g(o, 'locations', 'location').split(/[;|]/).map((x) => x.trim()).filter(Boolean), same: have.has(key(g(o, 'name', 'project'))) }));
+  return table(file).filter((o) => g(o, 'name', 'project')).map((o) => ({ name: g(o, 'name', 'project'), type: g(o, 'type'), ...(() => { const cells = g(o, 'days', 'dates').split(/[;|]/).map((x) => x.trim()).filter(Boolean); const ok = cells.map(dateCell); return { days: [...new Set(ok.filter(Boolean))], badDates: ok.filter((d) => !d).length }; })(), locations: g(o, 'locations', 'location').split(/[;|]/).map((x) => x.trim()).filter(Boolean), same: have.has(key(g(o, 'name', 'project'))) }));
 }
 function projectsApply(rows) {
   let added = 0, skipped = 0; const locs = D.locationsAll();

@@ -371,7 +371,7 @@ function dirtyBar({ root, snap, save, btn }) {
 async function csvImport(kind, after) {
   const word = kind === 'locations' ? 'locations' : 'projects';
   const r = await api('csvPick', kind); if (!(await need(r))) return; if (!r.total) return toast(`That file has no ${word} in it.`);
-  if (!(await confirmBox(`Bring in ${r.total} ${word}?`, `${r.total - r.same} are new. ${r.same} already ${r.same === 1 ? 'exists' : 'exist'} and will be skipped.`, 'Import', 'Cancel'))) return;
+  if (!(await confirmBox(`Bring in ${r.total} ${word}?`, `${r.total - r.same} are new. ${r.same} already ${r.same === 1 ? 'exists' : 'exist'} and will be skipped.` + (r.badDates ? ` ${plural(r.badDates, 'date')} could not be read and will be left out. Dates work as 2026-10-09 or 10/9/2026.` : ''), 'Import', 'Cancel'))) return;
   const res = await api('csvApply', kind, r.rows); toast(`Added ${res.added}, skipped ${res.skipped}.`); after && after();
 }
 async function exportAs(kind, fmt, ids) {
