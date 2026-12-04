@@ -123,4 +123,4 @@ const setMeta = (db, k, v) => db.prepare('INSERT OR REPLACE INTO meta(k,v) VALUE
 const getJSON = (db, k, d) => { const v = getMeta(db, k); try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const setJSON = (db, k, v) => setMeta(db, k, JSON.stringify(v));
 
-module.exports = { open, bookRev, REV_TABLES, dataDir, defaultDir, pointerRead, pointerWrite, getMeta, setMeta, getJSON, setJSON, LAYOUT, APP_VERSION };
+module.exports = { open, bookRev, REV_TABLES, dataDir, defaultDir, pointerWrite, getMeta, setMeta, getJSON, setJSON, LAYOUT, APP_VERSION };

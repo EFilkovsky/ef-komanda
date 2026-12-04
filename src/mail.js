@@ -88,4 +88,4 @@ function mailtoUrl(o) {
   if (url.length > 1900) { url = 'mailto:?subject=' + subj; trimmed = 'all'; }
   return { url, trimmed, to, bcc };
 }
-module.exports = { profileGet, profileSave, recipients, sendSmtp, mailtoUrl, stripHtml, inlineImages, plan, emailOk, DEF_PROFILE };
+module.exports = { profileGet, profileSave, recipients, sendSmtp, mailtoUrl };

@@ -193,4 +193,4 @@ function merge(keepId, dropId, pick = {}) {
 }
 function remap(o, map) { const r = {}; for (const [k, v] of Object.entries(o || {})) r[map[k] || k] = v; return r; }
 
-module.exports = { importPreview, importApply, peopleTable, exportVCard, exportContacts, findDuplicates, notSame, merge, parseCSV, parseVCard };
+module.exports = { importPreview, importApply, peopleTable, exportVCard, exportContacts, findDuplicates, notSame, merge, parseCSV };

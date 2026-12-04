@@ -31,7 +31,6 @@ function jobsOf(pid) { return q('SELECT id,dept,position FROM jobs WHERE person_
 // to run it three times: once directly, once from reload(), once from listsGet(). Hold the
 // result against the book's change counter, which a trigger moves on any write.
 let peopleCache = null;
-const forgetPeople = () => { peopleCache = null; };
 function peopleAll(opts = {}) {
   const archived = !!opts.archived;
   const stamp = `${archived}|${!!state.dk}|${DBm.bookRev(state.db)}`;
@@ -245,7 +244,6 @@ function geoSave(addr, pt) {
   DBm.setJSON(state.db, GEO_KEY, c);
   return { ok: true };
 }
-const geoGet = (addr) => geoAll()[String(addr || '').trim().toLowerCase()] || null;
 
 function listRetag(name, from, to) {
   const olds = (Array.isArray(from) ? from : [from]).map((x) => String(x).trim()).filter(Boolean);
@@ -531,6 +529,4 @@ function ask(text) {
   return { kind: 'none', used: [], tip: 'Try: "Who worked as a gaffer on Night Train?", "Gaffers I have used more than twice", "Which projects did Maria Alvarez work on?", "Which locations did we use for Night Train?", or "Who is the contact for Miller Farm?"' };
 }
 
-module.exports = { forgetPeople, listRetag, geoAll, geoGet, geoSave, peopleBulk, addRole, projectsBulk, locationsBulk, fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyOfPerson, historyAdd, historyUpdate, historyRemove, historyDays,
-  decorateHistory, costOf, projectsAll, projectGet, projectSave, projectDelete, dayAdd, dayRemove, projectPlaceAdd, projectPlaceRemove, projectPlaceDays, projectCosts, placeCostSet,
-  projectArchive, locationArchive, archiveCounts, archivedCount, listsGet, listAdd, listRemove, locationsAll, locationGet, locationSave, locationDelete, contactAdd, contactUpdate, contactRemove, ask, q, one, run, tx, uid, now, isCast, pattern };
+module.exports = { listRetag, geoAll, geoSave, peopleBulk, addRole, projectsBulk, locationsBulk, fmtPhone, peopleAll, personGet, personSave, personArchive, personDelete, personUsage, photoGet, photoSet, historyAdd, historyUpdate, historyRemove, historyDays, costOf, projectsAll, projectGet, projectSave, projectDelete, dayAdd, dayRemove, projectPlaceAdd, projectPlaceRemove, projectPlaceDays, projectCosts, placeCostSet, projectArchive, locationArchive, archiveCounts, archivedCount, listsGet, listAdd, listRemove, locationsAll, locationGet, locationSave, locationDelete, contactAdd, contactUpdate, contactRemove, ask, q, one, run, tx, uid, now, isCast, pattern };

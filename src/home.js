@@ -124,4 +124,4 @@ function home() {
   };
 }
 
-module.exports = { home, upcoming, daysFrom };
+module.exports = { home, daysFrom };

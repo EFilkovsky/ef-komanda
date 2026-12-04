@@ -85,7 +85,7 @@ ${sec('Notes', d.notes ? `<div class="note">${esc(d.notes)}</div>` : '')}
 <div class="foot"><span>${esc(P.name)} \u00b7 ${date}</span><span>Made with EF Komanda \u00b7 eyalf.com</span></div></div>`;
   return `<html><head><meta charset="utf-8"><style>${css}</style></head><body>${body}</body></html>`;
 }
-module.exports = { get, save, days, copy, html, TIMES };
+module.exports = { get, save, days, copy, html };
 
 // Filled in for you: sunrise, sunset, weather and the closest ER. Needs the internet.
 const UA = { 'User-Agent': 'EFKomanda/1.7 (+https://www.eyalf.com)' };

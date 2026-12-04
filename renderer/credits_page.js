@@ -66,7 +66,8 @@ async function pageMakeCredits() {
     ctx.fillStyle = L.fg; ctx.textBaseline = 'alphabetic';
     for (const it of lay.items) {
       const y = it.y + off; if (y < -100 || y > H + 100) continue; ctx.font = it.f; ctx.globalAlpha = it.dim ? .7 : 1;
-      if (it.sp) { try { ctx.letterSpacing = '4px'; } catch (e) {} } else { try { ctx.letterSpacing = '0px'; } catch (e) {} }
+      // letterSpacing is not in every canvas build; where it is missing the roll just draws untracked.
+      if (it.sp) { try { ctx.letterSpacing = '4px'; } catch { /* not supported here */ } } else { try { ctx.letterSpacing = '0px'; } catch { /* not supported here */ } }
       ctx.textAlign = it.c === 'c' ? 'center' : it.c === 'r' ? 'right' : 'left'; const x = it.c === 'c' ? mid : it.c === 'r' ? mid - 20 : mid + 20; ctx.fillText(it.t, x, y);
     }
     ctx.globalAlpha = 1;

@@ -278,4 +278,4 @@ function restoreApply(file, secret, isRecovery) {
 
 function saveCopy(dest) { return snapshot().then((plain) => { fs.writeFileSync(dest, buildFile(plain).buf); return { ok: true }; }); }
 
-module.exports = { sweepTemp, defaultDir, placeDefault, places, runNow, busy, overview, forgetOverview, placeAdd, placeChange, placeRemove, schedule, scheduleSet, registerTask, testPlace, listIn, restorePreview, restoreApply, saveCopy, buildFile, openFile, fingerprint };
+module.exports = { sweepTemp, defaultDir, placeDefault, places, runNow, busy, overview, forgetOverview, placeAdd, placeChange, placeRemove, schedule, scheduleSet, testPlace, listIn, restorePreview, restoreApply, saveCopy, openFile, fingerprint };

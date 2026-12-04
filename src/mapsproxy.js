@@ -174,4 +174,4 @@ async function testProxy(url) {
 
 const init = (userDir) => { dir = userDir; };
 
-module.exports = { init, installId, proxyUrl, setProxy, suggest, pick, geocode, route, status, testProxy, newSession };
+module.exports = { init, installId, setProxy, suggest, pick, geocode, route, status, testProxy };

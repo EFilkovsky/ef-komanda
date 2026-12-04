@@ -40,8 +40,9 @@ function newRecoveryKey() {
   for (let i = 0; i < 40; i++) s += A[raw[i] % 32];
   return s.match(/.{1,5}/g).join('-');
 }
-// The alphabet above leaves out I, O, 0 and 1 because they are easy to misread. Strip all four
-// on the way in, so someone who typed O for 0 is not told their key is wrong.
+// The alphabet above leaves out I, O, 0 and 1 because they are easy to misread, so none of
+// them can appear in a real key. Anything outside the alphabet is dropped on the way in,
+// which is what lets the dashes and any stray spaces be typed or left out freely.
 const cleanKey = (k) => String(k).toUpperCase().replace(/[^A-Z2-9]/g, '').replace(/[IO]/g, '');
 
 // Backup key pair. The public half only locks files.
