@@ -8,6 +8,19 @@ const C = require('../renderer/caps');
 const SW = require('./safewrite');
 const { state } = core;
 
+const IMPORT_MAX = 20 * 1024 * 1024;
+const TOO_BIG = 'That file is too big to bring in (over 20 MB). Split it into smaller files and try again.';
+// A text file as UTF-8, or as Windows-1252 when its bytes are not valid UTF-8, which is what
+// Outlook and older Excel write. Read as UTF-8, every accented letter in those came in broken.
+function readText(file) {
+  if (fs.statSync(file).size > IMPORT_MAX) throw new Error(TOO_BIG);
+  const buf = fs.readFileSync(file);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1252').decode(buf); }
+}
+// Our own CSV export puts an apostrophe in front of a cell that starts with = + - or @, so a
+// spreadsheet will not run it as a formula. Coming back in, that apostrophe is not part of the value.
+const unguard = (v) => (/^'[=+\-@]/.test(v) ? v.slice(1) : v);
+
 function parseCSV(text) {
   const rows = []; let row = [], cur = '', inq = false; text = text.replace(/^\uFEFF/, '');
   for (let i = 0; i < text.length; i++) { const c = text[i];
@@ -17,7 +30,7 @@ function parseCSV(text) {
     else cur += c; }
   row.push(cur); if (row.some((x) => x !== '')) rows.push(row); return rows;
 }
-const pick = (o, names) => { for (const k of Object.keys(o)) if (names.includes(k.toLowerCase().replace(/[^a-z]/g, ''))) return String(o[k] || '').trim(); return ''; };
+const pick = (o, names) => { for (const k of Object.keys(o)) if (names.includes(k.toLowerCase().replace(/[^a-z]/g, ''))) return unguard(String(o[k] || '').trim()); return ''; };
 
 function fromObj(o) {
   if (Array.isArray(o.jobs)) o = { ...o, position: o.jobs.map((j) => j.position || '').join('; '), department: o.jobs.map((j) => j.department || j.dept || '').join('; ') };
@@ -40,7 +53,7 @@ function parseVCard(text) {
 }
 function parseFile(file, mapping) {
   const ext = file.toLowerCase().split('.').pop(); if (ext === 'xlsx') return tableRows('Excel sheet', XL.read(file), mapping);
-  const text = fs.readFileSync(file, 'utf8');
+  const text = readText(file);
   if (ext === 'vcf') return { kind: 'vCard', rows: parseVCard(text) };
   if (ext === 'efcontacts' || ext === 'json') { let j; try { j = JSON.parse(text); } catch { throw new Error('This file is damaged or is not a contacts file.'); }
     const arr = Array.isArray(j) ? j : (j.contacts || j.people || j.crew || []); return { kind: 'Contacts file', rows: arr.map((x) => fromObj(x)) }; }
@@ -211,4 +224,4 @@ function merge(keepId, dropId, pick = {}) {
 }
 function remap(o, map) { const r = {}; for (const [k, v] of Object.entries(o || {})) r[map[k] || k] = v; return r; }
 
-module.exports = { importPreview, importApply, peopleTable, exportVCard, exportContacts, findDuplicates, notSame, merge, parseCSV };
+module.exports = { importPreview, importApply, peopleTable, exportVCard, exportContacts, findDuplicates, notSame, merge, parseCSV, readText, unguard, TOO_BIG, IMPORT_MAX };

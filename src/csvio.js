@@ -1,7 +1,6 @@
 // CSV in and out for locations and projects. People use the contacts importer in io.js.
-const fs = require('fs');
 const D = require('./data');
-const { parseCSV } = require('./io');
+const { parseCSV, readText, unguard } = require('./io');
 const XL = require('./xlsx');
 const SW = require('./safewrite');
 // Excel and Sheets treat a cell starting with = + - @ (or a tab or return) as a formula, so a
@@ -15,8 +14,8 @@ const cell = (v) => {
 };
 const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const writeCsv = (file, head, rows) => SW.writeAtomic(file, '\uFEFF' + [head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n');
-function table(file) { const t = /\.xlsx$/i.test(file) ? XL.read(file) : parseCSV(fs.readFileSync(file, 'utf8')); if (t.length < 2) return []; const h = t[0].map(key);
-  return t.slice(1).map((r) => { const o = {}; h.forEach((k, i) => { o[k] = (r[i] || '').trim(); }); return o; }); }
+function table(file) { const t = /\.xlsx$/i.test(file) ? XL.read(file) : parseCSV(readText(file)); if (t.length < 2) return []; const h = t[0].map(key);
+  return t.slice(1).map((r) => { const o = {}; h.forEach((k, i) => { o[k] = unguard((r[i] || '').trim()); }); return o; }); }
 const g = (o, ...ks) => { for (const k of ks) if (o[k]) return o[k]; return ''; };
 const abbr = (s) => (s.length === 2 ? s.toUpperCase() : s);
 

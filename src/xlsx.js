@@ -5,7 +5,11 @@ const SW = require('./safewrite');
 const T = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crc = (b) => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
 const esc = (s) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16))).replace(/&amp;/g, '&');
+// fromCodePoint, not fromCharCode: an emoji or a rarer CJK character is above 65,535.
+const cp = (n) => { try { return String.fromCodePoint(Number(n)); } catch { return ''; } };
+const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => cp(n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => cp(parseInt(n, 16))).replace(/&amp;/g, '&');
+const FILE_MAX = 20 * 1024 * 1024;     // the file as it sits on disk
+const UNPACK_MAX = 64 * 1024 * 1024;   // one part of it once unpacked
 const col = (i) => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 
 function zip(files) {
@@ -27,7 +31,11 @@ function unzip(buf) {
     const method = buf.readUInt16LE(p + 10), csz = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), el = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), lo = buf.readUInt32LE(p + 42);
     const name = buf.toString('utf8', p + 46, p + 46 + nl); p += 46 + nl + el + cl;
     const ln = buf.readUInt16LE(lo + 26), le = buf.readUInt16LE(lo + 28); const raw = buf.subarray(lo + 30 + ln + le, lo + 30 + ln + le + csz);
-    out[name] = method === 0 ? raw : zlib.inflateRawSync(raw);
+    // Only the parts read() uses are unpacked, and never past a sane size: a small file can
+    // be built to unpack to gigabytes.
+    if (!/^xl\/(sharedStrings\.xml|worksheets\/sheet\d+\.xml)$/.test(name)) continue;
+    try { out[name] = method === 0 ? raw : zlib.inflateRawSync(raw, { maxOutputLength: UNPACK_MAX }); }
+    catch { throw new Error('That Excel file is too big to bring in. Save the sheet as CSV and bring that in.'); }
   }
   return out;
 }
@@ -45,6 +53,7 @@ function write(file, sheet, rows, widths) {
   SW.writeAtomic(file, zip(files));
 }
 function read(file) {
+  if (fs.statSync(file).size > FILE_MAX) throw new Error('That file is too big to bring in (over 20 MB). Split it into smaller files and try again.');
   const z = unzip(fs.readFileSync(file)); const names = Object.keys(z);
   const sn = names.find((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)); if (!sn) throw new Error('That Excel file has no sheet in it.');
   const shared = []; if (z['xl/sharedStrings.xml']) for (const m of z['xl/sharedStrings.xml'].toString('utf8').matchAll(/<si>([\s\S]*?)<\/si>/g)) shared.push(unesc([...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((x) => x[1]).join('')));
