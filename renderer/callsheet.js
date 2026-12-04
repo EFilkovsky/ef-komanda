@@ -56,9 +56,13 @@ async function pageMakeSheet() {
   const rows = (arr, cols, blank, addLabel, after) => {
     const box = h('div', { class: 'rows' });
     const cell = (r, c, draw) => {
-      const [k, label, w, pick] = c;
+      // A column is [key, label, width, picker, list id]. A picker is an object, { one } or
+      // { many }; a plain word in that place ('text', 'time') is only a note about the column.
+      const [k, label, w, p4, listId] = c;
+      const pick = p4 && typeof p4 === 'object' ? p4 : null;
       const inp = h('input', { value: r[k] || '', placeholder: label, style: { width: w },
         onInput: (e) => { r[k] = e.target.value; if (after) after(r, k, draw); changed(); } });
+      if (typeof listId === 'string') inp.setAttribute('list', listId);
       if (!pick) return inp;
       if (pick.one) {
         const id = 'dl-' + k + '-' + Math.random().toString(36).slice(2, 8);
