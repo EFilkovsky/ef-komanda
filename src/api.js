@@ -19,7 +19,16 @@ const guard = (fn) => (...a) => { if (!state.dk && fn.needsKey) core.needKey(); 
 const metaGet = (k, d) => DB.getMeta(state.db, k, d);
 
 function build(ui) {
-  // ui: { pickFile(opts), pickFolder(), saveFile(opts), openPath(p), openUrl(u), exePath, pdf(html,file), quit() }
+  // Files the screens may name: only ones this process handed out itself - a dialog answer, a
+  // file it wrote, a file dropped on the window (main.js reports those through ui.grantPath).
+  const P = require('path');
+  const granted = new Set();
+  const grant = (p) => { if (p && typeof p === 'string') granted.add(P.resolve(p)); return p; };
+  const isGranted = (p) => typeof p === 'string' && granted.has(P.resolve(p));
+  const need = (p) => { if (!isGranted(p)) throw Object.assign(new Error('Komanda lost track of that file. Pick it again.'), { code: 'NOT_GRANTED' }); return p; };
+  ui.grantPath = grant; ui.isGranted = isGranted;
+  // The recent list feeds the granted set, so only this process may add to it.
+  const recentAdd = (f) => { const l = (api.prefGet('recent') || []).filter((x) => x !== f); l.unshift(f); DB.setMeta(state.db, 'ui_recent', JSON.stringify(l.slice(0, 10))); ui.recent && ui.recent(f); return { ok: true }; };
   const api = {
     // lock
     status: () => core.status(),
@@ -84,9 +93,10 @@ function build(ui) {
       const html = CS.html(pid, date, data, { ...o, print: true });
       if (kinds.pdf) { const f = path.join(dir, base + '.pdf'); await ui.pdf(html, f); files.push(f); }
       if (kinds.doc) { const f = path.join(dir, base + '.doc'); fs.writeFileSync(f, html); files.push(f); }
+      files.forEach(grant);
       return { ok: true, files };
     },
-    mailSend: async (o) => { const r = await ML.sendSmtp(api, o); return r; },
+    mailSend: async (o) => { for (const f of (o && o.files) || []) need(f); const r = await ML.sendSmtp(api, o); return r; },
     mailTest: async (smtp, me) => { const prof = api.prefGet('profile') || {}; const addr = me || prof.email || (smtp && smtp.user); return ML.sendSmtp(api, { smtp, me: addr, to: [addr], bcc: false, copyMe: false, subject: 'EF Komanda test', html: '<p>This is a test from EF Komanda. If you can read this, sending works.</p>' }); },
     // A mailto: link cannot carry attachments, so the files have to land somewhere the person
     // can drag them from. This used to open a folder picker first, with no explanation, which
@@ -94,6 +104,7 @@ function build(ui) {
     // when nothing happened. Now the files go to a known folder, Explorer opens on them, and a
     // mail app that will not open is reported.
     mailOpen: async (o, files) => {
+      for (const f of files || []) need(f);
       const m = ML.mailtoUrl(o); if (m.error) return { ok: false, error: m.error };
       const path = require('path'); const os = require('os');
       const saved = [];
@@ -102,7 +113,7 @@ function build(ui) {
         const dest = path.join(docs, 'EF Komanda', 'To send');
         try {
           fs.mkdirSync(dest, { recursive: true });
-          for (const f of files) { const t = path.join(dest, path.basename(f)); fs.copyFileSync(f, t); saved.push(t); }
+          for (const f of files) { const t = path.join(dest, path.basename(f)); fs.copyFileSync(f, t); saved.push(grant(t)); }
           if (saved.length) ui.showItem(saved[0]);
         } catch (e) { return { ok: false, error: 'Could not put the files anywhere. ' + (e.message || '') }; }
       }
@@ -127,14 +138,14 @@ function build(ui) {
     backupPlaceFiles: (id) => { const p = B.places().find((x) => x.id === id); return p ? B.listIn(p.path).map(({ full, ...r }) => ({ ...r, full })) : []; },
     backupSchedule: async (s) => B.scheduleSet(s),
     backupSaveCopy: async () => { const f = await ui.saveFile({ defaultPath: `Komanda_Backup_${new Date().toISOString().slice(0, 10)}.komanda`, filters: [{ name: 'EF Komanda backup', extensions: ['komanda'] }] }); if (!f) return { ok: false, cancelled: true }; return B.saveCopy(f); },
-    backupPick: async () => { const f = await ui.pickFile({ filters: [{ name: 'EF Komanda backup', extensions: ['komanda'] }] }); return f ? { ok: true, file: f } : { ok: false, cancelled: true }; },
-    restorePreview: (file, secret, rec) => { try { return { ok: true, ...B.restorePreview(file, secret, rec) }; } catch (e) { return { ok: false, error: e.message }; } },
-    restoreApply: (file, secret, rec) => { try { return B.restoreApply(file, secret, rec); } catch (e) { return { ok: false, error: e.message }; } },
-    showFile: (f) => ui.showItem(f),
+    backupPick: async () => { const f = await ui.pickFile({ filters: [{ name: 'EF Komanda backup', extensions: ['komanda'] }] }); return f ? { ok: true, file: grant(f) } : { ok: false, cancelled: true }; },
+    restorePreview: (file, secret, rec) => { try { return { ok: true, ...B.restorePreview(need(file), secret, rec) }; } catch (e) { return { ok: false, error: e.message }; } },
+    restoreApply: (file, secret, rec) => { try { return B.restoreApply(need(file), secret, rec); } catch (e) { return { ok: false, error: e.message }; } },
+    showFile: (f) => (typeof f === 'string' && f ? ui.showItem(f) : { ok: false }),
     // import and export
-    importPick: async () => { const f = await ui.pickFile({ filters: [{ name: 'Contacts', extensions: ['csv', 'xlsx', 'vcf', 'efcontacts', 'json'] }] }); if (!f) return { ok: false, cancelled: true };
+    importPick: async () => { const f = await ui.pickFile({ filters: [{ name: 'Contacts', extensions: ['csv', 'xlsx', 'vcf', 'efcontacts', 'json'] }] }); if (!f) return { ok: false, cancelled: true }; grant(f);
       try { return { ok: true, ...IO.importPreview(f) }; } catch (e) { return { ok: false, error: e.message }; } },
-    importPath: async (f, map) => { try { return { ok: true, ...IO.importPreview(f, map) }; } catch (e) {
+    importPath: async (f, map) => { try { need(f); return { ok: true, ...IO.importPreview(f, map) }; } catch (e) {
       // These reach the screen, so say it the way a person would: Node's ENOENT text does not.
       const m = String(e && e.message || '');
       const friendly = /ENOENT|no such file/i.test(m) ? 'That file is not there any more. Pick it again.'
@@ -143,7 +154,7 @@ function build(ui) {
         : m || 'That file could not be read.';
       return { ok: false, error: friendly }; } },
     importApply: (rows) => IO.importApply(rows),
-    csvPick: async (kind, given) => { const f = given || await ui.pickFile({ filters: [{ name: 'CSV or Excel', extensions: ['csv', 'xlsx'] }] }); if (!f) return { ok: false, cancelled: true }; try { const rows = kind === 'locations' ? CSV.locationRows(f) : CSV.projectRows(f); return { ok: true, total: rows.length, same: rows.filter((r) => r.same).length, rows }; } catch (e) { return { ok: false, error: e.message }; } },
+    csvPick: async (kind, given) => { const f = given ? need(given) : await ui.pickFile({ filters: [{ name: 'CSV or Excel', extensions: ['csv', 'xlsx'] }] }); if (!f) return { ok: false, cancelled: true }; try { const rows = kind === 'locations' ? CSV.locationRows(f) : CSV.projectRows(f); return { ok: true, total: rows.length, same: rows.filter((r) => r.same).length, rows }; } catch (e) { return { ok: false, error: e.message }; } },
     csvApply: (kind, rows) => (kind === 'locations' ? CSV.locationsApply(rows) : CSV.projectsApply(rows)),
 
     // kind: people, locations or projects. fmt: csv, xlsx, pdf, vcard or contacts. ids: only these rows (empty means all).
@@ -168,7 +179,7 @@ function build(ui) {
     peopleSimple: () => D.q('SELECT id,name,first,mi,last,phone,email FROM people WHERE archived=0 ORDER BY name').map((p) => ({ ...p, phone: D.fmtPhone(p.phone) })),
     duplicates: () => IO.findDuplicates(), notSame: (a, b) => IO.notSame(a, b), merge: async (k, d, pick) => { await api.safetyBackup(); return IO.merge(k, d, pick); },
     prefGet: (k) => { try { return JSON.parse(DB.getMeta(state.db, 'ui_' + k, 'null')); } catch { return null; } },
-    prefSet: (k, v) => { DB.setMeta(state.db, 'ui_' + k, JSON.stringify(v)); return { ok: true }; },
+    prefSet: (k, v) => { if (k === 'recent') return { ok: false, error: 'Komanda keeps that list itself.' }; DB.setMeta(state.db, 'ui_' + String(k), JSON.stringify(v)); return { ok: true }; },
     daysAddMany: (pid, dates) => D.tx(() => { for (const d of dates) D.dayAdd(pid, d, 'Typed'); return { ok: true, count: dates.length }; }),
     projectIcs: async (id) => {
       const P = D.projectGet(id); if (!P.dayRows.length) return { ok: false, error: 'Add shoot days first.' };
@@ -208,8 +219,12 @@ function build(ui) {
     mapSetProxy: (u) => ui.mapSetProxy(u),
     mapTestProxy: (u) => ui.mapTestProxy(u),
     geocode: (t) => ui.geocode(t), updateInfo: () => ui.updateInfo(), updateCheck: () => ui.updateCheck(), updateNow: () => ui.updateNow(),
-    recentAdd: (f) => { const l = (api.prefGet('recent') || []).filter((x) => x !== f); l.unshift(f); api.prefSet('recent', l.slice(0, 10)); ui.recent && ui.recent(f); return { ok: true }; },
-    recentList: () => (api.prefGet('recent') || []).filter((f) => fs.existsSync(f)).map((f) => ({ file: f, name: require('path').basename(f) })),
+    recentList: async () => {
+      const list = (api.prefGet('recent') || []).filter((f) => typeof f === 'string' && f);
+      // Asked all at once and off the main thread, so a file on an unplugged drive cannot hold the window up.
+      const there = await Promise.all(list.map((f) => fs.promises.access(f).then(() => true, () => false)));
+      return list.filter((_f, i) => there[i]).map((f) => ({ file: grant(f), name: P.basename(f) }));
+    },
     bookStats: () => ({ people: D.q('SELECT COUNT(*) n FROM people')[0].n, projects: D.q('SELECT COUNT(*) n FROM productions')[0].n, locations: D.q('SELECT COUNT(*) n FROM locations')[0].n,
       days: D.q('SELECT COUNT(*) n FROM prod_days')[0].n, since: (D.q('SELECT MIN(created) c FROM people')[0] || {}).c || '' }),
     eraseEverything: async () => { await api.safetyBackup(); D.tx(() => { for (const t of ['history_days', 'history', 'jobs', 'location_contacts', 'prod_locations', 'prod_days', 'people', 'locations', 'productions', 'not_same', 'name_answers', 'job_map', 'callsheets']) { try { D.run('DELETE FROM ' + t); } catch { /* table not in this version */ } } try { D.run("DELETE FROM priv"); D.run("DELETE FROM meta WHERE k IN ('ui_profile','ui_recent','ui_stars')"); } catch { /* none */ } }); return { ok: true }; },
@@ -233,7 +248,7 @@ function build(ui) {
       return r;
     };
   }
-  for (const n of ['exportFile', 'backupSaveCopy', 'saveCredits']) { const f = api[n]; api[n] = async (...x) => { const r = await f(...x); if (r && r.ok && r.file) api.recentAdd(r.file); return r; }; }
+  for (const n of ['exportFile', 'backupSaveCopy', 'saveCredits']) { const f = api[n]; api[n] = async (...x) => { const r = await f(...x); if (r && r.ok && r.file) recentAdd(r.file); return r; }; }
   return api;
 }
 module.exports = { build };

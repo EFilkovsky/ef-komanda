@@ -28,7 +28,7 @@ const READS = new Set([
   'backupOverview', 'backupPlaceFiles', 'restorePreview', 'backupPick', 'importPick', 'importPath',
   'csvPick', 'exportFile', 'saveCredits', 'savePng', 'creditsEditor', 'backupSaveCopy', 'saveEverything',
   'showFile', 'showData', 'openUrl', 'openApp', 'printHtml',
-  'zoomGet', 'zoomSet', 'fullscreen', 'loginGet', 'loginSet', 'recentAdd', 'recentList',
+  'zoomGet', 'zoomSet', 'fullscreen', 'loginGet', 'loginSet', 'recentList',
   'prefGet', 'prefSet', 'setTheme',
   'undoInfo', 'undoDo', 'redoInfo', 'redoDo', 'tryRemember', 'lock', 'lockNow', 'unlock',
   'updateInfo', 'updateCheck', 'geocode',

@@ -193,6 +193,9 @@ function placeFor(st) {
   return ok ? { x: b.x, y: b.y, width: b.width, height: b.height } : def;
 }
 function send(ch, ...a) { if (win && !win.isDestroyed()) win.webContents.send('ev', ch, ...a); }
+// An action that arrived from Windows (a double-clicked backup file, the jump list). A backup
+// file named on the command line is one the person chose, so the page may open it.
+function act(a) { if (!a) return; if (a[0] === 'open-backup' && a[1] && ui.grantPath) ui.grantPath(a[1]); send(...a); }
 function buildMenu() {
   const t = [
     { label: '&File', submenu: [{ label: 'Create &call sheet', click: () => send('goto', 'mkcs') }, { label: 'Create c&redits', click: () => send('goto', 'mkcr') }, { label: 'My &profile and signature', click: () => send('goto', 'myprofile') }, { type: 'separator' }, { label: '&New person', accelerator: 'CmdOrCtrl+N', click: () => send('new-person') }, { label: '&Import / Export', submenu: [{ label: '&Import and export people, projects and locations...', accelerator: 'CmdOrCtrl+Shift+I', click: () => send('goto', 'backups') }, { label: 'Bring in from the &old Call Sheet Studio...', click: () => send('import-studio') }] }, { label: '&Open a backup file...', click: () => send('open-backup') }, { type: 'separator' }, { label: '&Check for updates...', click: () => send('check-updates') }, { label: '&About EF Komanda', click: () => send('about') }, { type: 'separator' }, { label: 'E&xit', role: 'quit' }] },
@@ -299,7 +302,7 @@ async function createWindow() {
   await win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   if (st.zoom) win.webContents.setZoomFactor(st.zoom);
   // loadFile has already waited for the page, so there is no later 'did-finish-load' to hook.
-  const first = startAction || argAction(process.argv); if (first) setTimeout(() => send(...first), 1500);
+  const first = startAction || argAction(process.argv); if (first) setTimeout(() => act(first), 1500);
 }
 
 // Windows matches a notification to an app by this id. A normal install has none set, so
@@ -350,7 +353,7 @@ if (headless) {
     } catch { /* no window yet */ }
   });
   if (!app.requestSingleInstanceLock()) app.exit(0);
-  app.on('second-instance', (_e, argv) => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); const a = argAction(argv); if (a) send(...a); } });
+  app.on('second-instance', (_e, argv) => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); act(argAction(argv)); } });
   app.whenReady().then(async () => {
     try { initCore(); } catch (e) {
       logLine('start-up: ' + (e.stack || e.message));
@@ -365,7 +368,7 @@ if (headless) {
     const fromApp = (e) => !!win && !win.isDestroyed() && e.sender === win.webContents && !!e.senderFrame && e.senderFrame.parent === null;
     ipcMain.on('dragout', (e, file) => {
       try {
-        if (!fromApp(e) || !file || typeof file !== 'string' || !fs.existsSync(file)) return;
+        if (!fromApp(e) || !file || typeof file !== 'string' || !ui.isGranted(file) || !fs.existsSync(file)) return;
         if (!dragIcon) {
           const i = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
           dragIcon = i.isEmpty() ? i : i.resize({ width: 32, height: 32 });
@@ -375,6 +378,9 @@ if (headless) {
     });
     // What a call may be, and what comes back when it fails, is decided in src/dispatch.js,
     // where it can be tested without Electron. Here only the caller is checked.
+    // A file dropped on the window. Only a real File object has a path, and preload.js sends
+    // that path here; this is what lets that one file be opened (ui.grantPath, src/api.js).
+    ipcMain.on('dropped', (e, file) => { if (fromApp(e) && typeof file === 'string' && file.length < 4096) ui.grantPath(file); });
     const dispatch = makeDispatch(api, logLine);
     ipcMain.handle('api', (ev, name, args) => (fromApp(ev) ? dispatch(name, args) : { ok: false, error: 'Not allowed.', code: 'NOT_ALLOWED' }));
     createWindow().catch((e) => {
