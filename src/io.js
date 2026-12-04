@@ -186,6 +186,9 @@ function merge(keepId, dropId, pick = {}) {
     D.run('UPDATE history SET person_id=? WHERE person_id=?', keepId, dropId);
     for (const [from, to] of Object.entries(jobIdMap)) D.run('UPDATE history SET job_id=? WHERE job_id=?', to, from);
     D.run('UPDATE location_contacts SET person_id=? WHERE person_id=?', keepId, dropId);
+    // Both cards may have been a contact at the same location: keep one row for each location.
+    D.run('DELETE FROM location_contacts WHERE person_id=? AND rowid NOT IN (SELECT MIN(rowid) FROM location_contacts WHERE person_id=? GROUP BY location_id)', keepId, keepId);
+    D.run('DELETE FROM not_same WHERE a=? OR b=?', dropId, dropId);
     if (!keep.has_photo && drop.has_photo) D.run('UPDATE people SET photo=(SELECT photo FROM people WHERE id=?) WHERE id=?', dropId, keepId);
     D.run('DELETE FROM jobs WHERE person_id=?', dropId); D.run('DELETE FROM people WHERE id=?', dropId);
     D.run('DELETE FROM priv WHERE owner=? AND kind=?', dropId, 'profile');

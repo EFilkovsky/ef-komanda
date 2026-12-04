@@ -232,7 +232,7 @@ function build(ui) {
     settingsImport: async () => { const f = await ui.pickFile({ filters: [{ name: 'Settings', extensions: ['json'] }] }); if (!f) return { ok: false, cancelled: true }; try { return { ok: true, blob: JSON.parse(fs.readFileSync(f, 'utf8')) }; } catch { return { ok: false, error: 'That is not a Komanda settings file.' }; } },
   };
   // Every change that cannot be taken back by hand gets a copy of the whole book first, so Undo always works.
-  const UNDOABLE = { peopleBulk: 'that change', projectsBulk: 'that change', locationsBulk: 'that change', mergeMany: 'the merge', merge: 'the merge', eraseEverything: 'erasing your book', personDelete: 'the delete', personArchive: 'the archive', locationDelete: 'the delete', personSave: 'that save' };
+  const UNDOABLE = { peopleBulk: 'that change', projectsBulk: 'that change', locationsBulk: 'that change', mergeMany: 'the merge', merge: 'the merge', eraseEverything: 'erasing your book', personDelete: 'the delete', personArchive: 'the archive', locationDelete: 'the delete', personSave: 'that save', projectDelete: 'the delete', importApply: 'the import', csvApply: 'the import', listRetag: 'the rename' };
   for (const n of Object.keys(api)) {
     const f = api[n];
     if (BK.isRead(n)) continue;

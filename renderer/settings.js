@@ -65,7 +65,7 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
     go.onclick = async () => { close(); await retag(k, chosen.filter((x) => x !== keep), keep, 'Merged'); };
     const body = h('div', {}, h('div', { class: 'sub' }, 'Which wording do you want to keep? Everything using the others is changed to it.'),
       h('div', { class: 'mlist' }, ...rows),
-      h('div', { class: 'hint', style: { marginTop: '8px' } }, 'This cannot be undone from here.'),
+      h('div', { class: 'hint', style: { marginTop: '8px' } }, 'Right after, you can press Undo.'),
       h('div', { class: 'btns' }, go, h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')));
     close = modal(`Merge ${plural(chosen.length, 'entry', 'entries')}`, body);
   }

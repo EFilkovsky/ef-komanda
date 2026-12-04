@@ -4,7 +4,8 @@ const DAY = 86400000;   // one day in milliseconds, shared by every screen
 const DONATE_URL = 'https://www.eyalf.com/efkomanda.html#donate';
 const K = { status: null, page: 'people', param: null, theme: 'eyal' };
 // Big changes get a copy of the whole book first. After one, Undo is offered (toast for the big ones, Ctrl+Z for all).
-const UNDO_LOUD = new Set(['peopleBulk', 'projectsBulk', 'locationsBulk', 'mergeMany', 'merge', 'personDelete', 'locationDelete', 'eraseEverything']);
+// Keep in step with UNDOABLE in src/api.js: a name there and not here gets a safety copy but no Undo offer.
+const UNDO_LOUD = new Set(['peopleBulk', 'projectsBulk', 'locationsBulk', 'mergeMany', 'merge', 'personDelete', 'locationDelete', 'eraseEverything', 'projectDelete', 'importApply', 'csvApply', 'listRetag']);
 const UNDO_QUIET = new Set(['personSave', 'personArchive']);
 async function doUndo() {
   const r = await window.komanda.call('undoDo'); K.undo = null;

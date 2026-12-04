@@ -193,6 +193,7 @@ function personDelete(id) {
     for (const h of q('SELECT id FROM history WHERE person_id=?', id)) { run('DELETE FROM history_days WHERE history_id=?', h.id); core.delPriv(h.id, 'pay'); }
     run('DELETE FROM history WHERE person_id=?', id); run('DELETE FROM jobs WHERE person_id=?', id);
     run('DELETE FROM location_contacts WHERE person_id=?', id); run('DELETE FROM people WHERE id=?', id); core.delPriv(id, 'profile');
+    run('DELETE FROM not_same WHERE a=? OR b=?', id, id);
   });
   return { ok: true };
 }
@@ -420,13 +421,13 @@ function projectSave(p) {
   return { ok: true, id };
 }
 function projectDelete(id) {
-  tx(() => { for (const h of q('SELECT id FROM history WHERE production_id=?', id)) historyRemove(h.id); run('DELETE FROM prod_days WHERE production_id=?', id); run('DELETE FROM prod_locations WHERE production_id=?', id); run('DELETE FROM productions WHERE id=?', id); core.delPriv(id, 'credits'); });
+  tx(() => { for (const h of q('SELECT id FROM history WHERE production_id=?', id)) historyRemove(h.id); for (const pl of q('SELECT id FROM prod_locations WHERE production_id=?', id)) core.delPriv(pl.id, 'cost'); run('DELETE FROM prod_days WHERE production_id=?', id); run('DELETE FROM prod_locations WHERE production_id=?', id); run('DELETE FROM callsheets WHERE production_id=?', id); run('DELETE FROM productions WHERE id=?', id); core.delPriv(id, 'credits'); });
   return { ok: true };
 }
 function dayAdd(pid, date, source = 'By hand') { if (!one('SELECT 1 FROM prod_days WHERE production_id=? AND date=?', pid, date)) run('INSERT INTO prod_days(id,production_id,date,source) VALUES(?,?,?,?)', uid(), pid, date, source); return { ok: true }; }
 function dayRemove(id) { run('DELETE FROM prod_days WHERE id=?', id); return { ok: true }; }
 function projectPlaceAdd(pid, lid, days = 1) { run('INSERT INTO prod_locations(id,production_id,location_id,days) VALUES(?,?,?,?)', uid(), pid, lid, days); return { ok: true }; }
-function projectPlaceRemove(id) { run('DELETE FROM prod_locations WHERE id=?', id); return { ok: true }; }
+function projectPlaceRemove(id) { tx(() => { run('DELETE FROM prod_locations WHERE id=?', id); core.delPriv(id, 'cost'); }); return { ok: true }; }
 function projectPlaceDays(id, days) { run('UPDATE prod_locations SET days=? WHERE id=?', days, id); return { ok: true }; }
 
 // Cost breakdown: department -> job -> person, plus locations. Private.
@@ -483,7 +484,7 @@ function locationSave(l) {
   else run('UPDATE locations SET name=?, address=?, city=?, state=?, zip=?, type=?, tags=?, notes=?, change_no=change_no+1 WHERE id=?', l.name, l.address || '', l.city || '', l.state || '', l.zip || '', l.type || '', l.tags || '', l.notes || '', id);
   return { ok: true, id };
 }
-function locationDelete(id) { tx(() => { run('DELETE FROM location_contacts WHERE location_id=?', id); run('DELETE FROM prod_locations WHERE location_id=?', id); run('DELETE FROM locations WHERE id=?', id); }); return { ok: true }; }
+function locationDelete(id) { tx(() => { run('DELETE FROM location_contacts WHERE location_id=?', id); for (const pl of q('SELECT id FROM prod_locations WHERE location_id=?', id)) core.delPriv(pl.id, 'cost'); run('DELETE FROM prod_locations WHERE location_id=?', id); run('DELETE FROM locations WHERE id=?', id); }); return { ok: true }; }
 function contactAdd({ locationId, personId, newName, label, note }) {
   return tx(() => {
     let pid = personId;

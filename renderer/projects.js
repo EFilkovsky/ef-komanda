@@ -280,7 +280,7 @@ async function pageProject(id, tab0) {
       h('button', { class: 'ob2', title: 'Save the shoot days as a calendar file. Double click it to add them to Outlook, Google or Apple calendars.', onClick: async () => { const r = await api('projectIcs', id); if (r.cancelled) return; if (await need(r)) toast('Calendar file saved.', 6000, { label: 'Show', run: () => api('showFile', r.file) }); } }, 'Add to calendar (.ics)'),
       h('button', { class: 'ob2', onClick: async () => { const n = await askBox('Rename project', 'Project name', P.name); if (n) { await api('projectSave', { id, name: n, type: P.type }); go('project', id); } } }, 'Rename'),
       h('button', { class: 'ob2', title: 'Hide this project. You can restore it later.', onClick: async () => { await api('projectArchive', id, !P.archived); toast(P.archived ? 'Project is back.' : 'Archived. Find it under Archived on the Projects page.'); go('projects'); } }, P.archived ? 'Restore' : 'Archive'),
-      h('button', { class: 'trash', title: 'Delete project', onClick: async () => { if (await confirmBox('Delete this project?', `${P.name} will be removed for good with its days, roles, pay and credits. The people stay in your book.`, 'Delete for good')) { await api('projectDelete', id); go('projects'); } } }, trashSvg())),
+      h('button', { class: 'trash', title: 'Delete project', onClick: async () => { if (await confirmBox('Delete this project?', `${P.name} will be removed with its days, roles, pay, call sheets and credits. The people stay in your book. Right after, you can press Undo.`, 'Delete')) { const r = await api('projectDelete', id); if (await need(r)) go('projects'); } } }, trashSvg())),
     tabs, box); draw(); return page;
 }
 
