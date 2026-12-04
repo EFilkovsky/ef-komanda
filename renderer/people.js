@@ -70,7 +70,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
       ...P.order.map((k) => { const v = cols[k].get(p); return h('div', { 'data-c': k, style: { width: w(k) + 'px', flex: 'none' }, title: String(v) }, cols[k].b ? h('b', {}, v) : v); }),
       RA ? h('div', { class: 'act', style: { width: actW() + 'px', flex: 'none' } }, h('button', { class: 'ob2 sm', onClick: (e) => { e.stopPropagation(); RA.run(p); }, onDblclick: (e) => e.stopPropagation() }, RA.label)) : null);
       if (bulk) r.addEventListener('click', (e) => { if (!(e.ctrlKey || e.metaKey || e.shiftKey) || e.target.closest('button,a,input')) return; e.preventDefault(); if (e.shiftKey && anchorId) rangeTo(p.id, true); else sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id); anchorId = p.id; sync(); });
-      if (rowMenu) r.addEventListener('contextmenu', (e) => { e.preventDefault(); const m = menu({ getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY, top: e.clientY, width: 0 }) }, rowMenu(p, { tick: () => { sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id); sync(); } })); void m; });
+      if (rowMenu) r.addEventListener('contextmenu', (e) => { e.preventDefault(); menu({ getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY, top: e.clientY, width: 0 }) }, rowMenu(p, { tick: () => { sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id); sync(); } })); });
       return r; };
     body.replaceChildren(...(list.length ? part.map(rowEl) : [h('div', { class: 'empty' }, typeof empty === 'function' ? empty() : empty || 'Nothing here yet.')]),
       ...(list.length > shown ? [ h('div', { class: 'more' }, `Showing ${shown.toLocaleString('en-US')} of ${list.length.toLocaleString('en-US')}. `, h('a', { onClick: () => { shown += PAGE_ROWS; draw(); } }, 'Show more'), '  ', h('a', { onClick: () => { shown = list.length; draw(); } }, 'Show all'))] : []));
@@ -275,7 +275,6 @@ async function pagePerson(id) {
     if (Q.state) pf.extra.state ||= Q.state;
     if (Q.zip) pf.extra.zip ||= Q.zip;
   }
-  if (isNew && Q && p.unlocked) { pf.extra.city = Q.city || ''; pf.extra.state = Q.state || ''; pf.extra.zip = Q.zip || ''; }
   const jobs = p.jobs.map((j) => ({ ...j })); let tab = K.personTab || 'contact'; K.personTab = null; const box = h('div', { class: 'scroll' }); const reg = new Map(); const ticked = new Set();
   const dirtyNow = () => K.guard && K.guard.paint && K.guard.paint();
   const jkey = (j) => j.id || (j.tk ||= Math.random().toString(36).slice(2));

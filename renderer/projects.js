@@ -39,7 +39,7 @@ async function pageProject(id, tab0) {
   async function tDays() {
     const byDate = {}; P.dayRows.forEach((d) => { byDate[d.date] = d; });
     if (!calMonth) { const f = P.dayRows[0] ? new Date(P.dayRows[0].date + 'T12:00:00') : new Date(); calMonth = new Date(f.getFullYear(), f.getMonth(), 1); }
-    const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const iso = isoDate;   // extras2.js
     const span = (x, y) => { const A = new Date(Math.min(+new Date(x + 'T12:00:00'), +new Date(y + 'T12:00:00'))), Z = new Date(Math.max(+new Date(x + 'T12:00:00'), +new Date(y + 'T12:00:00'))); const out = []; for (const d = new Date(A); d <= Z; d.setDate(d.getDate() + 1)) out.push(iso(d)); return out; };
     const apply = async (dates, mode) => { for (const d of dates) { if (mode === 'add') await api('dayAdd', id, d); else if (byDate[d]) await api('dayRemove', byDate[d].id); } P = await api('projectGet', id); draw(); };
     let drag = null; const mark = () => { const set = new Set(drag ? span(drag.start, drag.end) : []); cal.querySelectorAll('.cd[data-d]').forEach((c) => { c.classList.toggle('pre', set.has(c.dataset.d)); c.classList.toggle('prerm', set.has(c.dataset.d) && drag.mode === 'remove'); }); };
@@ -294,16 +294,14 @@ async function pageProject(id, tab0) {
 }
 
 // ---- credits ----
-// only:'imdb' renders just the cast-and-crew list, with no sub-tabs. Create Credits uses that;
-// the roll itself is designed there, so there is no second roll editor any more.
-async function creditsTab(id, P, { only } = {}) {
-  K.ctab = only || K.ctab || 'imdb'; const wrap = h('div', {}); const sub = h('div', { class: 'chips', style: { marginBottom: '10px' } });
+// The cast-and-crew list. Create Credits shows it; the roll itself is designed on that page.
+async function creditsTab(id) {
+  const wrap = h('div', {});
   const body = h('div', {});
-  async function draw() { sub.replaceChildren(...(only ? [] : [['imdb', 'Full cast and crew list'], ['roll', 'End credits roll']].map(([k, t]) => h('button', { class: 'c' + (K.ctab === k ? ' on' : ''), onClick: () => { K.ctab = k; draw(); } }, t)))); body.replaceChildren(K.ctab === 'imdb' ? await imdbView() : await rollView()); }
-  const exp = (kind) => h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'ob2 sm', onClick: async () => copyText(kind === 'imdb' ? await api('imdbText', id) : await api('rollText', id)) }, 'Copy as text'),
+  async function draw() { body.replaceChildren(await imdbView()); }
+  const exp = (kind) => h('div', { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } }, h('button', { class: 'ob2 sm', onClick: async () => copyText(await api('imdbText', id)) }, 'Copy as text'),
     ['txt', 'pdf', 'doc'].map((f) => h('button', { class: 'ob2 sm', onClick: async () => { const r = await api('saveCredits', id, kind, f); if (r.ok) toast('Saved.'); else if (!r.cancelled) toast(r.error || 'Could not save.'); } }, { txt: 'Save as text', pdf: 'Save as PDF', doc: 'Save as Word file' }[f])));
   async function imdbView() {
-    if (!K.status.unlocked) { /* credits work without the password, but names for credit are private */ }
     const g = await api('imdbList', id);
     // The counts that used to sit in a row of boxes above the list live in the top strip now.
     topStats([[g.people, g.people === 1 ? 'person listed' : 'people listed'],
@@ -425,34 +423,5 @@ async function creditsTab(id, P, { only } = {}) {
       g.groups.length ? groupBoxes : h('div', { class: 'empty' }, 'Add people to this project first.'));
   }
 
-  async function rollView() {
-    const R = await api('rollGet', id); const save = () => api('rollSave', id, R); let sel = R.cards[0] && R.cards[0].id; let dragId = null;
-    const ratios = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:5': [4, 5] };
-    const prev = h('div', {}); const list = h('div', {});
-    async function drawPrev() {
-      const [rw, rh] = ratios[R.shape]; const maxW = rw >= rh ? 380 : 380 * rw / rh * (rh > rw ? 1 : 1); const w = rw >= rh ? 380 : Math.round(300 * rw / rh), hh = Math.round(w * rh / rw);
-      const mk = async (c) => { const lines = await api('rollCardText', id, c); const inner = h('div', { style: { padding: R.safe ? '10%' : '4%', width: '100%' } }, c.type === 'title' ? null : h('div', { style: { letterSpacing: '.2em', fontSize: '10px', color: '#aaa', marginBottom: '8px', textTransform: 'uppercase' } }, c.title),
-        ...lines.slice(0, 14).map((l) => l.big ? h('div', { style: { fontSize: '24px' } }, l.big) : h('div', { style: { fontSize: '12px', margin: '2px 0' } }, l.line || (l.role && R.roles ? h('span', { style: { color: '#aaa' } }, l.role + '  ') : null), l.line ? null : l.name)), lines.length > 14 ? h('div', { style: { fontSize: '10px', color: '#888' } }, `and ${lines.length - 14} more`) : null); return inner; };
-      if (R.style === 'scroll') { const inc = R.cards.filter((c) => c.include); const col = h('div', { style: { width: '100%', animation: 'rollup 12s linear infinite' } }); for (const c of inc) col.append(await mk(c)); const s = h('div', { class: 'shape', style: { width: w + 'px', height: hh + 'px', alignItems: 'flex-start' } }, col);
-        prev.replaceChildren(h('style', {}, '@keyframes rollup{from{transform:translateY(100%)}to{transform:translateY(-100%)}}'), s, h('div', { class: 'hint', style: { textAlign: 'center', marginTop: '6px' } }, 'Preview of the scrolling roll')); return; }
-      const c = R.cards.find((x) => x.id === sel); prev.replaceChildren(h('div', { class: 'shape', style: { width: w + 'px', height: hh + 'px' } }, c ? await mk(c) : null), h('div', { class: 'hint', style: { textAlign: 'center', marginTop: '6px' } }, c ? c.title : 'Pick a card'));
-    }
-    function drawList() {
-      list.replaceChildren(...R.cards.map((c) => { const row = h('div', { class: 'cardrow', draggable: 'true', style: { outline: sel === c.id ? '1px solid var(--accent)' : 'none' }, onClick: () => { sel = c.id; drawList(); drawPrev(); } },
-        h('label', { class: 'cb', title: 'Include in final credits', onClick: (e) => e.stopPropagation() }, h('input', { type: 'checkbox', checked: c.include ? true : null, onChange: (e) => { c.include = e.target.checked; save(); drawPrev(); } })),
-        h('input', { value: c.title, style: { padding: '4px 8px', width: '150px' }, onClick: (e) => e.stopPropagation(), onChange: (e) => { c.title = e.target.value; save(); drawPrev(); } }), h('span', { class: 'hint', style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, c.sub || ''),
-        c.type === 'custom' || c.type === 'title' ? h('a', { onClick: async (e) => { e.stopPropagation(); const t = await askBox('Card text', 'Text on the card', c.text || ''); if (t != null) { c.text = t; c.sub = t; await save(); drawList(); drawPrev(); } } }, 'Edit text') : null,
-        c.type === 'custom' ? h('button', { class: 'trash', onClick: (e) => { e.stopPropagation(); R.cards = R.cards.filter((x) => x !== c); save(); drawList(); drawPrev(); } }, trashSvg()) : null);
-        row.addEventListener('dragstart', () => (dragId = c.id)); row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('drop'); }); row.addEventListener('dragleave', () => row.classList.remove('drop'));
-        row.addEventListener('drop', (e) => { e.preventDefault(); const a = R.cards.findIndex((x) => x.id === dragId); if (a < 0 || dragId === c.id) return; const [m] = R.cards.splice(a, 1); R.cards.splice(R.cards.findIndex((x) => x.id === c.id), 0, m); save(); drawList(); drawPrev(); }); return row; }));
-    }
-    const shapeBtns = h('div', { class: 'chips' }, Object.keys(ratios).map((s) => h('button', { class: 'c' + (R.shape === s ? ' on' : ''), onClick: (e) => { R.shape = s; save(); shapeBtns.querySelectorAll('.c').forEach((x) => x.classList.toggle('on', x.textContent === s)); drawPrev(); } }, s)));
-    const styleBtns = h('div', { class: 'chips' }, [['cards', 'One card at a time'], ['scroll', 'Scrolling roll']].map(([k, t]) => h('button', { class: 'c' + (R.style === k ? ' on' : ''), onClick: () => { R.style = k; save(); styleBtns.querySelectorAll('.c').forEach((x) => x.classList.toggle('on', x.textContent === t)); drawPrev(); } }, t)));
-    drawList(); await drawPrev();
-    return h('div', {}, h('div', { class: 'note' }, 'Each card is one screen of the credits. Drag cards to change the order. Untick a card to leave it out.'), exp('roll'),
-      h('div', { class: 'row', style: { alignItems: 'flex-start' } }, h('div', { style: { flex: '1.2' } }, list, h('button', { class: 'ob2 sm', onClick: async () => { const t = await askBox('New card', 'Text on the card'); if (t == null) return; R.cards.push({ id: Math.random().toString(36).slice(2, 8), type: 'custom', title: 'Special thanks', text: t, sub: t, include: true }); await save(); drawList(); drawPrev(); } }, '+ Add a card')),
-        h('div', { style: { flex: '1' } }, h('h3', { class: 'l', style: { marginTop: 0 } }, 'Shape'), shapeBtns, h('h3', { class: 'l' }, 'Style'), styleBtns,
-          h('div', { style: { margin: '8px 0' } }, h('label', { class: 'cb' }, h('input', { type: 'checkbox', checked: R.roles ? true : null, onChange: (e) => { R.roles = e.target.checked; save(); drawPrev(); } }), 'Show job titles'), h('label', { class: 'cb', style: { marginTop: '4px' } }, h('input', { type: 'checkbox', checked: R.safe ? true : null, onChange: (e) => { R.safe = e.target.checked; save(); drawPrev(); } }), 'Keep text inside the safe area')), prev)));
-  }
-  wrap.append(sub, body); await draw(); return wrap;
+  wrap.append(body); await draw(); return wrap;
 }

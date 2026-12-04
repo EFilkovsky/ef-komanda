@@ -19,7 +19,7 @@ function colorPopup(anchor, start, { live, use }) {
   const hexI = h('input', { style: { width: '96px' } }); const rgbI = h('input', { style: { width: '120px' } }); const cmykI = h('input', { style: { width: '150px' } }); const prev = h('div', { style: { width: '100%', height: '26px', borderRadius: '8px', border: '1px solid #444' } });
   function paintWheel() { const c = cv.getContext('2d'); const img = c.createImageData(D, D); const R = D / 2; for (let y = 0; y < D; y++) for (let x = 0; x < D; x++) { const dx = x - R, dy = y - R, r = Math.hypot(dx, dy); const i = (y * D + x) * 4; if (r > R) { img.data[i + 3] = 0; continue; } const H = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360; const sv = { ...hsv, h: H, s: r / R }; const k = (n) => { const q = (n + H / 60) % 6; return sv.v - sv.v * sv.s * Math.max(0, Math.min(q, 4 - q, 1)); }; img.data[i] = k(5) * 255; img.data[i + 1] = k(3) * 255; img.data[i + 2] = k(1) * 255; img.data[i + 3] = 255; } c.putImageData(img, 0, 0); const a = hsv.h * Math.PI / 180, rr = hsv.s * R; c.beginPath(); c.arc(R + Math.cos(a) * rr, R + Math.sin(a) * rr, 7, 0, 7); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke(); c.beginPath(); c.arc(R + Math.cos(a) * rr, R + Math.sin(a) * rr, 8, 0, 7); c.lineWidth = 1; c.strokeStyle = '#000'; c.stroke(); }
   function cmyk() { const [r, g, b] = toRgb().map((x) => x / 255); const k = 1 - Math.max(r, g, b); if (k >= 1) return [0, 0, 0, 100]; return [(1 - r - k) / (1 - k), (1 - g - k) / (1 - k), (1 - b - k) / (1 - k), k].map((x) => Math.round(x * 100)); }
-  function refresh(from, send = true) { if (from !== 'wheel') paintWheel(); else paintWheel(); bright.value = Math.round(hsv.v * 100); opac.value = Math.round(hsv.a * 100); opn.value = Math.round(hsv.a * 100) + '%'; if (from !== 'hex') hexI.value = toHex(); if (from !== 'rgb') rgbI.value = toRgb().join(', '); if (from !== 'cmyk') cmykI.value = cmyk().join(', '); prev.style.background = toHex(); if (send) live(toHex()); }
+  function refresh(from, send = true) { paintWheel(); bright.value = Math.round(hsv.v * 100); opac.value = Math.round(hsv.a * 100); opn.value = Math.round(hsv.a * 100) + '%'; if (from !== 'hex') hexI.value = toHex(); if (from !== 'rgb') rgbI.value = toRgb().join(', '); if (from !== 'cmyk') cmykI.value = cmyk().join(', '); prev.style.background = toHex(); if (send) live(toHex()); }
   const pickAt = (e) => { const r = cv.getBoundingClientRect(); const dx = e.clientX - r.left - D / 2, dy = e.clientY - r.top - D / 2; hsv.h = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360; hsv.s = Math.min(1, Math.hypot(dx, dy) / (D / 2)); refresh('wheel'); };
   let down = false; cv.addEventListener('mousedown', (e) => { down = true; pickAt(e); }); const mv = (e) => down && pickAt(e); const up = () => (down = false); window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
   bright.addEventListener('input', () => { hsv.v = bright.value / 100; refresh('bright'); }); opac.addEventListener('input', () => { hsv.a = opac.value / 100; refresh('opac'); });
@@ -165,7 +165,7 @@ async function pageMakeCredits() {
     page.append(listBox);
     setKids(listBox, h('div', { class: 'hint', style: { marginBottom: '8px' } },
       'Who is in the credits, what their title says, and which group they sit in. The roll uses whatever you set here.'),
-      await creditsTab(proj.id, proj, { only: 'imdb' }));
+      await creditsTab(proj.id));
     return page;
   }
   page.append(splitter({ left: right, right: left, key: 'credits', def: 330, min: 260, minRight: 420, side: 'left' }));

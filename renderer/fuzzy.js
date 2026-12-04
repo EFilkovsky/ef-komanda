@@ -97,5 +97,5 @@
 
   const api = { search, within, tokenDistance, MIN_LEN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else { root.looseSearch = search; root.looseWithin = within; }
+  else { root.looseSearch = search; }
 }(typeof globalThis !== 'undefined' ? globalThis : this));

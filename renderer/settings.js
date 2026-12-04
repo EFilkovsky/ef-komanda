@@ -1,7 +1,6 @@
 // Settings and About.
 // The look-and-layout settings kept in this browser's storage. One list, used by save, load and reset.
 const SETTING_KEY = /^(cols2_[a-z]+|density|calm|always_save|side_slim|time_fmt)$/;
-const _DON = { paypal: { n: 'PayPal', f: (a) => 'https://paypal.me/filkove' + (a ? '/' + a : '') }, venmo: { n: 'Venmo', f: (a) => 'https://venmo.com/u/EyalF' + (a ? '?txn=pay&amount=' + a : '') }, cashapp: { n: 'Cash App', f: (a) => 'https://cash.app/$EyalF' + (a ? '/' + a : '') } };
 async function pageSettings(tab0) {   // tab0 lets the File menu's About item land on the right tab
   const st = K.status; const about = await api('about'); const apps = await api('otherApps');
   const look = h('div', { class: 'chips' }, [['eye', 'eyal', "Eyal's Theme"], ['l', 'light', 'Light'], ['d', 'dark', 'Dark']].map(([, k, t]) => h('button', { class: 'c' + (K.theme === k ? ' on' : ''), onClick: async () => { K.theme = k; await api('setTheme', k); applyTheme(); look.querySelectorAll('.c').forEach((c) => c.classList.toggle('on', c.textContent === t)); } }, t)));

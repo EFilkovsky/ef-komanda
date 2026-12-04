@@ -117,30 +117,6 @@ function slippyMap({ pins = [], zoom = 15, height = 320, onPick = null, fill = f
   return wrap;
 }
 
-// The detail page's single-pin map, unchanged in behaviour.
-const miniMap = ({ lat, lon, zoom = 15, height = 320 }) =>
-  slippyMap({ pins: [{ id: 'one', lat, lon, selected: true }], zoom, height });
-
-// "Show the map" rather than loading one the moment a location opens: the tiles are fetched
-// from the internet, and this app otherwise keeps an address on the person's own computer.
-function mapPanel(addressParts) {
-  const box = h('div', {});
-  const q = addressParts.filter(Boolean).join(', ');
-  const show = async () => {
-    if (!q) { box.replaceChildren(h('div', { class: 'hint' }, 'Add an address and the map can find it.')); return; }
-    box.replaceChildren(h('div', { class: 'hint' }, 'Finding it...'));
-    const g = await api('geocode', q);
-    if (!g) { box.replaceChildren(h('div', { class: 'hint' }, 'Could not find that address on the map.'),
-      h('div', { class: 'btns' }, h('button', { class: 'ob2 sm', onClick: show }, 'Try again'))); return; }
-    box.replaceChildren(miniMap({ lat: g.lat, lon: g.lon }),
-      h('div', { class: 'hint', style: { marginTop: '6px' } }, 'Drag to move, scroll to zoom. Check the pin is on the right building before you send the call sheet.'));
-  };
-  box.replaceChildren(h('div', { class: 'btns', style: { marginTop: 0 } },
-    h('button', { class: 'ob2 sm', onClick: show }, 'Show on a map'),
-    h('span', { class: 'hint' }, 'Looks the address up on OpenStreetMap.')));
-  return box;
-}
-
 // ---- Google map ---------------------------------------------------------------------
 // Drawn by the Maps JavaScript API inside a page served from the proxy's own domain,
 // which is what lets the browser key be locked to that domain. Nothing is drawn over the

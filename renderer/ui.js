@@ -1,7 +1,5 @@
 const DAY = 86400000;   // one day in milliseconds, shared by every screen
 // Small helpers shared by every screen.
-// One donate link, everywhere. It goes to the donation area on the eyalf.com page for this tool.
-const DONATE_URL = 'https://www.eyalf.com/efkomanda.html#donate';
 const K = { status: null, page: 'people', param: null, theme: 'eyal' };
 // Big changes get a copy of the whole book first. After one, Undo is offered (toast for the big ones, Ctrl+Z for all).
 // Keep in step with UNDOABLE in src/api.js: a name there and not here gets a safety copy but no Undo offer.

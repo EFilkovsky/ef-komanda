@@ -37,7 +37,7 @@ async function shell() {
   mount(h('div', { style: { display: 'flex', width: '100%', height: '100%' } }, side, h('div', { class: 'col' }, top, h('div', { class: 'main' }), foot)));
 }
 async function start() {
-  K.status = await api('status'); K.theme = K.status.theme === 'eyal' ? 'eyal' : K.status.theme; applyTheme();
+  K.status = await api('status'); K.theme = K.status.theme; applyTheme();
   if (!K.status.setupDone && !K.status.hasPassword) return showSetup(0);
   if (K.status.hasPassword && !K.status.unlocked && !K.status.skipped) { if (K.skipRemember) { K.skipRemember = false; return showUnlock(); } const r = await api('tryRemember'); if (r.ok) { K.status = await api('status'); } else return showUnlock(); }
   await shell(); await loadLists(); applySide(); if (!K.page || ['person', 'project', 'place'].includes(K.page)) K.page = localStorage.getItem('last_page') || 'home'; go(PAGES[K.page] ? K.page : 'people'); afterStart();

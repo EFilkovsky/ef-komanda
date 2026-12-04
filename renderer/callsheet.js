@@ -4,7 +4,7 @@ const CS_TIMES = [['crew_call', 'Crew call'], ['shoot_call', 'Shooting call'], [
 // get here the people and the places are already on the sheet, so a scene is picked from
 // what is there rather than typed again.
 const CS_TABS = [['times', 'Call Times'], ['locs', 'Locations'], ['cast', 'Cast'], ['crew', 'Crew'], ['scenes', 'Scenes'], ['notes', 'Notes']];
-const isoOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const isoOf = (d) => isoDate(d);   // extras2.js, loaded before this file
 const niceDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
 const is24 = () => localStorage.getItem('time_fmt') === '24';
 const fmtT = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); if (!m) return v || ''; if (is24()) return m[1].padStart(2, '0') + ':' + m[2]; const hh = +m[1]; return (hh % 12 || 12) + ':' + m[2] + ' ' + (hh >= 12 ? 'PM' : 'AM'); };

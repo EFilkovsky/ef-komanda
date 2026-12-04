@@ -75,16 +75,9 @@ function splitter({ left, right, key, def = 400, min = 300, minRight = 320, side
     bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
   });
   bar.addEventListener('dblclick', () => { localStorage.removeItem('split_' + key); apply(def); });
-  if (side === 'left') wrap.append(left, bar, right); else wrap.append(left, bar, right);
+  wrap.append(left, bar, right);
   // Stop watching once this page has been replaced, or the observer keeps the old page alive.
   const ro = new ResizeObserver(() => { if (!wrap.isConnected) return ro.disconnect(); apply(parseInt(fixed.style.width, 10) || get()); });
   ro.observe(wrap); setTimeout(() => apply(get()), 0);
   return wrap;
-}
-async function makeFrame(key, title, word) {
-  const list = await api('projectsAll', {}); const proj = lastProject(key, list); const page = h('div', { class: 'page' });
-  const redraw = () => go(key);
-  page.append(h('div', { class: 'hint', style: { marginBottom: '6px' } }, key === 'mkcr' ? 'Create Credits' : 'Create Call Sheet'), createHeader({ title, key, list, proj, onPick: redraw }),
-    proj ? h('div', { class: 'note', style: { marginTop: '14px' } }, `The ${word} screen for ${proj.name} is built in the next step.`) : h('div', { class: 'empty big' }, h('h3', {}, 'No projects yet'), h('p', {}, 'Make a project first. Then come back here.'), h('button', { class: 'go', onClick: () => go('projects') }, 'Go to Projects')));
-  return page;
 }
