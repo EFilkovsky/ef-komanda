@@ -121,6 +121,7 @@ function redoDo() {
 function moveTo(folder) {
   if (!folder) return { ok: false, error: 'No folder picked.' };
   if (path.resolve(folder) === path.resolve(state.dir)) return { ok: false, error: 'That is where the book already is.' };
+  if (onNetwork(folder)) return { ok: false, error: NETWORK_NO };
   const dest = path.join(folder, 'ef-tools.db');
   if (fs.existsSync(dest)) return { ok: false, error: 'That folder already has an EF book. Pick an empty folder, or use "Use a book from a folder".' };
   try {
@@ -133,11 +134,26 @@ function moveTo(folder) {
     if (a !== b) { fs.unlinkSync(dest); return { ok: false, error: 'The copy did not match. Nothing was changed.' }; }
     const rem = path.join(state.dir, 'komanda-remember.bin'); if (fs.existsSync(rem)) fs.copyFileSync(rem, path.join(folder, 'komanda-remember.bin'));
     D.pointerWrite(folder);
-    return { ok: true, from: state.dir, to: folder, relaunch: true };
+    return { ok: true, from: state.dir, to: folder, relaunch: true, sync: syncName(folder) };
   } catch (e) { return { ok: false, error: e.message }; }
 }
+// A live SQLite file is not safe on a network share, and a sync folder copies it mid-write.
+const onNetwork = (folder) => /^(\\\\|\/\/)/.test(String(folder || ''));
+const syncName = (folder) => { const m = /(^|[\\/])(OneDrive[^\\/]*|Dropbox|Google Drive|GoogleDrive|iCloudDrive|iCloud Drive|Box Sync|pCloud[^\\/]*)([\\/]|$)/i.exec(String(folder || '')); return m ? m[2] : ''; };
+const NETWORK_NO = 'That folder is on a network share. A book in use is not safe there. Keep the book on this computer and use backups to carry it to another one.';
 function useFolder(folder) {
-  if (!folder || !fs.existsSync(path.join(folder, 'ef-tools.db'))) return { ok: false, error: 'There is no EF book in that folder.' };
-  D.pointerWrite(folder); return { ok: true, to: folder, relaunch: true };
+  const file = folder && path.join(folder, 'ef-tools.db');
+  if (!file || !fs.existsSync(file)) return { ok: false, error: 'There is no EF book in that folder.' };
+  if (onNetwork(folder)) return { ok: false, error: NETWORK_NO };
+  // Open it before pointing the app at it: a file that is not a book would stop Komanda starting.
+  let t = null;
+  try {
+    t = new Database(file, { readonly: true });
+    t.prepare('SELECT COUNT(*) n FROM people').get();
+    const need = t.prepare("SELECT v FROM meta WHERE k='needs_layout'").get();
+    if (need && Number(need.v) > D.LAYOUT) return { ok: false, error: 'That book was made by a newer EF app. Update EF Komanda first.' };
+  } catch { return { ok: false, error: 'The file in that folder is not an EF book, or it is damaged.' }; }
+  finally { if (t) { try { t.close(); } catch { /* already shut */ } } }
+  D.pointerWrite(folder); return { ok: true, to: folder, relaunch: true, sync: syncName(folder) };
 }
 module.exports = { worthCopy, snapshot, offerUndo, noteCopyProblem, clearCopyProblem, undoInfo, undoDo, redoInfo, redoDo, moveTo, useFolder, bump, isRead };

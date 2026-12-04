@@ -261,9 +261,18 @@ function restorePreview(file, secret, isRecovery) {
     for (const x of ['', '-wal', '-shm']) { try { fs.unlinkSync(tmp + x); } catch { /* none */ } }
   }
 }
+// The layout a book needs, read from a decrypted copy that is deleted again straight away.
+function neededLayout(plain) {
+  const tmp = path.join(os.tmpdir(), 'komanda-prev-' + process.pid + '-' + Date.now() + '.db'); fs.writeFileSync(tmp, plain);
+  let db = null;
+  try { db = new Database(tmp, { readonly: true }); const r = db.prepare("SELECT v FROM meta WHERE k='needs_layout'").get(); return r ? Number(r.v) : 0; }
+  finally { if (db) { try { db.close(); } catch { /* already shut */ } } for (const x of ['', '-wal', '-shm']) { try { fs.unlinkSync(tmp + x); } catch { /* none */ } } }
+}
 function restoreApply(file, secret, isRecovery) {
   if (busy()) throw new Error('A backup is running right now. Try again in a moment.');
   const buf = fs.readFileSync(file); const { plain, dk } = openFile(buf, secret, isRecovery);
+  // Before anything is swapped: a backup this build cannot open must not replace a book it can.
+  if (neededLayout(plain) > D.LAYOUT) throw new Error('This backup was made by a newer EF Komanda. Update the app, then restore it. Nothing was changed.');
   const safeDir = path.join(state.dir, 'safety copies'); fs.mkdirSync(safeDir, { recursive: true });
   const safe = path.join(safeDir, 'before-restore-' + stamp() + '.db');
   state.db.pragma('wal_checkpoint(TRUNCATE)'); fs.copyFileSync(state.file, safe);
