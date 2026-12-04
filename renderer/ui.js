@@ -326,7 +326,22 @@ setInterval(async () => { const g = K.guard; if (g && g.dirty() && document.body
 function dirtyBar({ root, snap, save, btn }) {
   let base = snap(); const dirty = () => snap() !== base;
   const paint = () => { const d = dirty(); btn.disabled = !d; btn.classList.toggle('mute', !d); };
-  const g = { root, dirty, rebase: () => { base = snap(); paint(); }, save: async (quiet) => { const ok = await save(quiet); if (ok) { base = snap(); paint(); } return ok; }, paint };
+  // One save at a time. A new person has no id yet, so two saves running together both
+  // insert and the book ends up with the same person twice: a fast double-click on Save
+  // was enough to do it. The button is held down for the duration as well, so the second
+  // click has nothing to hit rather than being quietly dropped.
+  let saving = null;
+  const guarded = async (quiet) => {
+    if (saving) return saving;
+    const wasDisabled = btn.disabled;
+    btn.disabled = true;
+    saving = (async () => {
+      try { const ok = await save(quiet); if (ok) { base = snap(); paint(); } return ok; }
+      finally { saving = null; if (!btn.isConnected) return; if (wasDisabled) btn.disabled = true; else paint(); }
+    })();
+    return saving;
+  };
+  const g = { root, dirty, rebase: () => { base = snap(); paint(); }, save: guarded, paint, get saving() { return !!saving; } };
   root.addEventListener('input', () => setTimeout(paint, 0)); root.addEventListener('change', () => setTimeout(paint, 0)); root.addEventListener('click', () => setTimeout(paint, 0));
   K.guard = g; paint(); return g;
 }

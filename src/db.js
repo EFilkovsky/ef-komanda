@@ -10,8 +10,35 @@ const APP_VERSION = require('../package.json').version;
 const defaultDir = () => path.join(process.env.APPDATA || path.join(process.env.HOME || '.', '.config'), 'EF Tools');
 // Every EF app reads this small file to learn where the shared book lives.
 const pointerFile = () => path.join(defaultDir(), 'location.json');
-function pointerRead() { try { return JSON.parse(fs.readFileSync(pointerFile(), 'utf8')).path || ''; } catch { return ''; } }
-function pointerWrite(dir) { fs.mkdirSync(defaultDir(), { recursive: true }); fs.writeFileSync(pointerFile(), JSON.stringify({ path: dir || '', note: 'Where the shared EF Tools book lives. Written by EF apps.', saved: new Date().toISOString() }, null, 2)); }
+// No note at all is normal: it means the book is in the usual place. A note that cannot be
+// read is not the same thing, and must never be treated as one. Falling back quietly used to
+// send Komanda to the default folder and start a brand new empty book, while the real one sat
+// untouched wherever it had been moved to, which looks exactly like losing everything.
+function pointerRead() {
+  let raw;
+  try { raw = fs.readFileSync(pointerFile(), 'utf8'); }
+  catch (e) {
+    if (e.code === 'ENOENT') return '';
+    const err = new Error('Komanda cannot read the note that records where your book is kept (' + pointerFile() + '). Your book has not been touched. Delete that file to go back to the usual place, or restore it from a backup.');
+    err.code = 'POINTER_UNREADABLE'; throw err;
+  }
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { parsed = null; }
+  // It has to be a plain object carrying a path. An empty path is meaningful and allowed:
+  // that is what gets written when the book sits in the usual place. A missing one is not,
+  // and neither is an array, which is an object as far as typeof is concerned.
+  const ok = parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.path === 'string';
+  if (!ok) {
+    const err = new Error('The note that records where your book is kept is damaged (' + pointerFile() + '). Your book has not been touched. Delete that file to go back to the usual place, or restore it from a backup.');
+    err.code = 'POINTER_UNREADABLE'; throw err;
+  }
+  return parsed.path || '';
+}
+// Written whole and then moved into place, so losing power halfway cannot leave the note
+// half finished, which is what produced the damaged file above.
+function pointerWrite(dir) { fs.mkdirSync(defaultDir(), { recursive: true });
+  const tmp = pointerFile() + '.' + process.pid + '.part';
+  fs.writeFileSync(tmp, JSON.stringify({ path: dir || '', note: 'Where the shared EF Tools book lives. Written by EF apps.', saved: new Date().toISOString() }, null, 2)); fs.renameSync(tmp, pointerFile()); }
 function dataDir(override) {
   if (override) return override;
   const p = pointerRead();
