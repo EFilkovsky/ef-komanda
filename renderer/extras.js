@@ -97,7 +97,8 @@ window.addEventListener('resize', debounce(applySide, 100));
 function applyLook() { const d = localStorage.getItem('density') || 'comfortable'; document.body.classList.remove('d-snug', 'd-comfortable', 'd-roomy'); document.body.classList.add('d-' + d); document.body.classList.toggle('calm', localStorage.getItem('calm') !== '0'); }
 document.addEventListener('DOMContentLoaded', applyLook);
 // ---- undo the last archive (Ctrl+Z) ----
-const _toast = toast; window.toast = function (msg, ms, action) { if (action) K.undo = { run: action.run, at: Date.now() }; return _toast(msg, ms, action); };
+const _toast = toast; // Only a toast that offers Undo makes Ctrl+Z do something. A "Redo", "Back up" or "Show" button is not an undo.
+window.toast = function (msg, ms, action) { if (action && action.label === 'Undo') K.undo = { run: action.run, at: Date.now() }; return _toast(msg, ms, action); };
 // ---- command palette ----
 async function palette() {
   if ($('.palette')) return; const people = await api('peopleSimple'); let close; const inp = h('input', { placeholder: 'Type to find a person, a page or a setting' }); const list = h('div', { class: 'pml', style: { maxHeight: '340px' } }); let items = [], idx = 0;
