@@ -210,7 +210,7 @@ function build(ui) {
     bookUse: async () => { const dir = await ui.pickFolder(); if (!dir) return { ok: false, cancelled: true }; const r = BK.useFolder(dir); if (r.ok) setTimeout(() => ui.relaunch(), 1200); return r; },
     // apps and about
     otherApps: () => A.detect(),
-    home: () => HOME.home(),
+    home: () => HOME.home(), navCounts: () => HOME.navCounts(),
     openApp: (id) => { const a = A.detect().find((x) => x.id === id && x.found); return a ? ui.openApp(a.path) : { ok: false, error: 'That app is not on this PC.' }; }, openUrl: (u) => ui.openUrl(u),
     about: () => ({ version: DB.APP_VERSION, layout: DB.LAYOUT, file: state.file, dataDir: state.dir }),
     showData: () => ui.showItem(state.file),

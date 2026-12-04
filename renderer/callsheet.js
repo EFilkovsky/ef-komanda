@@ -42,10 +42,14 @@ async function pageMakeSheet(pidArg) {
       ...(sc ? [[sc, sc === 1 ? 'scene' : 'scenes']] : []),
       ...(lo ? [[lo, lo === 1 ? 'location' : 'locations']] : [])]);
   };
-  const prev = () => { pubCS(); return api('csHtml', proj.id, S.date, S.data, { ...S.opts, time24: is24() }).then((html) => { frame.srcdoc = html; }); };
-  const changed = () => { clearTimeout(timer); timer = setTimeout(async () => { timer = null; await api('csSave', proj.id, S.date, S.data); S.days = await api('csDays', proj.id); }, 500); prev(); };
+  // The paper is redrawn a moment after typing stops rather than on every letter, and it stays
+  // where it was scrolled to: reloading the frame used to jump back to the top each time.
+  let prevTimer = null, keepY = 0;
+  const prev = (top) => { pubCS(); try { keepY = top || !frame.contentWindow ? 0 : frame.contentWindow.scrollY; } catch (_) { keepY = 0; } return api('csHtml', proj.id, S.date, S.data, { ...S.opts, time24: is24() }).then((html) => { frame.srcdoc = html; }); };
+  const prevSoon = () => { pubCS(); clearTimeout(prevTimer); prevTimer = setTimeout(() => prev(), 200); };
+  const changed = () => { clearTimeout(timer); timer = setTimeout(async () => { timer = null; await api('csSave', proj.id, S.date, S.data); S.days = await api('csDays', proj.id); }, 500); prevSoon(); };
   const pgInfo = () => { try { const doc = frame.contentDocument; const p = doc.querySelector('.paper'); if (!p) return; const ph = parseFloat(doc.defaultView.getComputedStyle(p).minHeight) || p.offsetHeight; const n = Math.max(1, Math.ceil((p.offsetHeight - 4) / ph)); S.pages = n; pager.textContent = `Page ${S.cur || 1} of ${n}`; } catch (_) { /* wait */ } };
-  frame.addEventListener('load', () => { const doc = frame.contentDocument; frame.style.height = '100%'; fit(); pgInfo(); });
+  frame.addEventListener('load', () => { frame.style.height = '100%'; fit(); pgInfo(); try { frame.contentWindow.scrollTo(0, keepY); } catch (_) { /* frame gone */ } });
   const fit = () => { try { const doc = frame.contentDocument; const p = doc.querySelector('.paper'); if (!p) return; const wrapW = frame.parentElement.clientWidth - 24; const z = S.zoom || Math.min(1.2, wrapW / p.offsetWidth); doc.body.style.zoom = z; } catch (_) { /* wait */ } };
   const go2 = (d) => { S.cur = Math.max(1, Math.min(S.pages || 1, (S.cur || 1) + d)); const doc = frame.contentDocument; const p = doc.querySelector('.paper'); const ph = parseFloat(doc.defaultView.getComputedStyle(p).minHeight) || p.offsetHeight; frame.contentWindow.scrollTo(0, (S.cur - 1) * ph * (parseFloat(doc.body.style.zoom) || 1)); pgInfo(); };
   const zoom = (f) => { const doc = frame.contentDocument; const cur = parseFloat(doc.body.style.zoom) || 1; S.zoom = f === 0 ? 0 : Math.max(0.3, Math.min(2, cur * f)); fit(); };
@@ -211,7 +215,7 @@ async function pageMakeSheet(pidArg) {
   const drawLeft = () => { setTimeout(maybeAutoFill, 0); left.replaceChildren(h('div', { class: 'tabs' }, CS_TABS.map(([k, t]) => h('button', { class: 'tab' + (k === S.tab ? ' on' : ''), onClick: () => { S.tab = k; drawLeft(); } }, t))), h('div', { class: 'csbody' }, newBanner(), panes[S.tab]())); };
   right.append(h('div', { class: 'pvbar' }, h('button', { class: 'ob2 sm', title: 'Previous page', onClick: () => go2(-1) }, '\u2039'), pager, h('button', { class: 'ob2 sm', title: 'Next page', onClick: () => go2(1) }, '\u203a'), h('span', { class: 'sp' }), h('button', { class: 'ob2 sm', title: 'Zoom out', onClick: () => zoom(1 / 1.15) }, '\u2212'), h('button', { class: 'ob2 sm', onClick: () => zoom(0) }, 'Fit'), h('button', { class: 'ob2 sm', title: 'Zoom in', onClick: () => zoom(1.15) }, '+')), h('div', { class: 'pvwrap' }, frame));
 
-  const reload = async (date) => { if (timer) { clearTimeout(timer); timer = null; await api('csSave', proj.id, S.date, S.data); } S.date = date; localStorage.setItem('cs_date_' + proj.id, date); S.data = await api('csGet', proj.id, date); S.cur = 1; drawLeft(); prev(); drawHead(); };
+  const reload = async (date) => { if (timer) { clearTimeout(timer); timer = null; await api('csSave', proj.id, S.date, S.data); } S.date = date; localStorage.setItem('cs_date_' + proj.id, date); S.data = await api('csGet', proj.id, date); S.cur = 1; drawLeft(); prev(true); drawHead(); };
   const dayBtn = () => bigPicker({ label: 'Day \u00b7 click to change', value: niceDay(S.date), min: 190, onClick: (e) => calendar(e.currentTarget) });
   function calendar(anchor) {
     document.querySelectorAll('.pdd').forEach((m) => m.remove()); const [y0, m0] = S.date.split('-').map(Number); let y = y0, mo = m0 - 1;
@@ -224,7 +228,7 @@ async function pageMakeSheet(pidArg) {
     draw(); document.addEventListener('keydown', function k(e) { if (e.key === 'Escape') { pop.remove(); document.removeEventListener('keydown', k); } else if (!pop.isConnected) document.removeEventListener('keydown', k); }); setTimeout(() => document.addEventListener('mousedown', function f(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('mousedown', f); } }), 0);
   }
   const head = h('div', {}); const optrow = h('div', { class: 'optrow' });
-  const setOpts = (k, v) => { S.opts[k] = v; S.cur = 1; localStorage.setItem('cs_opts', JSON.stringify(S.opts)); drawOpts(); prev(); };
+  const setOpts = (k, v) => { S.opts[k] = v; S.cur = 1; localStorage.setItem('cs_opts', JSON.stringify(S.opts)); drawOpts(); prev(true); };
   const saveAs = async (fmt) => { await api('csSave', proj.id, S.date, S.data); const r = await api('csExport', proj.id, S.date, S.data, { ...S.opts, time24: is24() }, fmt); if (r && r.ok) toast('Saved.'); else if (r && !r.cancelled) toast(r.error || 'Could not save.'); };
   const copyDay = async () => { const free = S.days.filter((d) => !d.made && d.date !== S.date); if (!free.length) return toast('Add another shoot day on the Project first.'); dropList(copyBtn, free.map((d) => ({ title: niceDay(d.date), sub: 'Day ' + d.n, run: async () => { await api('csCopy', proj.id, S.date, d.date); S.days = await api('csDays', proj.id); toast('Copied to ' + niceDay(d.date)); reload(d.date); } }))); };
   const copyBtn = h('button', { class: 'ob2', onClick: copyDay }, 'Copy to a new day');

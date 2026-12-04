@@ -55,8 +55,8 @@ async function refreshNavCounts() {
   if (Date.now() - navCountAt < 5000) return;
   navCountAt = Date.now();
   try {
-    const all = await api('peopleAll');
-    navCounts = { people: all.length, crew: all.filter((p) => p.isCrew).length, cast: all.filter((p) => p.isCast).length };
+    const c = await api('navCounts');
+    if (c && c.ok !== false) navCounts = { people: c.people, crew: c.crew, cast: c.cast };
     show();
   } catch { /* the sidebar is not worth an error */ }
 }

@@ -126,4 +126,6 @@ function home() {
   };
 }
 
-module.exports = { home, daysFrom };
+// The three numbers the side bar shows. Asked for often, so only the numbers cross to the page.
+const navCounts = () => { const people = D.peopleAll({ archived: false }); return { people: people.length, crew: people.filter((p) => p.isCrew).length, cast: people.filter((p) => p.isCast).length }; };
+module.exports = { home, daysFrom, navCounts };

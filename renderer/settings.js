@@ -325,8 +325,16 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
     if (k === 'backups') { const hold = body.querySelector('.bkhold'); backupsSections().then((ns) => { if (hold.isConnected) setKids(hold, ...ns); }); } if (k === 'me') profileTab(sec).then((n) => { if (K.stab === 'me') body.replaceChildren(...n); }); };
   TABS.forEach(([k, t]) => tabs.append(h('button', { class: 'tab', 'data-k': k, onClick: () => show(k) }, t))); show(tab0 || K.stab || 'me');
   const find = h('input', { placeholder: 'Search settings', style: { maxWidth: '260px', marginBottom: '6px' } });
-  find.addEventListener('input', () => { const t = find.value.trim().toLowerCase(); if (!t) return show(K.stab || 'me'); tabs.querySelectorAll('.tab').forEach((x) => x.classList.remove('on'));
-    const hits = []; for (const [k] of TABS) for (const n of T[k]()) if (n.textContent.toLowerCase().includes(t)) hits.push(n); body.replaceChildren(...(hits.length ? hits : [h('div', { class: 'empty' }, 'No setting like that. Try another word.')])); });
+  // The tabs are built once for a search, not once per letter: two of them ask the main process
+  // for the whole people list and the map status every time they are built. My profile and
+  // Backups fill themselves in later, so they are offered as a button rather than searched.
+  let built = null;
+  const LATER = { me: /prof|sign|mail|send|smtp|name/, backups: /back|restor|sched|copy|safe/ };
+  find.addEventListener('input', debounce(() => { const t = find.value.trim().toLowerCase(); if (!t) { built = null; return show(K.stab || 'me'); } tabs.querySelectorAll('.tab').forEach((x) => x.classList.remove('on'));
+    if (!built) built = TABS.filter(([k]) => !LATER[k]).flatMap(([k]) => T[k]());
+    const jump = TABS.filter(([k, title]) => LATER[k] && (title.toLowerCase().includes(t) || LATER[k].test(t))).map(([k, title]) => h('div', { class: 'card sset' }, h('h3', {}, title), h('button', { class: 'ob2 sm', onClick: () => { find.value = ''; built = null; show(k); } }, 'Open ' + title)));
+    const hits = [...jump, ...built.filter((n) => n.textContent.toLowerCase().includes(t))];
+    body.replaceChildren(...(hits.length ? hits : [h('div', { class: 'empty' }, 'No setting like that. Try another word.')])); }, 200));
   return h('div', { class: 'page' }, h('div', { class: 'eye' }, 'Settings'), h('h2', {}, 'Settings'), find, tabs, body);
 }
 function showKey(rk, text) { modal('Recovery key', h('div', {}, h('p', { class: 'sub' }, text), h('div', { class: 'rk' }, rk), h('div', { class: 'btns', style: { marginTop: 0 } }, h('button', { class: 'ob2', onClick: () => copyText(rk) }, 'Copy'), h('button', { class: 'ob2', onClick: () => printKey(rk) }, 'Print')), h('div', { class: 'note', style: { marginTop: '10px' } }, RK_WORDS))); }
