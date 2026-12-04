@@ -18,8 +18,10 @@
 
   // Stay in capitals wherever they appear. Mostly the trade's own shorthand.
   const ALLCAPS = new Set(['dp', 'dop', 'ad', 'pa', 'ac', 'dit', 'upm', 'vfx', 'sfx', 'adr', 'bts',
-    'epk', 'ui', 'ux', 'tv', 'av', 'hd', 'uhd', 'hdr', 'led', 'usa', 'uk', 'llc', 'inc', 'ltd', 'co',
-    'ii', 'iii', 'iv', 'vi', 'vii', 'viii', 'ix', 'xi', 'xii', 'nyc', 'la', 'bbc', 'hbo', 'bmw']);
+    'epk', 'ui', 'ux', 'tv', 'av', 'hd', 'uhd', 'hdr', 'usa', 'uk', 'llc', 'inc', 'ltd',
+    'ii', 'iii', 'iv', 'vii', 'viii', 'ix', 'xii', 'nyc', 'bbc', 'hbo', 'bmw']);
+  // Not in the list on purpose: la, co, vi, xi and led are also parts of ordinary names
+  // ("de la Cruz", "Co-producer", "Vi Nguyen", "Xi Chen", "Led Zeppelin").
 
   // Name prefixes that carry a capital on the letter after them.
   const MAC = /^(ma?c)([a-z])(.*)$/i;      // McDonald, MacGregor

@@ -229,7 +229,7 @@ function phoneFmt(v) { if (/^\s*\+/.test(String(v))) return '+' + String(v).repl
 const FMT = {
   phone: phoneFmt, zip: (v) => String(v).replace(/\D/g, '').slice(0, 5),
   state: (v) => { const t = String(v).replace(/[^a-zA-Z ]/g, '').slice(0, 20); return STATE_BY_NAME[t.trim().toLowerCase()] || (t.length <= 2 ? t.toUpperCase() : t); },
-  email: (v) => String(v).replace(/\s/g, '').toLowerCase(), city: (v) => String(v).replace(/[^a-zA-Z .'\-]/g, ''),
+  email: (v) => String(v).replace(/\s/g, '').toLowerCase(), city: (v) => String(v).replace(/[^\p{L}\p{M}0-9 .'\-]/gu, ''),   // letters of any alphabet: Montréal, São Paulo, 29 Palms
   money: (v) => { const t = String(v).replace(/[^0-9.]/g, ''); const i = t.indexOf('.'); return i < 0 ? t.slice(0, 7) : t.slice(0, i + 1).slice(0, 8) + t.slice(i + 1).replace(/\./g, '').slice(0, 2); },
   hours: (v) => { const t = FMT.money(v); return Number(t) > 24 ? '24' : t; },
 };
