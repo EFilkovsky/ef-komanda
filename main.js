@@ -40,7 +40,14 @@ const ui = {
   pickFile: async (o) => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], ...o }); return r.canceled ? null : r.filePaths[0]; },
   pickFolder: async (def) => { const r = await dialog.showOpenDialog(win, { defaultPath: def && fs.existsSync(def) ? def : app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; },
   saveFile: async (o) => { if (!app.isPackaged && process.env.EF_TEST_SAVEDIR) return path.join(process.env.EF_TEST_SAVEDIR, path.basename(o.defaultPath)); const r = await dialog.showSaveDialog(win, o); return r.canceled ? null : r.filePath; },
-  openUrl: (u) => { if (/^https:\/\//.test(u)) shell.openExternal(u); return { ok: true }; },
+  // https pages, one plain email address, one plain phone number. Nothing else leaves the app.
+  openUrl: (u) => {
+    u = String(u || '');
+    const ok = /^https:\/\//i.test(u) || /^mailto:[^\s?&#%]+@[^\s?&#%]+$/i.test(u) || /^tel:\+?[0-9]{3,15}$/.test(u);
+    if (!ok) return { ok: false, error: 'That link cannot be opened from here.' };
+    shell.openExternal(u).catch((e) => logLine('openUrl: ' + e.message));
+    return { ok: true };
+  },
   // shell.openExternal rejects when Windows has no handler for mailto:, which is common when
   // the default "mail app" is a browser. The caller needs to know, or the user is left looking
   // at a browser profile picker wondering what happened.

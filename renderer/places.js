@@ -29,7 +29,7 @@ async function pagePlaces() {
     // Phone and email sit in a box you can select from, with a button that copies, because
     // the point of having them here is putting them somewhere else.
     const copyBit = (t, v, href) => h('div', {}, h('div', { class: 'hint' }, t),
-      v ? h('div', { class: 'cpy' }, h('a', { href, title: 'Open', onClick: (e) => { e.preventDefault(); api('openUrl', href); } }, v),
+      v ? h('div', { class: 'cpy' }, h('a', { href, title: 'Open', onClick: async (e) => { e.preventDefault(); const r = await api('openUrl', href); if (r && r.ok === false) toast('Windows has no app set up for that. The Copy button still works.'); } }, v),
         h('button', { class: 'cpb', title: 'Copy ' + t.toLowerCase(), onClick: async () => { await navigator.clipboard.writeText(v); toast(t + ' copied.'); } }, copySvg()))
         : h('div', {}, '\u2014'));
     const c0 = (l.contacts || []).find((c) => c.phone || c.email) || {};
