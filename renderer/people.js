@@ -9,7 +9,14 @@ const COLS = {
   tags: { t: 'Tags', w: 130, get: (p) => (p.tags || []).join(', '), priv: 1 },
 };
 const DEFAULT_COLS = ['name', 'phone', 'email', 'jobs', 'city', 'state'];
-function colPrefs(id, defs) { try { const v = JSON.parse(localStorage.getItem('cols2_' + id)); if (v && v.order) return v; } catch { /* default */ } return { order: [...defs], widths: {}, sort: { k: 'name', d: 1 } }; }
+function colPrefs(id, defs) {
+  // A saved layout is only used if it has the shape this file writes; anything else is the default.
+  try {
+    const v = JSON.parse(localStorage.getItem('cols2_' + id));
+    if (v && Array.isArray(v.order) && v.sort && typeof v.sort.k === 'string') return { order: v.order.filter((x) => typeof x === 'string'), widths: v.widths && typeof v.widths === 'object' ? v.widths : {}, sort: { k: v.sort.k, d: v.sort.d < 0 ? -1 : 1 } };
+  } catch { /* default */ }
+  return { order: [...defs], widths: {}, sort: { k: 'name', d: 1 } };
+}
 const saveCols = (id, p) => localStorage.setItem('cols2_' + id, JSON.stringify(p));
 const PAGE_ROWS = 300;
 

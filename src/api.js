@@ -41,7 +41,7 @@ function build(ui) {
     lock: () => core.lock(),
     skipPassword: () => { DB.setMeta(state.db, 'setup_done', '1'); return core.skipPassword(); },
     tryRemember: () => ({ ok: core.tryRemember() }),
-    setTheme: (t) => { DB.setMeta(state.db, 'theme', t); return { ok: true }; },
+    setTheme: (t) => { if (!['eyal', 'light', 'dark'].includes(t)) return { ok: false, error: 'No such look.' }; DB.setMeta(state.db, 'theme', t); return { ok: true }; },
     // people
     peopleAll: (o) => D.peopleAll(o), personGet: (id) => D.personGet(id), personSave: (p, c) => D.personSave(p, c),
     personArchive: (id, on) => D.personArchive(id, on), personDelete: (id) => D.personDelete(id), personUsage: (id) => D.personUsage(id),
