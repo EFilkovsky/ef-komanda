@@ -7,7 +7,7 @@ const LCOLS = {
 async function pagePlaces() {
   let all = await api('locationsAll'); let q = '';
   const search = recentSearches(h('input', { placeholder: 'Search locations by name, address, city, state, ZIP, or contact' }), 'places');
-  const rows = () => all.filter((l) => !q || q.split(/\s+/).every((t) => l.search.includes(t)));
+  const rows = () => looseSearch(all, q).rows;
   const addrOf = (l) => [l.address, l.city, [l.state, l.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 
   // The map is part of the page, not something to press a button for. Addresses are looked
@@ -242,7 +242,7 @@ async function pagePlace(id) {
   }
   async function addContact() {
     const people = await api('peopleAll'); const inp = h('input', { placeholder: 'Type a name' }); const lb = h('input', { placeholder: 'Role: owner, manager, neighbor' }); const list = h('div', { style: { maxHeight: '200px', overflow: 'auto', marginTop: '6px' } }); let pick = null, close;
-    const dr = () => { const t = inp.value.toLowerCase(); list.replaceChildren(...people.filter((p) => !t || p.search.includes(t)).slice(0, 30).map((p) => h('div', { class: 'pl', style: { cursor: 'pointer', outline: pick === p ? '1px solid var(--accent)' : 'none' }, onClick: () => { pick = p; dr(); } }, h('div', { class: 't' }, h('b', {}, p.name), h('span', { class: 'p' }, p.phone))))); };
+    const dr = () => { const t = inp.value.toLowerCase(); list.replaceChildren(...looseSearch(people, t).rows.slice(0, 30).map((p) => h('div', { class: 'pl', style: { cursor: 'pointer', outline: pick === p ? '1px solid var(--accent)' : 'none' }, onClick: () => { pick = p; dr(); } }, h('div', { class: 't' }, h('b', {}, p.name), h('span', { class: 'p' }, p.phone))))); };
     inp.addEventListener('input', () => { pick = null; dr(); }); dr();
     close = modal('Add a contact', h('div', {}, inp, list, h('div', { class: 'f', style: { marginTop: '8px' } }, h('label', {}, 'Role'), lb), h('div', { class: 'hint' }, 'Not in the list? Type the name and press Add. A new person is made for you.'),
       h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { const r = await api('contactAdd', { locationId: id, personId: pick && pick.id, newName: inp.value.trim(), label: lb.value }); if (r.ok === false) return toast(r.error); close(); await reload(); } }, 'Add'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))));

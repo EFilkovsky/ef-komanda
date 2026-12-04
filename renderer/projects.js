@@ -8,7 +8,7 @@ const KINDS = ['', 'Feature film', 'Short film', 'Commercial', 'Music video', 'E
 async function pageProjects() {
   let all = await api('projectsAll'); let q = '';
   const search = recentSearches(h('input', { placeholder: 'Search projects, years, places, or people' }), 'projects');
-  const rows = () => all.filter((p) => !q || q.split(/\s+/).every((t) => p.search.includes(t)));
+  const rows = () => looseSearch(all, q).rows;
   const bf = bulkFor('projects', 'projectsBulk', () => av.archived(), () => av.reload()); const lv = listView({ id: 'projects', rowMenu: (p, x) => bf.menuFor(p.id, x), cols: PCOLS, defs: ['name', 'type', 'year', 'days', 'people', 'places'], rows, bulk: bf, empty: 'No projects yet. Add your first one.', onDetails: (p) => go('project', p.id) });
   const clear = clearBtn(() => !!q, () => { q = ''; search.value = ''; lv.redraw(); clear.sync(); });
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); clear.sync(); }));
@@ -182,7 +182,7 @@ async function pageProject(id, tab0) {
     const jobNote = h('div', { class: 'hint', style: { display: 'none' } },
       'Each person keeps their own job. Tick just one if you want to set the job here.');
     let close;
-    const shown = () => { const t = inp.value.trim().toLowerCase(); return people.filter((p) => !t || p.search.includes(t)); };
+    const shown = () => looseSearch(people, inp.value).rows;
     const sync = () => {
       const n = picked.size;
       count.textContent = n ? plural(n, 'person', 'people') + ' ticked' : 'Nobody ticked yet';

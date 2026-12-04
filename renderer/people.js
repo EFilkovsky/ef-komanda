@@ -170,8 +170,16 @@ async function pagePeople(listArg) {
     return true;
   };
   const search = recentSearches(h('input', { placeholder: 'Search names, phones, jobs, city, state, ZIP. Or ask a question and press Enter.', value: q }), 'people');
-  const used = h('div', { class: 'ask' }); const count = h('span', { class: 'hint' }); const banner = h('div', {}); const jobBtn = h('button', { class: 'ob2 sm' }); const viewsBox = h('div', { class: 'chips' });
-  const rows = () => all.filter((p) => inList(p) && chipOk(p) && (!jobF || p.jobs.some((j) => (j.position || j.dept) === jobF)) && (!starOnly || stars.has(p.id)) && (!askIds || askIds.has(p.id)) && (!q || q.split(/\s+/).every((t) => p.search.includes(t))));
+  const used = h('div', { class: 'ask' }); const count = h('span', { class: 'hint' }); const banner = h('div', {}); const loose = h('div', {}); const jobBtn = h('button', { class: 'ob2 sm' }); const viewsBox = h('div', { class: 'chips' });
+  // Exact matches first. Only when there are none does the search look for near
+  // misses, so a name half-remembered still finds its person.
+  let looseFor = '';
+  const rows = () => {
+    const pre = all.filter((p) => inList(p) && chipOk(p) && (!jobF || p.jobs.some((j) => (j.position || j.dept) === jobF)) && (!starOnly || stars.has(p.id)) && (!askIds || askIds.has(p.id)));
+    const r = looseSearch(pre, q);
+    looseFor = r.fuzzy ? q : '';
+    return r.rows;
+  };
   const reload = async () => { all = await api('peopleAll', { archived: chip === 'archived' }); nArch = await api('archivedCount'); drawChips(); setBanner(); upd(); pubStats(); };
   const undoable = (ids, was) => ({ label: 'Undo', run: async () => { await api('peopleBulk', ids, was); await reload(); toast('Undone.'); } });
   const bulk = { word: 'people', actions: [
@@ -188,7 +196,8 @@ async function pagePeople(listArg) {
       { label: 'Add to a project...', run: () => addToProjectsDialog([p.id], p.jobs, () => reload()) }, { label: 'Copy email', run: () => p.email && copyText(p.email) }, { label: 'Copy phone', run: () => p.phone && copyText(p.phone) },
       { label: chip === 'archived' ? 'Restore' : 'Archive', run: async () => { await api('peopleBulk', [p.id], chip === 'archived' ? 'restore' : 'archive'); await reload(); toast(`${p.name} ${chip === 'archived' ? 'is back' : 'is archived'}.`, 6000, undoable([p.id], chip === 'archived' ? 'archive' : 'restore')); } },
       { label: 'Delete...', run: () => bulkDeletePeople([p.id], reload) }] });
-  const upd = () => { remember(); clear.sync(); lv.redraw(); count.textContent = plural(rows().length, 'person', 'people'); const jc = {}; all.forEach((p) => p.jobs.forEach((j) => { const k = j.position || j.dept; if (k) jc[k] = (jc[k] || 0) + 1; }));
+  const upd = () => { remember(); clear.sync(); lv.redraw(); const list = rows(); count.textContent = plural(list.length, 'person', 'people');
+    loose.replaceChildren(...(looseFor ? [h('div', { class: 'note' }, 'Nothing matches \u201c' + looseFor + '\u201d exactly. These are the closest names.')] : [])); const jc = {}; all.forEach((p) => p.jobs.forEach((j) => { const k = j.position || j.dept; if (k) jc[k] = (jc[k] || 0) + 1; }));
     jobBtn.textContent = jobF ? `Job: ${jobF}  ✕` : 'Job'; jobBtn.className = 'ob2 sm' + (jobF ? ' on' : ''); jobBtn.onclick = (e) => { if (jobF && e.offsetX > jobBtn.offsetWidth - 26) { jobF = ''; return upd(); }
       pickMenu(jobBtn, Object.entries(jc).map(([text, n]) => ({ text, n })).sort((a, b) => a.text.localeCompare(b.text)), jobF, (v) => { jobF = v; upd(); }, 'All jobs'); };
     drawViews(); };
@@ -217,7 +226,7 @@ async function pagePeople(listArg) {
     topStats(t);
   };
   const page = h('div', { class: 'page' }, h('div', { class: 'top' }, h('h2', { class: 'ptitle' }, LIST_TITLE[list]), search, h('button', { class: 'ob2 sm', title: 'Type or paste what you know about someone', onClick: () => quickAdd(reload) }, 'Quick add'), h('button', { class: 'go sm', onClick: () => go('person', 'new') }, '+ Add person')), used,
-    h('div', { class: 'top' }, chips, clear, h('span', { style: { flex: 1 } }), h('button', { class: 'ob2 sm', onClick: () => go('dupes') }, 'Find doubles'), ioButton('people', () => go('people'), () => lv.selected()), lv.custom), viewsBox, banner, lv.el);
+    h('div', { class: 'top' }, chips, clear, h('span', { style: { flex: 1 } }), h('button', { class: 'ob2 sm', onClick: () => go('dupes') }, 'Find doubles'), ioButton('people', () => go('people'), () => lv.selected()), lv.custom), viewsBox, banner, loose, lv.el);
   drawChips(); setBanner(); upd(); pubStats(); return page;
 }
 // Quick add: paste or type anything and Komanda fills in the boxes
