@@ -6,7 +6,9 @@ const DEF_LOOK = { font: 'Fraunces', title: 64, heads: 26, names: 34, gap: 14, f
 
 
 // The color wheel popup: wheel, Brightness, Opacity, HEX / RGB / CMYK, and "Use and save to my colors".
+let cpopClose = null;   // the open colour popup's own close, so that opening another one closes it properly
 function colorPopup(anchor, start, { live, use }) {
+  if (cpopClose) cpopClose();
   document.querySelectorAll('.cpop').forEach((x) => x.remove());
   const hsv = { h: 0, s: 0, v: 1, a: 1 };
   const toRgb = () => { const { h, s, v } = hsv; const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); }; return [f(5), f(3), f(1)].map((x) => Math.round(x * 255)); };
@@ -31,10 +33,11 @@ function colorPopup(anchor, start, { live, use }) {
   const r = anchor.getBoundingClientRect(); const pop = h('div', { class: 'cpop', style: { left: Math.max(8, Math.min(r.left, innerWidth - 270)) + 'px', top: Math.max(8, Math.min(r.bottom + 6, innerHeight - 470)) + 'px' } },
     h('div', { style: { display: 'flex', justifyContent: 'center' } }, cv), lab('Bright', bright), lab('Opacity', h('div', { style: { display: 'flex', gap: '6px', flex: 1 } }, opac, opn)), prev, lab('HEX', hexI), lab('RGB', rgbI), lab('CMYK', cmykI),
     h('div', { class: 'btns', style: { marginTop: '8px' } }, h('button', { class: 'go', style: { width: '100%' }, onClick: () => { use(toHex()); close(); } }, 'Use and save to my colors')));
-  function close() { pop.remove(); window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); document.removeEventListener('mousedown', outside); document.removeEventListener('keydown', escK, true); anchor.focus && anchor.focus(); }
+  function close() { if (cpopClose === close) cpopClose = null; pop.remove(); window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); document.removeEventListener('mousedown', outside); document.removeEventListener('keydown', escK, true); anchor.focus && anchor.focus(); }
   const escK = (e) => { if (e.key === 'Escape' && !document.querySelector('.shade')) { e.stopPropagation(); close(); } }; document.addEventListener('keydown', escK, true);
   const outside = (e) => { if (!pop.contains(e.target) && !anchor.contains(e.target)) close(); };
   document.body.append(pop); pop.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - pop.offsetHeight - 8)) + 'px'; refresh('init', false); setTimeout(() => document.addEventListener('mousedown', outside), 0);
+  cpopClose = close;
 }
 
 async function pageMakeCredits() {
@@ -187,6 +190,8 @@ async function pageMakeCredits() {
     const H = SHAPES[S.shape][1];
     S.t = Math.max(0, Math.min(0.3, (H * 0.68 + lay.items[0].y) / total));
   }
-  setTimeout(() => { fit(); parkAtFirstLine(); sync(); }, 30); new ResizeObserver(() => { fit(); }).observe(stage);
+  setTimeout(() => { fit(); parkAtFirstLine(); sync(); }, 30); // Stops itself once the page has been left: an element taken off the page reports a size of
+  // nothing, which calls this one last time.
+  const watch = new ResizeObserver(() => { if (!stage.isConnected) { watch.disconnect(); return; } fit(); }); watch.observe(stage);
   return page;
 }
