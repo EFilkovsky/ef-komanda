@@ -286,6 +286,30 @@ if (headless) {
 } else {
   // app.quit() does not stop the rest of this file running. Without the exit, a second instance
   // carried on, opened the book and could get as far as a window before the quit landed.
+  // Until now an unforeseen error anywhere outside a try/catch took the whole app down
+  // with nothing said and nothing written down, which is indistinguishable from Komanda
+  // simply vanishing. Write it where the other start-up errors go, tell the person once,
+  // and stay up: the database works in transactions, so a half-finished write is already
+  // rolled back, and a live window lets them save and close properly rather than lose
+  // what is on screen.
+  let toldAboutCrash = false;
+  const logCrash = (what, err) => {
+    const line = new Date().toISOString() + ' ' + what + ' ' + ((err && (err.stack || err.message)) || String(err)) + '\n';
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'start-error.log'), line); } catch { /* nothing more to try */ }
+  };
+  process.on('uncaughtException', (err) => {
+    logCrash('uncaughtException', err);
+    if (toldAboutCrash) return;                 // one dialog, not one per repeat
+    toldAboutCrash = true;
+    try {
+      dialog.showErrorBox('EF Komanda',
+        'Something went wrong inside Komanda. Your book has not been changed by it.\n\n'
+        + 'Save anything you are in the middle of, then restart Komanda. If it keeps happening, '
+        + 'send the file start-error.log from Settings, This computer.');
+    } catch { /* no window yet */ }
+  });
+  process.on('unhandledRejection', (reason) => logCrash('unhandledRejection', reason));
+
   if (!app.requestSingleInstanceLock()) app.exit(0);
   app.on('second-instance', (_e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); const a = argAction(argv); if (a) send(...a); } });
   app.whenReady().then(async () => {

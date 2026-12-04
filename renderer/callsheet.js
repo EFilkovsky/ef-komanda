@@ -15,7 +15,15 @@ async function pageMakeSheet() {
   const list = await api('projectsAll', {}); const proj = lastProject('mkcs', list); const page = h('div', { class: 'page cs' });
   if (!proj) { page.append(h('div', { class: 'mkhead' }, h('h2', {}, 'Call sheet')), h('div', { class: 'empty big' }, h('h3', {}, 'No projects yet'), h('p', {}, 'Make a project first. Then come back here.'), h('button', { class: 'go', onClick: () => go('projects') }, 'Go to Projects'))); return page; }
   let people = (await api('peopleAll', {})) || []; const locs = (await api('locationsAll', {})) || [];
-  const S = { tab: 'times', days: await api('csDays', proj.id), opts: JSON.parse(localStorage.getItem('cs_opts') || '{"page":"letter","layout":"classic"}'), zoom: 0 };
+  // A half-written value here used to throw before the screen was built, leaving the
+  // call sheet permanently blank with nothing said, and no way back without clearing
+  // the browser store. Fall back to the defaults instead, as every other screen does.
+  const CS_DEFAULTS = { page: 'letter', layout: 'classic' };
+  const savedOpts = (() => {
+    try { return { ...CS_DEFAULTS, ...(JSON.parse(localStorage.getItem('cs_opts')) || {}) }; }
+    catch { return { ...CS_DEFAULTS }; }
+  })();
+  const S = { tab: 'times', days: await api('csDays', proj.id), opts: savedOpts, zoom: 0 };
   const stored = localStorage.getItem('cs_date_' + proj.id); S.date = stored || (S.days.find((d) => !d.made) || S.days[0] || { date: isoOf(new Date()) }).date;
   S.data = await api('csGet', proj.id, S.date);
   const frame = h('iframe', { class: 'sheetframe' }); const pager = h('span', { class: 'hint' }); let timer = null;

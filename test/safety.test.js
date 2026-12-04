@@ -173,3 +173,77 @@ test('tidying safety copies never deletes the one Undo or Redo is holding', asyn
   assert.strictEqual(t.BK.undoInfo().ok, true, 'the copy Undo needs survived the tidying');
   assert.strictEqual(t.BK.undoDo().ok, true, 'and it still works');
 });
+
+test('a damaged backup says so in plain words, and never blames the password', async () => {
+  const t = await seeded();
+  const bdir = withBackupDir(t);
+  await t.B.runNow({ force: true });
+  const file = path.join(bdir, komandaFiles(bdir)[0]);
+  const good = fs.readFileSync(file);
+
+  // The real thing still opens: the checks below must not have broken the ordinary path.
+  assert.ok(t.B.openFile(good, PW, false).plain.length > 0, 'an undamaged backup still opens');
+
+  const MAGIC = good.subarray(0, 11);
+  const len = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+  const damaged = {
+    'cut off just after the header': Buffer.concat([MAGIC]),
+    'only half a length field': Buffer.concat([MAGIC, Buffer.from([0, 0])]),
+    'length points past the end': Buffer.concat([MAGIC, len(4096)]),
+    'the header is not readable': Buffer.concat([MAGIC, len(5), Buffer.from('xxxxx')]),
+    'a nonsense length': Buffer.concat([MAGIC, len(0xFFFFFFFF), Buffer.from('{}')]),
+    'header but nothing after it': Buffer.concat([MAGIC, len(2), Buffer.from('{}')]),
+    'the body has been mangled': Buffer.concat([good.subarray(0, good.length - 40), Buffer.alloc(40, 7)]),
+  };
+  for (const [what, buf] of Object.entries(damaged)) {
+    let msg = '(no error at all)';
+    try { t.B.openFile(buf, PW, false); } catch (e) { msg = e.message; }
+    assert.match(msg, /damaged|not an EF Komanda backup/i, `${what}: got ${JSON.stringify(msg)}`);
+    assert.doesNotMatch(msg, /password|recovery key/i, `${what}: a broken file must not be reported as a wrong password`);
+    assert.doesNotMatch(msg, /offset|JSON|token|undefined|RangeError/i, `${what}: no raw technical error`);
+  }
+
+  // And a genuinely wrong password still says exactly that.
+  let pw = '';
+  try { t.B.openFile(good, 'not the password', false); } catch (e) { pw = e.message; }
+  assert.match(pw, /password/i, 'a wrong password is still reported as a wrong password');
+});
+
+test('a damaged row in the database does not stop a screen opening', async () => {
+  const t = await seeded();
+  const pid = (await t.api.projectSave({ name: 'Night Shoot' })).id;
+
+  // Something wrote nonsense where JSON should be: a half-finished write, or a bad import.
+  t.D.run("UPDATE productions SET apps='{not json' WHERE id=?", pid);
+  const list = await t.api.projectsAll();
+  const proj = list.find((p) => p.id === pid);
+  assert.ok(proj, 'the project still lists');
+  assert.deepStrictEqual(proj.apps, [], 'the unreadable value reads as empty');
+  assert.ok((await t.api.projectGet(pid)), 'and the project still opens');
+
+  // The same for a saved call sheet.
+  const CS = require('../src/callsheet');
+  t.D.run('INSERT INTO callsheets(production_id,date,data,updated) VALUES(?,?,?,?)', pid, '2026-07-01', '{broken', Date.now());
+  const cs = CS.get(pid, '2026-07-01');
+  assert.ok(cs, 'the call sheet still opens');
+  assert.strictEqual(cs.saved, false, 'it opens as a fresh one rather than throwing');
+});
+
+test('a truncated sealed blob says it is damaged, not something about tag lengths', () => {
+  const C = require('../src/crypto');
+  const key = C.randomKey();
+  const good = C.seal(key, Buffer.from('a real secret'));
+  assert.strictEqual(C.open(key, good).toString(), 'a real secret', 'a whole blob still opens');
+  // Exactly 28 bytes is an empty value, sealed, and must still open: rejecting it broke
+  // every stored setting that happened to be empty.
+  const emptySealed = C.seal(key, Buffer.alloc(0));
+  assert.strictEqual(emptySealed.length, 28);
+  assert.strictEqual(C.open(key, emptySealed).length, 0, 'an empty sealed value is not damage');
+  // A BLOB column can return a plain Uint8Array rather than a Buffer, and that is not damage either.
+  assert.strictEqual(C.open(key, new Uint8Array(good)).toString(), 'a real secret', 'a Uint8Array opens too');
+  for (const bad of [Buffer.alloc(0), Buffer.alloc(12), Buffer.alloc(27), good.subarray(0, 20)]) {
+    let msg = '';
+    try { C.open(key, bad); } catch (e) { msg = e.message; }
+    assert.match(msg, /damaged or incomplete/i, `got ${JSON.stringify(msg)}`);
+  }
+});

@@ -12,6 +12,13 @@ function seal(key, data) {
   return Buffer.concat([iv, ci.getAuthTag(), ct]);
 }
 function open(key, blob) {
+  // Every sealed blob is a 12-byte nonce, a 16-byte tag and then the data. Anything shorter
+  // than those 28 bytes is truncated, and should say so rather than surfacing "Invalid
+  // authentication tag length". Exactly 28 is legitimate: it is an empty value, sealed.
+  // ArrayBuffer.isView, not Buffer.isBuffer: a BLOB column can hand back a plain
+  // Uint8Array, which Node's crypto takes quite happily, and rejecting it broke
+  // every value read straight out of the database.
+  if (!ArrayBuffer.isView(blob) || blob.length < 28) throw new Error('This data is damaged or incomplete.');
   const iv = blob.subarray(0, 12), tag = blob.subarray(12, 28), ct = blob.subarray(28);
   const d = c.createDecipheriv('aes-256-gcm', key, iv); d.setAuthTag(tag);
   return Buffer.concat([d.update(ct), d.final()]);

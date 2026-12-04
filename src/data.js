@@ -10,6 +10,13 @@ const q = (sql, ...a) => db().prepare(sql).all(...a);
 const one = (sql, ...a) => db().prepare(sql).get(...a);
 const run = (sql, ...a) => db().prepare(sql).run(...a);
 const tx = (fn) => db().transaction(fn)();
+// JSON that came out of the database. A row damaged by a half-finished write or a bad
+// import used to throw here and take the whole screen with it, so a bad value now reads
+// as an empty one rather than stopping the book from opening.
+const jsonOr = (text, fallback) => {
+  if (text == null || text === '') return fallback;
+  try { const v = JSON.parse(text); return v == null ? fallback : v; } catch { return fallback; }
+};
 
 const fmtPhone = (p) => { const d = String(p || '').replace(/\D/g, ''); const t = d.length === 11 && d[0] === '1' ? d.slice(1) : d; return t.length === 10 ? `${t.slice(0, 3)}-${t.slice(3, 6)}-${t.slice(6)}` : String(p || ''); };
 
@@ -305,7 +312,7 @@ function decorateHistory(h, withPay) {
   const days = daysOfHistory(h.id);
   const out = { id: h.id, personId: h.person_id, productionId: h.production_id, project: h.pname, type: h.ptype, jobId: h.job_id, dept: h.dept, position: h.position,
     source: h.source, creditTitle: h.credit_title, include: !!h.include_credit, character: h.character, billing: h.billing, days: days.length, dates: days.map((d) => d.date),
-    pattern: pattern(days.map((d) => d.date)), apps: JSON.parse(h.papps || '[]') };
+    pattern: pattern(days.map((d) => d.date)), apps: jsonOr(h.papps, []) };
   if (withPay && state.dk) { out.pay = core.getPriv(h.id, 'pay'); out.cost = costOf(out); }
   return out;
 }
@@ -388,14 +395,14 @@ function projectsAll({ archived = false } = {}) {
   const names = {}; for (const r of q(`SELECT h.production_id, p.name FROM history h JOIN people p ON p.id=h.person_id`)) (names[r.production_id] ||= []).push(r.name);
   return ps.map((p) => {
     const d = (days[p.id] || []).sort();
-    return { id: p.id, name: p.name, type: p.type, apps: JSON.parse(p.apps || '[]'), wranglerLink: p.wrangler_link, days: d.length, dates: d, year: d[0] ? d[0].slice(0, 4) : '',
+    return { id: p.id, name: p.name, type: p.type, apps: jsonOr(p.apps, []), wranglerLink: p.wrangler_link, days: d.length, dates: d, year: d[0] ? d[0].slice(0, 4) : '',
       people: (ppl[p.id] || {}).n || 0, lines: (ppl[p.id] || {}).lines || 0, places: (locs[p.id] || []).map((x) => x.name),
       cities: (locs[p.id] || []).map((x) => x.city), search: [p.name, p.type, d[0] ? d[0].slice(0, 4) : '', (locs[p.id] || []).map((x) => x.name).join(' '), (names[p.id] || []).join(' ')].join(' ').toLowerCase() };
   });
 }
 function projectGet(id) {
   const p = one('SELECT * FROM productions WHERE id=?', id); if (!p) return null;
-  p.apps = JSON.parse(p.apps || '[]');
+  p.apps = jsonOr(p.apps, []);
   p.dayRows = q('SELECT id,date,source FROM prod_days WHERE production_id=? ORDER BY date', id);
   p.lines = q(`SELECT h.id, h.person_id, pe.name, h.dept, h.position, h.include_credit, h.character, h.billing, h.credit_title, h.source FROM history h JOIN people pe ON pe.id=h.person_id WHERE h.production_id=?`, id)
     .map((h) => ({ ...h, days: q('SELECT COUNT(*) n FROM history_days WHERE history_id=?', h.id)[0].n, phone: fmtPhone((one('SELECT phone FROM people WHERE id=?', h.person_id) || {}).phone) }));

@@ -136,7 +136,9 @@ function tryRemember() {
     const sp = state.platform.safe;
     if (state.platform.sessionKey) { state.dk = state.platform.sessionKey; loadCache(); return true; }
     if (!sp || !fs.existsSync(remFile())) return false;
-    const p = JSON.parse(sp.decrypt(fs.readFileSync(remFile())));
+    // If this file is damaged, forget it and ask for the password rather than refusing to start.
+    let p; try { p = JSON.parse(sp.decrypt(fs.readFileSync(remFile()))); } catch { clearRemember(); return false; }
+    if (!p || !p.dk || !p.exp) { clearRemember(); return false; }
     if (Date.now() > p.exp) { clearRemember(); return false; }
     state.dk = Buffer.from(p.dk, 'base64'); loadCache();
     return true;

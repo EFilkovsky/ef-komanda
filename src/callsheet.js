@@ -34,7 +34,10 @@ function missing(pid, d) {
 }
 function get(pid, date) {
   const r = one('SELECT data FROM callsheets WHERE production_id=? AND date=?', pid, date);
-  if (r) { const d = { ...blank(), ...JSON.parse(r.data), saved: true }; for (const k of ['cast', 'crew']) d[k] = d[k].map((x) => (x.first || x.last || !x.name) ? x : { ...N.splitName(x.name), ...x, name: undefined }); d.newPeople = missing(pid, d); return d; }
+  // A damaged row must not stop the call sheet opening; an empty one can be filled in again.
+  let saved = null;
+  if (r) { try { saved = JSON.parse(r.data); } catch { saved = null; } }
+  if (r && saved && typeof saved === 'object') { const d = { ...blank(), ...saved, saved: true }; for (const k of ['cast', 'crew']) d[k] = d[k].map((x) => (x.first || x.last || !x.name) ? x : { ...N.splitName(x.name), ...x, name: undefined }); d.newPeople = missing(pid, d); return d; }
   const fresh = { ...seed(pid, date), saved: false };
   return { ...fresh, newPeople: [] };
 }

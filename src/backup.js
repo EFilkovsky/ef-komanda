@@ -59,20 +59,42 @@ function buildFile(plain) {
   const hb = Buffer.from(JSON.stringify(header)); const len = Buffer.alloc(4); len.writeUInt32BE(hb.length);
   return { buf: Buffer.concat([MAGIC, len, hb, C.seal(fileKey, plain)]), header };
 }
+// Someone reaching for a backup has usually already lost something, so a half-copied or
+// truncated file has to say so in those words. It used to hand over whatever Node threw:
+// an offset-out-of-range, a JSON syntax error, or worst of all "that password does not
+// open this backup", which sent people off retyping a password that was never the problem.
+const DAMAGED = () => new Error('This backup file is damaged and cannot be opened. Try another copy, or an older backup.');
+const HEADER_MAX = 1 << 20;   // a header is a few hundred bytes; a megabyte is already absurd
+
 function parseFile(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < MAGIC.length + 4) throw new Error('This is not an EF Komanda backup.');
   if (!buf.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('This is not an EF Komanda backup.');
-  const n = buf.readUInt32BE(MAGIC.length); const hb = buf.subarray(MAGIC.length + 4, MAGIC.length + 4 + n);
-  return { header: JSON.parse(hb.toString()), body: buf.subarray(MAGIC.length + 4 + n) };
+  const n = buf.readUInt32BE(MAGIC.length);
+  // The length is read from the file itself, so it cannot be taken on trust.
+  if (n <= 0 || n > HEADER_MAX || buf.length < MAGIC.length + 4 + n) throw DAMAGED();
+  const hb = buf.subarray(MAGIC.length + 4, MAGIC.length + 4 + n);
+  let header;
+  try { header = JSON.parse(hb.toString()); } catch { throw DAMAGED(); }
+  if (!header || typeof header !== 'object') throw DAMAGED();
+  return { header, body: buf.subarray(MAGIC.length + 4 + n) };
 }
 function openFile(buf, secret, isRecovery) {
   const { header, body } = parseFile(buf);
+  // Check the parts are there before trying the secret, so a missing one is reported as
+  // damage rather than as a wrong password.
+  const wrap = isRecovery ? header.wrap_rk : header.wrap_pw;
+  if (!wrap || !header.backup_priv || !header.key || !header.sha || !body.length) throw DAMAGED();
   let dk;
   try { dk = isRecovery ? C.unwrapKey(header.wrap_rk, C.cleanKey(secret)) : C.unwrapKey(header.wrap_pw, secret); }
   catch { const e = new Error(isRecovery ? 'That recovery key does not open this backup.' : 'That password does not open this backup.'); e.code = 'BAD_SECRET'; throw e; }
-  const priv = C.open(dk, C.unb64(header.backup_priv)).toString();
-  const fileKey = C.rsaOpen(priv, C.unb64(header.key));
-  const plain = C.open(fileKey, body);
-  if (C.sha256(plain) !== header.sha) throw new Error('This backup is damaged.');
+  // Past this point the password was right, so anything that fails is the file itself.
+  let plain;
+  try {
+    const priv = C.open(dk, C.unb64(header.backup_priv)).toString();
+    const fileKey = C.rsaOpen(priv, C.unb64(header.key));
+    plain = C.open(fileKey, body);
+  } catch { throw DAMAGED(); }
+  if (C.sha256(plain) !== header.sha) throw DAMAGED();
   return { plain, header, dk };
 }
 
