@@ -28,7 +28,7 @@ function locationRows(file) {
   const have = new Set(D.locationsAll().map((l) => key(l.name) + '|' + key(l.address)));
   return table(file).filter((o) => g(o, 'name', 'location')).map((o) => { const r = { name: g(o, 'name', 'location'), address: g(o, 'address', 'street', 'streetaddress'), city: g(o, 'city'), state: abbr(g(o, 'state')), zip: g(o, 'zip', 'zipcode', 'postalcode').replace(/\D/g, '').slice(0, 5), type: g(o, 'kind', 'type'), tags: g(o, 'tags'), notes: g(o, 'notes') }; r.same = have.has(key(r.name) + '|' + key(r.address)); return r; });
 }
-function locationsApply(rows) { let added = 0, skipped = 0; for (const r of rows) { if (r.same) { skipped++; continue; } D.locationSave({ name: r.name, address: r.address, city: r.city, state: r.state, zip: r.zip, type: r.type, tags: r.tags, notes: r.notes }); added++; } return { ok: true, added, skipped }; }
+function locationsApply(rows) { let added = 0, skipped = 0; D.tx(() => { for (const r of rows || []) { if (r.same) { skipped++; continue; } const s = D.locationSave({ name: r.name, address: r.address, city: r.city, state: r.state, zip: r.zip, type: r.type, tags: r.tags, notes: r.notes }); if (s.ok) added++; else skipped++; } }); return { ok: true, added, skipped }; }
 
 function projectsTable(ids) {
   const ps = D.projectsAll().concat(D.projectsAll({ archived: true })).filter((p) => !ids || !ids.length || ids.includes(p.id));
@@ -40,10 +40,10 @@ function projectRows(file) {
 }
 function projectsApply(rows) {
   let added = 0, skipped = 0; const locs = D.locationsAll();
-  for (const r of rows) { if (r.same) { skipped++; continue; } const p = D.projectSave({ name: r.name, type: r.type }); if (!p.ok) { skipped++; continue; }
+  D.tx(() => { for (const r of rows || []) { if (r.same) { skipped++; continue; } const p = D.projectSave({ name: r.name, type: r.type }); if (!p.ok) { skipped++; continue; }
     for (const d of r.days) D.dayAdd(p.id, d, 'CSV file');
     for (const n of r.locations) { let l = locs.find((x) => key(x.name) === key(n)); if (!l) { const s = D.locationSave({ name: n }); l = { id: s.id, name: n }; locs.push(l); } D.projectPlaceAdd(p.id, l.id, 1); }
-    added++; }
+    added++; } });
   return { ok: true, added, skipped };
 }
 module.exports = { locationsTable, locationRows, locationsApply, projectsTable, projectRows, projectsApply };

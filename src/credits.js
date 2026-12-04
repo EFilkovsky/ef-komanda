@@ -79,7 +79,7 @@ function groupOrder(prodId) {
 // dragged has nothing but zeros in it, so it still comes out A to Z.
 function creditsReorder(prodId, ids) {
   if (!Array.isArray(ids) || !ids.length) return { ok: true };   // nothing dragged, nothing to write
-  ids.forEach((id, i) => D.historyUpdate(id, { billing: i + 1 }));
+  D.tx(() => ids.forEach((id, i) => D.historyUpdate(id, { billing: i + 1 })));
   return { ok: true };
 }
 function creditsGroupOrder(prodId, names) { return prefsSet(prodId, { groupOrder: Array.isArray(names) ? names : [] }); }

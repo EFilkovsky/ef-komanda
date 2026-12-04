@@ -379,8 +379,12 @@ function historyAdd({ personId, productionId, jobId, dept, position, copyDays = 
 function historyUpdate(id, patch) {
   const h = one('SELECT * FROM history WHERE id=?', id); if (!h) return { ok: false };
   const m = { creditTitle: 'credit_title', include: 'include_credit', character: 'character', billing: 'billing', creditGroup: 'credit_group', dept: 'dept', position: 'position' };
-  for (const k of Object.keys(patch)) if (m[k]) run(`UPDATE history SET ${m[k]}=? WHERE id=?`, typeof patch[k] === 'boolean' ? (patch[k] ? 1 : 0) : patch[k], id);
-  if (patch.pay && state.dk) core.setPriv(id, 'pay', patch.pay);
+  patch = patch && typeof patch === 'object' ? patch : {};
+  tx(() => {
+    // Object.hasOwn, not m[k]: "constructor" is a key of every object and is not a column.
+    for (const k of Object.keys(patch)) if (Object.hasOwn(m, k)) run(`UPDATE history SET ${m[k]}=? WHERE id=?`, typeof patch[k] === 'boolean' ? (patch[k] ? 1 : 0) : patch[k], id);
+    if (patch.pay && state.dk) core.setPriv(id, 'pay', patch.pay);
+  });
   return { ok: true };
 }
 function historyRemove(id) { tx(() => { run('DELETE FROM history_days WHERE history_id=?', id); run('DELETE FROM history WHERE id=?', id); core.delPriv(id, 'pay'); }); return { ok: true }; }
@@ -479,6 +483,7 @@ function locationGet(id) {
   return l;
 }
 function locationSave(l) {
+  if (!l || !String(l.name || '').trim()) return { ok: false, error: 'A location needs a name.' };
   const id = l.id || uid();
   if (!l.id) run('INSERT INTO locations(id,name,address,city,state,zip,type,tags,notes,created) VALUES(?,?,?,?,?,?,?,?,?,?)', id, l.name, l.address || '', l.city || '', l.state || '', l.zip || '', l.type || '', l.tags || '', l.notes || '', now());
   else run('UPDATE locations SET name=?, address=?, city=?, state=?, zip=?, type=?, tags=?, notes=?, change_no=change_no+1 WHERE id=?', l.name, l.address || '', l.city || '', l.state || '', l.zip || '', l.type || '', l.tags || '', l.notes || '', id);
@@ -486,6 +491,7 @@ function locationSave(l) {
 }
 function locationDelete(id) { tx(() => { run('DELETE FROM location_contacts WHERE location_id=?', id); for (const pl of q('SELECT id FROM prod_locations WHERE location_id=?', id)) core.delPriv(pl.id, 'cost'); run('DELETE FROM prod_locations WHERE location_id=?', id); run('DELETE FROM locations WHERE id=?', id); }); return { ok: true }; }
 function contactAdd({ locationId, personId, newName, label, note }) {
+  if (!personId && !String(newName || '').trim()) return { ok: false, error: 'Pick a person from the list, or type a name.' };
   return tx(() => {
     let pid = personId;
     if (!pid) { pid = uid(); { const n = N.splitName(newName); run('INSERT INTO people(id,name,first,mi,last,created) VALUES(?,?,?,?,?,?)', pid, N.joinName(n.first, n.mi, n.last) || newName, n.first, n.mi, n.last, now()); } }

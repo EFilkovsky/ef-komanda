@@ -57,10 +57,14 @@ async function setupPassword(pw) {
   const rk = C.newRecoveryKey();
   const kp = await C.newKeyPair();
   const db = state.db;
-  D.setJSON(db, 'wrap_pw', C.wrapKey(dk, pw));
-  D.setJSON(db, 'wrap_rk', C.wrapKey(dk, C.cleanKey(rk)));
-  D.setMeta(db, 'backup_pub', kp.publicKey);
-  D.setMeta(db, 'backup_priv', C.b64(C.seal(dk, Buffer.from(kp.privateKey))));
+  // The four parts of a password are useless one without the other: all of them, or none.
+  const wrapPw = C.wrapKey(dk, pw), wrapRk = C.wrapKey(dk, C.cleanKey(rk)), sealedPriv = C.b64(C.seal(dk, Buffer.from(kp.privateKey)));
+  db.transaction(() => {
+    D.setJSON(db, 'wrap_pw', wrapPw);
+    D.setJSON(db, 'wrap_rk', wrapRk);
+    D.setMeta(db, 'backup_pub', kp.publicKey);
+    D.setMeta(db, 'backup_priv', sealedPriv);
+  })();
   state.dk = dk; state.skipped = false; state.cache.clear();
   return { ok: true, recoveryKey: rk };
 }
