@@ -54,14 +54,18 @@ function plan(o) {
 }
 async function sendSmtp(api, o) {
   const pl = plan(o); if (pl.error) return { ok: false, error: pl.error };
-  const prof = api.prefGet('profile') || {}; const s = { ...DEF_PROFILE.smtp, ...(prof.smtp || {}), ...(o.smtp || {}) };
-  const pass = smtpPass(api, o.smtp && o.smtp.pass); if (!s.user && !o.me) return { ok: false, error: 'Add your email in My profile first.' };
+  const prof = api.prefGet('profile') || {}; const saved = { ...DEF_PROFILE.smtp, ...(prof.smtp || {}) }; const s = { ...saved, ...(o.smtp || {}) };
+  const serverOf = (x) => PROVIDERS[x.provider] || { host: x.host, port: Number(x.port) || 587, secure: Number(x.port) === 465 };
+  // The saved password belongs to the saved server and sign-in. Anything else must bring its own.
+  const sameServer = String(serverOf(s).host || '').toLowerCase() === String(serverOf(saved).host || '').toLowerCase() && (s.user || o.me || '') === (saved.user || o.me || '');
+  const pass = (o.smtp && o.smtp.pass) || (sameServer ? smtpPass(api, '') : ''); if (!s.user && !o.me) return { ok: false, error: 'Add your email in My profile first.' };
   if (!pass) return { ok: false, error: 'Add your email app password in My profile first.' };
-  const pv = PROVIDERS[s.provider] || { host: s.host, port: Number(s.port) || 587, secure: Number(s.port) === 465 };
+  const pv = serverOf(s);
   if (!pv.host) return { ok: false, error: 'Add the mail server name in My profile.' };
   let nm; try { nm = require('nodemailer'); } catch { return { ok: false, error: 'The mail part is missing from this copy of Komanda.' }; }
-  const tr = nm.createTransport({ host: pv.host, port: pv.port, secure: pv.secure, auth: { user: s.user || o.me, pass }, tls: undefined, connectionTimeout: 15000, greetingTimeout: 15000 });
-  const im = inlineImages(o.html); const attachments = [...im.atts, ...(o.files || []).filter((f) => fs.existsSync(f)).map((f) => ({ path: f }))];
+  const tr = nm.createTransport({ host: pv.host, port: pv.port, secure: pv.secure, requireTLS: !pv.secure, auth: { user: s.user || o.me, pass }, tls: { minVersion: 'TLSv1.2' }, connectionTimeout: 15000, greetingTimeout: 15000 });
+  const files = []; for (const f of o.files || []) { try { await fs.promises.access(f); files.push(f); } catch { /* gone: R07 makes the screen say so before sending */ } }
+  const im = inlineImages(o.html); const attachments = [...im.atts, ...files.map((f) => ({ path: f }))];
   const from = { name: o.fromName || '', address: s.user || o.me };
   const base = { from, subject: o.subject || '', html: im.html, text: stripHtml(o.html), attachments };
   try {
