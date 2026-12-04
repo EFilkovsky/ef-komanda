@@ -16,8 +16,8 @@ function showSetup(step = 0, ctx = {}) {
   if (step === 0) {
     const p1 = h('input', { type: 'password', placeholder: 'Type a password', autocomplete: 'new-password', autofocus: true }), p2 = h('input', { type: 'password', placeholder: 'Type it again', autocomplete: 'new-password' }); const m = strengthMeter(); const e = h('div', { class: 'err' });
     p1.addEventListener('input', () => m.set(p1.value));
-    const go = async () => { e.textContent = ''; if (p1.value !== p2.value) { p2.classList.add('bad'); e.textContent = 'The two passwords do not match.'; return; }
-      const r = await api('setupPassword', p1.value); if (!r.ok) { e.textContent = r.error; return; } showSetup(1, { rk: r.recoveryKey }); };
+    const go = once(async () => { e.textContent = ''; if (p1.value !== p2.value) { p2.classList.add('bad'); e.textContent = 'The two passwords do not match.'; return; }
+      const r = await api('setupPassword', p1.value); if (!r.ok) { e.textContent = r.error; return; } showSetup(1, { rk: r.recoveryKey }); });
     pane = h('div', { class: 'pane' }, h('div', { class: 'eye' }, 'Step 1 of 4'), h('h2', {}, 'Make a password'),
       h('p', { class: 'sub' }, 'This locks your private notes, pay and backups. Three or four words in a row works well.'),
       h('div', { class: 'f' }, h('label', {}, 'Password'), pwField(p1)), m.el, h('div', { class: 'f' }, h('label', {}, 'Password again'), pwField(p2)), e,
@@ -56,7 +56,7 @@ function printKey(rk) {
 function showUnlock() {
   const pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password', autofocus: true }); const e = h('div', { class: 'err' });
   const rem = h('select', {}, [['session', 'Until I close Komanda'], ['7', 'For 7 days'], ['30', 'For 30 days'], ['forever', 'Until I lock it myself'], ['none', 'No, ask every time']].map(([v, t]) => h('option', { value: v }, t)));
-  const go = async () => { e.textContent = ''; const r = await api('unlock', pw.value, { days: rem.value }); if (!r.ok) { pw.classList.add('bad'); e.textContent = r.error; return; } start(); };
+  const go = once(async () => { e.textContent = ''; const r = await api('unlock', pw.value, { days: rem.value }); if (!r.ok) { pw.classList.add('bad'); e.textContent = r.error; return; } start(); });
   pw.addEventListener('keydown', (ev) => ev.key === 'Enter' && go());
   mount(h('div', { class: 'center' }, h('div', { class: 'unlock' }, h('img', { src: 'logo.png' }), h('h2', {}, 'Welcome back'), h('p', { class: 'sub' }, 'Type your password to open EF Komanda.'),
     h('div', { class: 'f' }, pwField(pw)), e, h('div', { class: 'f' }, h('label', {}, 'Stay signed in?'), rem),

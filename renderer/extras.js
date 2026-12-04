@@ -142,6 +142,7 @@ new MutationObserver((muts) => {
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName) || (e.target && e.target.isContentEditable); const c = e.ctrlKey || e.metaKey;
   if (!$('.side')) return;
+  if ($('.shade')) return;   // with a dialog open the keys belong to the dialog
   if (c && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!$('.shade')) palette(); }
   else if (c && e.key.toLowerCase() === 'n') { e.preventDefault(); go('person', 'new'); }
   else if (c && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSide(); }

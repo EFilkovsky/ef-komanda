@@ -64,6 +64,9 @@ function h(tag, props, ...kids) {
   return el;
 }
 const $ = (s, r = document) => r.querySelector(s);
+// One run at a time: a second call while the first is still going is ignored. For actions
+// started from a key press, which the button guard in h() does not cover.
+const once = (fn) => { let going = false; return async (...a) => { if (going) return undefined; going = true; try { return await fn(...a); } finally { going = false; } }; };
 // Capitalisation is tidied when you leave a field, never while you are typing, so it
 // cannot fight you mid-word. Only fields that ask for it are touched: notes and other
 // free writing are prose, and nobody's password or web address gets retouched.
