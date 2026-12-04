@@ -170,10 +170,14 @@ function build(ui) {
       } catch (e) { return { ok: false, error: e.message }; }
     },
     // many at once. A backup is saved first when something is deleted or merged.
-    safetyBackup: async () => { try { await B.runNow({ force: false, reason: 'before change' }); } catch { /* no backup place yet */ } },
-    peopleBulk: async (ids, action, arg) => { if (action === 'delete') await api.safetyBackup(); return D.peopleBulk(ids, action, arg); },
-    projectsBulk: async (ids, action) => { if (action === 'delete') await api.safetyBackup(); return D.projectsBulk(ids, action); },
-    locationsBulk: async (ids, action) => { if (action === 'delete') await api.safetyBackup(); return D.locationsBulk(ids, action); },
+    // Says whether a backup was really taken, and why not when it was not (no location, no password, a dead drive).
+    safetyBackup: async () => {
+      try { const r = await B.runNow({ force: false, reason: 'before change' }); return r && r.ok ? { ok: true } : { ok: false, why: (r && r.error) || ((r && r.results) || []).map((x) => x.error).filter(Boolean)[0] || 'The backup did not finish.' }; }
+      catch (e) { return { ok: false, why: e.message }; }
+    },
+    peopleBulk: async (ids, action, arg) => { const sb = action === 'delete' ? await api.safetyBackup() : null; const r = D.peopleBulk(ids, action, arg); return sb ? { ...r, backup: sb.ok, backupWhy: sb.why || '' } : r; },
+    projectsBulk: async (ids, action) => { const sb = action === 'delete' ? await api.safetyBackup() : null; const r = D.projectsBulk(ids, action); return sb ? { ...r, backup: sb.ok, backupWhy: sb.why || '' } : r; },
+    locationsBulk: async (ids, action) => { const sb = action === 'delete' ? await api.safetyBackup() : null; const r = D.locationsBulk(ids, action); return sb ? { ...r, backup: sb.ok, backupWhy: sb.why || '' } : r; },
     historyAddMany: (o) => D.tx(() => { let n = 0; for (const prod of o.productionIds) for (const jb of (o.jobs && o.jobs.length ? o.jobs : [null])) { const r = D.addRole(o.personId, prod, jb); if (!r.skipped) n++; } return { ok: true, added: n }; }),
     mergeMany: async (pairs) => { await api.safetyBackup(); let n = 0; for (const [k, d] of pairs) { if (IO.merge(k, d).ok) n++; } return { ok: true, count: n }; },
     peopleSimple: () => D.q('SELECT id,name,first,mi,last,phone,email FROM people WHERE archived=0 ORDER BY name').map((p) => ({ ...p, phone: D.fmtPhone(p.phone) })),

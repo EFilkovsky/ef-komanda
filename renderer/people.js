@@ -134,7 +134,7 @@ async function addToProjectsDialog(personIds, jobsOfOne, done) {
     h('div', { class: 'btns' }, btn, h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))), { wide: true });
 }
 async function bulkDeletePeople(ids, done) {
-  if (!(await confirmBox(`Delete ${plural(ids.length, 'person', 'people')} for good?`, 'They are taken off every project and location. Their pictures, jobs, private notes and pay go too. A safety copy is saved first if you have a backup location. Archive hides them and keeps everything.', 'Delete for good', 'Cancel'))) return;
+  if (!(await confirmBox(`Delete ${plural(ids.length, 'person', 'people')} for good?`, 'They are taken off every project and location. Their pictures, jobs, private notes and pay go too. Right after, you can press Undo. A backup is also saved first if you have a password and a backup location. Archive hides them and keeps everything.', 'Delete for good', 'Cancel'))) return;
   const r = await api('peopleBulk', ids, 'delete'); if (await need(r)) { toast(`Deleted ${plural(r.count, 'person', 'people')}.`); done(); }
 }
 
@@ -144,7 +144,7 @@ function bulkFor(kind, call, isArch, reload) {
   const self = { word, actions: [
     { label: 'Export', run: (ids) => { const it = [['csv', 'CSV'], ['xlsx', 'Excel sheet'], ['pdf', 'PDF'], ['print', 'Print']].map(([f, t]) => ({ label: `Export ticked as ${t}`, run: () => exportAs(kind, f, ids) })); menu(document.querySelector('.bulkbar'), it); } },
     { label: () => (isArch() ? 'Restore' : 'Archive'), run: async (ids, done) => { const on = !isArch(); const r = await api(call, ids, on ? 'archive' : 'restore'); if (await need(r)) { done(); await reload(); toast(`${on ? 'Archived' : 'Restored'} ${plural(ids.length, word.slice(0, -1), word)}.`, 6000, { label: 'Undo', run: async () => { await api(call, ids, on ? 'restore' : 'archive'); await reload(); toast('Undone.'); } }); } } },
-    { label: 'Delete', cls: 'ob2 danger', run: async (ids, done) => { if (!(await confirmBox(`Delete ${plural(ids.length, word.slice(0, -1), word)} for good?`, 'Everything inside goes too. A safety copy is saved first if you have a backup location. Archive hides them and keeps everything.', 'Delete for good', 'Cancel'))) return; const r = await api(call, ids, 'delete'); if (await need(r)) { done(); await reload(); toast('Deleted.'); } } }] };
+    { label: 'Delete', cls: 'ob2 danger', run: async (ids, done) => { if (!(await confirmBox(`Delete ${plural(ids.length, word.slice(0, -1), word)} for good?`, 'Everything inside goes too. Right after, you can press Undo. A backup is also saved first if you have a password and a backup location. Archive hides them and keeps everything.', 'Delete for good', 'Cancel'))) return; const r = await api(call, ids, 'delete'); if (await need(r)) { done(); await reload(); toast('Deleted.'); } } }] };
   self.menuFor = (id, x) => [{ label: 'Open', run: () => go(kind === 'locations' ? 'place' : 'project', id) }, { label: 'Tick this row', run: x.tick }, ...self.actions.slice(1).map((a) => ({ label: typeof a.label === 'function' ? a.label() : a.label, run: () => a.run([id], () => {}) }))];
   return self;
 }
@@ -447,7 +447,7 @@ async function pagePerson(id) {
 }
 
 async function pageDupes() {
-  const d = await api('duplicates'); const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('people') }, '‹ People'), h('h2', {}, 'Possible doubles'), h('p', { class: 'sub' }, 'These people may be the same person. Merge keeps one card and moves everything over. A safety copy is saved first if you have a backup location.'));
+  const d = await api('duplicates'); const page = h('div', { class: 'page' }, h('a', { class: 'back', onClick: () => go('people') }, '‹ People'), h('h2', {}, 'Possible doubles'), h('p', { class: 'sub' }, 'These people may be the same person. Merge keeps one card and moves everything over. Right after, you can press Undo. A backup is also saved first if you have a password and a backup location.'));
   const box = h('div', { class: 'scroll' }); const sel = new Set(); const bar = h('div', { class: 'top' });
   const desc = (x) => `${x.phoneFmt || ''}  ${x.email || ''}  ·  ${x.jobs.map((j) => j.position || j.dept).join(', ') || 'no job'}  ·  ${plural(x.history.length, 'project')}`;
   const key = (x) => x.a.id + '|' + x.b.id;
