@@ -16,7 +16,6 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const { makeLimiter } = require('./limit');
 const { makeCache } = require('./cache');
 const G = require('./google');
@@ -36,11 +35,20 @@ const placeCache = makeCache();
 // Each install sends a random id it made up on first run. It is not an account and says
 // nothing about who the person is; it is only so one copy of the app cannot use up the
 // quota that belongs to everyone else.
+// The network address the request came from. X-Forwarded-For is written by whoever sends the
+// request, so it is believed only as far as your own proxies wrote it: each proxy adds the
+// address it saw to the right-hand end, so with TRUST_PROXY=1 (one proxy of yours in front)
+// the last entry is the real one. With TRUST_PROXY unset the header is ignored.
+const TRUST_PROXY = Math.max(0, Math.floor(Number(env('TRUST_PROXY', 0))) || 0);
+function clientIp(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (TRUST_PROXY > 0 && fwd.length >= TRUST_PROXY) return fwd[fwd.length - TRUST_PROXY];
+  return req.socket.remoteAddress || '?';
+}
 function clientId(req) {
   const h = String(req.headers['x-komanda-install'] || '').slice(0, 64);
   if (/^[A-Za-z0-9_-]{8,64}$/.test(h)) return 'i:' + h;
-  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?';
-  return 'ip:' + ip;
+  return 'ip:' + clientIp(req);
 }
 
 const send = (res, code, body, extra = {}) => {
@@ -59,12 +67,13 @@ async function readBody(req, cap = 16 * 1024) {
 // How much of the daily allowance each kind of call uses up. A route is not priced
 // like a keystroke, so it does not count like one.
 const COST = { autocomplete: 1, details: 2, geocode: 2, route: 4 };
+const MAX_TEXT = 300;   // no real address is longer; anything more is not an address
 
 const ROUTES = {
   'GET /health': async () => ({ ok: true, clients: limiter.stats().clients, cached: geoCache.size() + placeCache.size() }),
 
   'POST /v1/autocomplete': async (body) => {
-    const input = String(body.input || '').trim();
+    const input = String(body.input || '').trim().slice(0, MAX_TEXT);
     if (input.length < 4) return { suggestions: [] };   // nothing useful comes back shorter than this
     const token = String(body.sessionToken || '').slice(0, 64) || undefined;
     return { suggestions: await G.autocomplete({ input, sessionToken: token, country: body.country || 'us' }) };
@@ -83,6 +92,7 @@ const ROUTES = {
   'POST /v1/geocode': async (body) => {
     const address = String(body.address || '').trim();
     if (!address) throw Object.assign(new Error('address is needed.'), { status: 400 });
+    if (address.length > MAX_TEXT) throw Object.assign(new Error('That address is too long.'), { status: 400 });
     const k = address.toLowerCase();
     const hit = geoCache.get(k);
     if (hit !== undefined) return { result: hit, cached: true };
@@ -132,7 +142,7 @@ const server = http.createServer(async (req, res) => {
 
   const kind = url.pathname.split('/').pop();
   if (key !== 'GET /health') {
-    const gate = limiter.check(clientId(req), COST[kind] || 1);
+    const gate = limiter.check(clientId(req), COST[kind] || 1, 'ip:' + clientIp(req));
     if (!gate.ok) {
       return send(res, 429, {
         error: gate.why === 'global'
