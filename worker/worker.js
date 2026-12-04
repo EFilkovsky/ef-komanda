@@ -21,6 +21,8 @@ const COST = { autocomplete: 1, details: 2, geocode: 2, route: 4 };
 const MIN = 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
 const GEO_TTL = 29 * DAY;   // a day inside Google's 30-day limit on storing coordinates
+const MAX_TEXT = 300;       // no real address is longer; anything more is not an address
+const MAX_BODY = 16 * 1024;
 
 // ---- rate limiting ------------------------------------------------------------------
 // Per isolate, and Cloudflare runs many, so this is a speed bump rather than a wall. It
@@ -36,25 +38,42 @@ function take(id, limit, windowMs, cost) {
   e.n += cost;
   return { ok: true };
 }
-function gate(env, id, cost) {
+// Would this fit? Looks without counting.
+function room(id, limit, windowMs, cost) {
+  const now = Date.now();
+  const e = hits.get(id);
+  if (!e || now >= e.resetAt) return cost > limit ? { ok: false, retryAfter: Math.ceil(windowMs / 1000) } : { ok: true };
+  return e.n + cost > limit ? { ok: false, retryAfter: Math.ceil((e.resetAt - now) / 1000) } : { ok: true };
+}
+function gate(env, id, cost, address) {
   // 120 is about 60 address lookups a minute: enough for someone importing a list of
   // locations in one go, nowhere near what a stuck loop would produce. The real spending
   // limit is the daily quota in the Google console, not this.
   const perMin = Number(env.RATE_PER_MINUTE || 120);
   const perDay = Number(env.RATE_PER_DAY || 500);
-  const m = take('m:' + id, perMin, MIN, cost);
-  if (!m.ok) return { ok: false, retryAfter: m.retryAfter };
-  const d = take('d:' + id, perDay, DAY, cost);
-  if (!d.ok) return { ok: false, retryAfter: d.retryAfter };
+  // The install id is made up by whoever is asking, so on its own it limits nothing: a new
+  // id with every request would never be stopped. The network address cannot be chosen that
+  // way. It gets four times one install's allowance, which leaves room for a few PCs behind
+  // one router.
+  const gates = [['m:' + id, perMin, MIN], ['d:' + id, perDay, DAY]];
+  if (address) gates.push(['am:' + address, perMin * 4, MIN], ['ad:' + address, perDay * 4, DAY]);
+  // Look at every gate first, and count only when all of them have room.
+  for (const [k, limit, win] of gates) {
+    const r = room(k, limit, win, cost);
+    if (!r.ok) return r;
+  }
+  for (const [k, limit, win] of gates) take(k, limit, win, cost);
   return { ok: true };
 }
 
 // Each install sends a random id it made up on first run. It is not an account and says
 // nothing about who the person is; it only stops one copy using everyone else's quota.
+// cf-connecting-ip is set by Cloudflare itself and cannot be sent by the caller.
+const clientIp = (request) => request.headers.get('cf-connecting-ip') || '?';
 function clientId(request) {
   const h = String(request.headers.get('x-komanda-install') || '').slice(0, 64);
   if (/^[A-Za-z0-9_-]{8,64}$/.test(h)) return 'i:' + h;
-  return 'ip:' + (request.headers.get('cf-connecting-ip') || '?');
+  return 'ip:' + clientIp(request);
 }
 
 // ---- the shared cache ---------------------------------------------------------------
@@ -197,7 +216,7 @@ const ROUTES = {
   'GET /health': async () => ({ ok: true, service: 'ef-komanda-map-proxy' }),
 
   'POST /v1/autocomplete': async (env, body) => {
-    const input = String(body.input || '').trim();
+    const input = String(body.input || '').trim().slice(0, MAX_TEXT);
     if (input.length < 4) return { suggestions: [] };   // nothing useful comes back shorter
     const token = String(body.sessionToken || '').slice(0, 64) || undefined;
     return { suggestions: await autocomplete(env, { input, sessionToken: token, country: body.country || 'us' }) };
@@ -216,6 +235,7 @@ const ROUTES = {
   'POST /v1/geocode': async (env, body) => {
     const address = String(body.address || '').trim();
     if (!address) throw err(400, 'address is needed.');
+    if (address.length > MAX_TEXT) throw err(400, 'That address is too long.');
     const k = 'geo/' + encodeURIComponent(address.toLowerCase());
     // A miss is cached too, so a bad address is not paid for twice.
     const r = await cached(k, GEO_TTL, () => geocode(env, { address, region: body.region || 'us' }));
@@ -402,7 +422,7 @@ export default {
 
     if (key !== 'GET /health') {
       const kind = url.pathname.split('/').pop();
-      const g = gate(env, clientId(request), COST[kind] || 1);
+      const g = gate(env, clientId(request), COST[kind] || 1, 'ip:' + clientIp(request));
       if (!g.ok) {
         return json(429, { error: 'Too many map lookups just now. Give it a moment.', retryAfter: g.retryAfter },
           { 'Retry-After': String(g.retryAfter) });
@@ -412,8 +432,10 @@ export default {
     try {
       let body = {};
       if (request.method === 'POST') {
+        // Refuse by the declared size before reading anything, then check what actually arrived.
+        if (Number(request.headers.get('content-length') || 0) > MAX_BODY) throw err(413, 'Too much data.');
         const text = await request.text();
-        if (text.length > 16 * 1024) throw err(413, 'Too much data.');
+        if (text.length > MAX_BODY) throw err(413, 'Too much data.');
         if (text) { try { body = JSON.parse(text); } catch { throw err(400, 'That was not JSON.'); } }
       }
       return json(200, await handler(env, body));

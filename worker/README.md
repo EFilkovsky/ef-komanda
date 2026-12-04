@@ -30,7 +30,9 @@ Set in the Worker's **Settings → Variables and Secrets**, each marked **Secret
   to this Worker's own address, and to the Maps JavaScript API only.
 - `GOOGLE_MAPS_MAP_ID` — optional, for a styled map.
 
-Two optional plain variables: `RATE_PER_MINUTE` (30) and `RATE_PER_DAY` (500).
+Two optional plain variables: `RATE_PER_MINUTE` (120) and `RATE_PER_DAY` (500). They
+apply to one copy of the app; one network address gets four times as much, so that a caller
+who sends a new made-up install id with every request is still limited.
 
 ## Where the real spending limit lives
 
