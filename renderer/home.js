@@ -4,6 +4,8 @@
 async function pageHome() {
   const H = await api('home');
   const page = h('div', { class: 'page home' });
+  // Open Create Call Sheet on this project and this day. The page keeps "the day I was on" per project.
+  const openSheet = (pid, date) => { if (date) localStorage.setItem('cs_date_' + pid, date); go('mkcs', pid); };
 
   const fd = (d) => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   const partOfDay = () => { const n = new Date().getHours(); return n < 12 ? 'Good morning' : n < 18 ? 'Good afternoon' : 'Good evening'; };
@@ -19,7 +21,7 @@ async function pageHome() {
 
   const nextCard = n ? h('div', { class: 'hcard next' },
     h('div', { class: 'ch' }, 'YOUR NEXT SHOOT DAY · ' + when.toUpperCase(),
-      h('a', { class: 'more', onClick: () => go('mkcs', n.pid) }, (n.hasSheet ? 'Open the call sheet' : 'Make the call sheet') + ' ›')),
+      h('a', { class: 'more', onClick: () => openSheet(n.pid, n.date) }, (n.hasSheet ? 'Open the call sheet' : 'Make the call sheet') + ' ›')),
     h('div', { class: 'nrow' },
       h('div', { class: 'ndate' },
         h('div', { class: 'dow' }, d.toLocaleDateString(undefined, { weekday: 'long' })),
@@ -52,7 +54,7 @@ async function pageHome() {
   // ---- the days after the next one
   const comingCard = card('COMING UP', ['All projects', () => go('projects')],
     H.coming.length > 1
-      ? h('div', { class: 'coming' }, H.coming.map((c) => h('button', { class: 'cday', onClick: () => go('mkcs', c.pid) },
+      ? h('div', { class: 'coming' }, H.coming.map((c) => h('button', { class: 'cday', onClick: () => openSheet(c.pid, c.date) },
           h('div', { class: 'cd' }, h('span', {}, new Date(c.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short' }).toUpperCase()),
             h('b', {}, new Date(c.date + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))),
           h('div', { class: 'cp' }, h('div', {}, c.project), h('div', { class: 'hint' }, c.location || '—')),

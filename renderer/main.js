@@ -7,7 +7,7 @@ async function go(page, param) {
   if (!(await leaveOk())) return;
   if (K.draftKey) { localStorage.removeItem(K.draftKey); K.draftKey = null; clearInterval(K.draftTimer); }
   K.page = page; K.param = param; topStats([]); if (PAGES[page]) localStorage.setItem('last_page', page); const tok = ++navToken; const host = $('.main'); if (!host) return;
-  let node; try { node = page === 'person' ? await pagePerson(param) : page === 'project' ? await pageProject(param) : page === 'place' ? await pagePlace(param) : await PAGES[page](); }
+  let node; try { node = page === 'person' ? await pagePerson(param) : page === 'project' ? await pageProject(param) : page === 'place' ? await pagePlace(param) : await PAGES[page](param); }
   catch (e) { node = h('div', { class: 'empty' }, 'Something went wrong: ' + e.message); }
   if (tok !== navToken) return; host.replaceChildren(node);
   refreshNavCounts();

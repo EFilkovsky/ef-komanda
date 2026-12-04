@@ -11,8 +11,11 @@ const fmtT = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); if (!m) ret
 const parseT = (t) => { const m = /^\s*(\d{1,2})(?::?(\d{2}))?\s*([ap])?\.?m?\.?\s*$/i.exec(t || ''); if (!m) return null; let hh = +m[1]; const mm = +(m[2] || 0); if (mm > 59 || hh > 24) return null; if (m[3]) { if (hh > 12 || hh < 1) return null; hh = hh % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0); } else if (hh === 24) hh = 0; return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
 const seg = (opts, cur, on) => h('div', { class: 'seg' }, opts.map(([k, t]) => h('button', { class: k === cur ? 'on' : '', onClick: () => on(k) }, t)));
 
-async function pageMakeSheet() {
-  const list = await api('projectsAll', {}); const proj = lastProject('mkcs', list); const page = h('div', { class: 'page cs' });
+async function pageMakeSheet(pidArg) {
+  const list = await api('projectsAll', {});
+  // Opened for one project in particular (from Home): that becomes the one the page is on.
+  if (pidArg && list.some((p) => String(p.id) === String(pidArg))) rememberProject('mkcs', pidArg);
+  const proj = lastProject('mkcs', list); const page = h('div', { class: 'page cs' });
   if (!proj) { page.append(h('div', { class: 'mkhead' }, h('h2', {}, 'Call sheet')), h('div', { class: 'empty big' }, h('h3', {}, 'No projects yet'), h('p', {}, 'Make a project first. Then come back here.'), h('button', { class: 'go', onClick: () => go('projects') }, 'Go to Projects'))); return page; }
   let people = (await api('peopleAll', {})) || []; const locs = (await api('locationsAll', {})) || [];
   // A half-written value here used to throw before the screen was built, leaving the
