@@ -149,7 +149,18 @@ function mapPanel(addressParts) {
 //
 // Same shape as slippyMap - setPins, goTo, fitAll, fitPins - so the pages using it do
 // not care which one they got.
-function googleMap({ pins = [], height = 320, fill = false, onPick = null, onMoved = null, mapUrl }) {
+// One listener for every map, holding each frame weakly: a map that was never shown, or has
+// been replaced, is simply dropped the next time a message arrives or a map is made.
+const GMAPS = new Set();   // WeakRef(frame); the frame carries its own origin and handler
+const gmapSweep = () => { for (const r of GMAPS) if (!r.deref()) GMAPS.delete(r); };
+addEventListener('message', (e) => {
+  for (const r of GMAPS) {
+    const f = r.deref();
+    if (!f) { GMAPS.delete(r); continue; }
+    if (e.source === f.contentWindow && e.origin === f._origin) f._onMsg(e.data);
+  }
+});
+function googleMap({ pins = [], height = 320, fill = false, onPick = null, onMoved = null, mapUrl, origin }) {
   const frame = h('iframe', {
     src: mapUrl, title: 'Map', loading: 'lazy',
     referrerPolicy: 'origin',          // the proxy's own origin, which is what the key is locked to
@@ -159,20 +170,17 @@ function googleMap({ pins = [], height = 320, fill = false, onPick = null, onMov
   const wrap = h('div', { class: 'mapwrap gmap' + (fill ? ' fill' : ''), style: fill ? {} : { height: height + 'px' } }, frame);
 
   let ready = false; const waiting = [];
-  const post = (m) => { if (!ready) return waiting.push(m); try { frame.contentWindow.postMessage({ source: 'komanda-app', ...m }, '*'); } catch { /* frame gone */ } };
+  // Pin names and addresses go to the map service's own origin and nowhere else.
+  const post = (m) => { if (!ready) return waiting.push(m); try { frame.contentWindow.postMessage({ source: 'komanda-app', ...m }, origin); } catch { /* frame gone */ } };
 
-  const onMsg = (e) => {
-    if (e.source !== frame.contentWindow) return;         // only this frame may talk to us
-    const d = e.data;
+  frame._origin = origin;
+  frame._onMsg = (d) => {
     if (!d || d.source !== 'komanda-map') return;
     if (d.type === 'ready') { ready = true; while (waiting.length) post(waiting.shift()); }
     else if (d.type === 'pick' && onPick) onPick(d.id);
     else if (d.type === 'moved' && onMoved) onMoved();
   };
-  addEventListener('message', onMsg);
-  // The page going away takes the listener with it, rather than leaving one per visit.
-  new MutationObserver((_, o) => { if (!wrap.isConnected && wrap.dataset.seen) { removeEventListener('message', onMsg); o.disconnect(); } else if (wrap.isConnected) wrap.dataset.seen = '1'; })
-    .observe(document.body, { childList: true, subtree: true });
+  gmapSweep(); GMAPS.add(new WeakRef(frame));
 
   wrap.setPins = (next) => post({ type: 'pins', pins: next, fit: false });
   wrap.goTo = (lat, lon, zoom) => post({ type: 'goTo', lat, lon, zoom });
@@ -190,7 +198,9 @@ function googleMap({ pins = [], height = 320, fill = false, onPick = null, onMov
 async function mapView(opts) {
   let st = null;
   try { st = await api('mapStatus'); } catch { /* fall through to OpenStreetMap */ }
-  if (st && st.mapUrl && !st.usingFallback) return googleMap({ ...opts, mapUrl: st.mapUrl });
+  let origin = '';
+  try { origin = new URL(st.mapUrl).origin; } catch { /* no usable address: OpenStreetMap below */ }
+  if (st && st.mapUrl && origin && origin !== 'null' && !st.usingFallback) return googleMap({ ...opts, mapUrl: st.mapUrl, origin });
   const m = slippyMap(opts);
   m.dataset.fallback = '1';
   return m;
