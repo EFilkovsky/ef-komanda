@@ -76,9 +76,23 @@ const jobsFromRow = (r) => { const ps = String(r.position || '').split(';').map(
   const n = Math.max(ps.length, ds.length); const out = []; for (let i = 0; i < n; i++) { const d = ds.length === 1 ? ds[0] : ds[i] || ''; if (ps[i] || d) out.push({ dept: d, position: ps[i] || '' }); } return out; };
 function importPreview(file, mapping) {
   const { kind, rows, table } = parseFile(file, mapping); const people = D.q('SELECT id,name,first,mi,last,phone,email FROM people');
+  // Four look-ups built once. "earliest" keeps the old rule's answer: the first person in book order.
+  const order = new Map(people.map((p, i) => [p, i]));
+  const byEmail = new Map(), byPhone = new Map(), byFirstLast = new Map(), byName = new Map();
+  const put = (m, k, p) => { if (!k) return; const l = m.get(k); if (l) l.push(p); else m.set(k, [p]); };
+  for (const p of people) {
+    if (p.email) put(byEmail, p.email.toLowerCase(), p);
+    const d = digits(p.phone); if (d.length >= 10) put(byPhone, d, p);
+    const n = p.first != null ? p : N.splitName(p.name);
+    if (N.key(n.first)) put(byFirstLast, N.key(n.first) + '|' + N.key(n.last), p);
+    put(byName, N.key(p.name), p);
+  }
+  const earliest = (list) => list.reduce((best, p) => (best === null || order.get(p) < order.get(best) ? p : best), null);
   const ans = rows.filter((r) => r.name).map((r, i) => {
-    const m = people.find((p) => (r.email && p.email && p.email.toLowerCase() === r.email.toLowerCase()) || (digits(r.phone).length >= 10 && digits(p.phone) === digits(r.phone)))
-      || people.find((p) => N.sameName(p, r));
+    const d = digits(r.phone);
+    const direct = [...((r.email && byEmail.get(r.email.toLowerCase())) || []), ...((d.length >= 10 && byPhone.get(d)) || [])];
+    const m = earliest(direct)
+      || earliest([...((N.key(r.first) && byFirstLast.get(N.key(r.first) + '|' + N.key(r.last))) || []), ...(byName.get(N.key(r.name)) || [])].filter((p) => N.sameName(p, r)));
     return { i, ...r, phone: r.phone ? D.fmtPhone(r.phone) : '', match: m ? { id: m.id, name: m.name, phone: D.fmtPhone(m.phone), email: m.email } : null, action: m ? 'merge' : 'add' };
   });
   return { kind, rows: ans, total: ans.length, same: ans.filter((x) => x.match).length, table, file };
