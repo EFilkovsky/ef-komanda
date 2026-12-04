@@ -7,9 +7,18 @@ const { state } = core;
 const db = () => state.db;
 const now = () => new Date().toISOString();
 const uid = C.uuid;
-const q = (sql, ...a) => db().prepare(sql).all(...a);
-const one = (sql, ...a) => db().prepare(sql).get(...a);
-const run = (sql, ...a) => db().prepare(sql).run(...a);
+// A statement is prepared once for the open book and reused. The cache belongs to one
+// database handle: Undo and Restore open a new one, and the cache starts again with it.
+let stmtDb = null, stmts = new Map();
+const prep = (sql) => {
+  if (stmtDb !== state.db) { stmtDb = state.db; stmts = new Map(); }
+  let s = stmts.get(sql);
+  if (!s) { if (stmts.size > 500) stmts.clear(); s = state.db.prepare(sql); stmts.set(sql, s); }
+  return s;
+};
+const q = (sql, ...a) => prep(sql).all(...a);
+const one = (sql, ...a) => prep(sql).get(...a);
+const run = (sql, ...a) => prep(sql).run(...a);
 const tx = (fn) => db().transaction(fn)();
 // JSON that came out of the database. A row damaged by a half-finished write or a bad
 // import used to throw here and take the whole screen with it, so a bad value now reads
@@ -210,23 +219,20 @@ function archivedCount() { return one('SELECT COUNT(*) c FROM people WHERE archi
 // lists the user can add to
 function listsGet() {
   const custom = DBm.getJSON(state.db, 'user_lists', {});
-  const used = { kinds: [], tagsPlaces: [], jobs: [], depts: [], tagsPeople: [] };
-  used.kinds = [...new Set(q("SELECT DISTINCT type FROM locations WHERE type<>''").map((r) => r.type))];
-  used.tagsPlaces = [...new Set(q("SELECT tags FROM locations WHERE tags<>''").flatMap((r) => r.tags.split(',').map((x) => x.trim()).filter(Boolean)))];
-  used.jobs = q("SELECT DISTINCT dept, position FROM jobs WHERE position<>''").map((r) => (r.dept || '') + '|' + r.position);
-  used.depts = [...new Set(q("SELECT DISTINCT dept FROM jobs WHERE dept<>''").map((r) => r.dept))];
-  // Tags live in the encrypted profile blobs. Reading those directly is far cheaper than
-  // building a full row for every person just to read one field off each.
-  if (state.dk) used.tagsPeople = [...new Set(core.allPrivOf('profile').flatMap((x) => (x.v && x.v.tags) || []))];
-  // How many things actually carry each word, so My lists can say what a rename would touch
-  // and can tell a word in use from one that was only ever typed into the list.
-  const counts = {};
-  const tally = (k, rows) => { const m = (counts[k] = {}); for (const v of rows) if (v) m[v] = (m[v] || 0) + 1; };
-  tally('kinds', q("SELECT type FROM locations WHERE type<>''").map((r) => r.type));
-  tally('tagsPlaces', q("SELECT tags FROM locations WHERE tags<>''").flatMap((r) => r.tags.split(',').map((x) => x.trim())));
-  tally('jobs', q("SELECT dept, position FROM jobs WHERE position<>''").map((r) => (r.dept || '') + '|' + r.position));
-  tally('depts', q("SELECT dept FROM jobs WHERE dept<>''").map((r) => r.dept));
-  tally('tagsPeople', state.dk ? core.allPrivOf('profile').flatMap((x) => (x.v && x.v.tags) || []) : []);
+  // Each list is read once. "used" is the distinct words; "counts" is how many things carry each
+  // one, so My lists can say what a rename would touch. Tags live in the encrypted profiles.
+  const all = {
+    kinds: q("SELECT type FROM locations WHERE type<>''").map((r) => r.type),
+    tagsPlaces: q("SELECT tags FROM locations WHERE tags<>''").flatMap((r) => r.tags.split(',').map((x) => x.trim()).filter(Boolean)),
+    jobs: q("SELECT dept, position FROM jobs WHERE position<>''").map((r) => (r.dept || '') + '|' + r.position),
+    depts: q("SELECT dept FROM jobs WHERE dept<>''").map((r) => r.dept),
+    tagsPeople: state.dk ? core.allPrivOf('profile').flatMap((x) => (x.v && x.v.tags) || []) : [],
+  };
+  const used = {}, counts = {};
+  for (const [k, rows] of Object.entries(all)) {
+    used[k] = [...new Set(rows)];
+    const m = (counts[k] = {}); for (const v of rows) if (v) m[v] = (m[v] || 0) + 1;
+  }
   return { custom, used, counts };
 }
 function listAdd(name, value) { const c = DBm.getJSON(state.db, 'user_lists', {}); c[name] = [...new Set([...(c[name] || []), String(value).trim()])].filter(Boolean); DBm.setJSON(state.db, 'user_lists', c); return { ok: true }; }
@@ -412,8 +418,11 @@ function projectGet(id) {
   const p = one('SELECT * FROM productions WHERE id=?', id); if (!p) return null;
   p.apps = jsonOr(p.apps, []);
   p.dayRows = q('SELECT id,date,source FROM prod_days WHERE production_id=? ORDER BY date', id);
-  p.lines = q(`SELECT h.id, h.person_id, pe.name, h.dept, h.position, h.include_credit, h.character, h.billing, h.credit_title, h.source FROM history h JOIN people pe ON pe.id=h.person_id WHERE h.production_id=?`, id)
-    .map((h) => ({ ...h, days: q('SELECT COUNT(*) n FROM history_days WHERE history_id=?', h.id)[0].n, phone: fmtPhone((one('SELECT phone FROM people WHERE id=?', h.person_id) || {}).phone) }));
+  // One query: the day count and the phone used to be two more queries for every line.
+  p.lines = q(`SELECT h.id, h.person_id, pe.name, h.dept, h.position, h.include_credit, h.character, h.billing, h.credit_title, h.source,
+      (SELECT COUNT(*) FROM history_days d WHERE d.history_id=h.id) AS days, pe.phone AS phone_raw
+    FROM history h JOIN people pe ON pe.id=h.person_id WHERE h.production_id=?`, id)
+    .map(({ phone_raw, ...h }) => ({ ...h, phone: fmtPhone(phone_raw) }));
   p.places = q(`SELECT pl.id, pl.days, l.id AS lid, l.name, l.city, l.state FROM prod_locations pl JOIN locations l ON l.id=pl.location_id WHERE pl.production_id=?`, id)
     .map((x) => ({ ...x, contacts: q(`SELECT pe.name, lc.label FROM location_contacts lc JOIN people pe ON pe.id=lc.person_id WHERE lc.location_id=? ORDER BY lc.sort`, x.lid) }));
   return p;

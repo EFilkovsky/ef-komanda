@@ -1,8 +1,8 @@
 // Call sheets: one per project per day. Saved in the book. The page you see on screen and the PDF come from the same html().
 const D = require('./data');
-const q = (sql, ...a) => require('./core').state.db.prepare(sql).all(...a);
-const one = (sql, ...a) => require('./core').state.db.prepare(sql).get(...a);
-const run = (sql, ...a) => require('./core').state.db.prepare(sql).run(...a);
+const q = (...a) => D.q(...a);
+const one = (...a) => D.one(...a);
+const run = (...a) => D.run(...a);
 
 const N = require('./names');
 const fullName = (x) => N.joinName(x.first, x.mi, x.last) || x.name || '';
@@ -45,8 +45,8 @@ function save(pid, date, data) {
   const { saved, ...rest } = data; for (const k of ['cast', 'crew']) rest[k] = (rest[k] || []).map(({ pick, ...x }) => x); run('INSERT INTO callsheets(production_id,date,data,updated) VALUES(?,?,?,?) ON CONFLICT(production_id,date) DO UPDATE SET data=excluded.data, updated=excluded.updated', pid, date, JSON.stringify({ ...rest, seeded: true }), new Date().toISOString());
   D.dayAdd(pid, date, 'Call sheet'); return { ok: true };
 }
-function days(pid) {
-  const P = D.projectGet(pid); if (!P) return [];
+function days(pid, known) {
+  const P = known || D.projectGet(pid); if (!P) return [];
   const made = new Set(q('SELECT date FROM callsheets WHERE production_id=?', pid).map((r) => r.date));
   return P.dayRows.map((r, i) => ({ date: r.date, n: i + 1, made: made.has(r.date) }));
 }
@@ -59,8 +59,9 @@ const PAGES = { letter: ['8.5in', '11in'], a4: ['210mm', '297mm'], legal: ['8.5i
 const LAYOUT = { classic: { fs: 10.5, pad: 7, gap: 14 }, compact: { fs: 9, pad: 4, gap: 8 }, big: { fs: 13, pad: 9, gap: 18 } };
 
 function html(pid, date, data, o = {}) {
-  const P = D.projectGet(pid) || { name: '' }; const d = { ...blank(), ...data }; const pg = PAGES[o.page] || PAGES.letter; const L = LAYOUT[o.layout] || LAYOUT.classic;
-  const dayNo = (days(pid).find((x) => x.date === date) || {}).n; const total = days(pid).length;
+  // The project is read once and handed to days(); this runs on every keystroke in the editor.
+  const real = D.projectGet(pid); const P = real || { name: '' }; const d = { ...blank(), ...data }; const pg = PAGES[o.page] || PAGES.letter; const L = LAYOUT[o.layout] || LAYOUT.classic;
+  const dayList = real ? days(pid, real) : []; const dayNo = (dayList.find((x) => x.date === date) || {}).n; const total = dayList.length;
   const tf = (v) => o.time24 ? (/^\d{1,2}:\d{2}$/.test(v || '') ? v.padStart(5, '0') : (v || '')) : t12(v);
   const tbl = (head, rows) => rows.length ? `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>` : '';
   const sec = (title, body) => body ? `<h3>${title}</h3>${body}` : '';
