@@ -4,8 +4,7 @@
 // Everything here is read from the book as it stands. Nothing is cached: the page is
 // cheap to build and a stale dashboard is worse than no dashboard.
 const core = require('./core');
-const DAY = 86400000;   // one day in milliseconds
-const { state } = core;
+const { state, DAY } = core;
 const D = require('./data');
 
 const q = (...a) => D.q(...a);

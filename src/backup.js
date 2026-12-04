@@ -7,8 +7,7 @@ const Database = require('better-sqlite3');
 const C = require('./crypto');
 const D = require('./db');
 const core = require('./core');
-const DAY = 86400000;   // one day in milliseconds
-const { state } = core;
+const { state, DAY } = core;
 
 const MAGIC = Buffer.from('EFKOMANDA1\n');
 const NAME_RE = /^Komanda_Backup_(\d{4})-(\d{2})-(\d{2})_(\d{4})\.komanda$/;
@@ -152,7 +151,7 @@ async function doRun({ force = true, reason = 'now' } = {}) {
   if (!pl.length) return { ok: false, error: 'Add a backup location first.' };
   const fp = fingerprint();
   if (!force && D.getMeta(state.db, 'last_backup_fp') === fp && pl.every((p) => (st[p.id] || {}).ok)) return { ok: true, skipped: true, message: 'Nothing changed.' };
-  const plain = await snapshot(); const { buf, header } = buildFile(plain);
+  const plain = await snapshot(); const { buf } = buildFile(plain);
   const want = C.sha256(buf);
   const name = `Komanda_Backup_${stamp()}.komanda`; const results = [];
   for (const p of pl) {

@@ -180,4 +180,4 @@ function allPrivOf(kind) {
   return state.db.prepare('SELECT owner, enc FROM priv WHERE kind=?').all(kind).map((r) => { try { return { owner: r.owner, v: C.openJSON(state.dk, r.enc) }; } catch { return null; } }).filter(Boolean);
 }
 
-module.exports = { onSwap, bookSwapped, state, init, strength, status, hasPassword, setupPassword, unlock, recover, changePassword, newRecoveryKeyFor, lock, lockKeepRemember, skipPassword, saveRemember, tryRemember, getProfile, setProfile, getPriv, setPriv, delPriv, allPrivOf, needKey, loadCache };
+module.exports = { DAY, onSwap, bookSwapped, state, init, strength, status, hasPassword, setupPassword, unlock, recover, changePassword, newRecoveryKeyFor, lock, lockKeepRemember, skipPassword, saveRemember, tryRemember, getProfile, setProfile, getPriv, setPriv, delPriv, allPrivOf, needKey, loadCache };

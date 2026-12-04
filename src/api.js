@@ -15,9 +15,6 @@ const BK = require('./book');
 const { safeName } = require('./names');
 const { state } = core;
 
-const guard = (fn) => (...a) => { if (!state.dk && fn.needsKey) core.needKey(); return fn(...a); };
-const metaGet = (k, d) => DB.getMeta(state.db, k, d);
-
 function build(ui) {
   // Files the screens may name: only ones this process handed out itself - a dialog answer, a
   // file it wrote, a file dropped on the window (main.js reports those through ui.grantPath).
@@ -33,7 +30,7 @@ function build(ui) {
     // lock
     status: () => core.status(),
     strength: (pw) => core.strength(pw),
-    setupPassword: async (pw) => { const r = await core.setupPassword(pw); if (r.ok !== false) { DB.setMeta(state.db, 'setup_done', '1'); core.saveRemember && 0; } return r; },
+    setupPassword: async (pw) => { const r = await core.setupPassword(pw); if (r.ok !== false) { DB.setMeta(state.db, 'setup_done', '1'); } return r; },
     unlock: (pw, remember) => core.unlock(pw, remember),
     recover: (key, pw) => core.recover(key, pw),
     changePassword: (o, n, rec) => core.changePassword(o, n, rec),
@@ -135,7 +132,7 @@ function build(ui) {
     backupPlaceDefault: () => B.placeDefault(),
     backupPlaceMove: async (id) => { const dir = await ui.pickFolder(B.defaultDir()); if (!dir) return { ok: false, cancelled: true }; const t = B.testPlace(dir); if (!t.ok) return t; return B.placeChange(id, { path: dir }); },
     backupPlaceChange: (id, patch) => B.placeChange(id, { name: String((patch && patch.name) || '').trim().slice(0, 80) || 'Backup location' }), backupPlaceRemove: (id) => B.placeRemove(id),
-    backupPlaceFiles: (id) => { const p = B.places().find((x) => x.id === id); return p ? B.listIn(p.path).map(({ full, ...r }) => ({ ...r, full })) : []; },
+    backupPlaceFiles: (id) => { const p = B.places().find((x) => x.id === id); return p ? B.listIn(p.path) : []; },
     backupSchedule: async (s) => B.scheduleSet({ freq: s && s.freq === 'weekly' ? 'weekly' : 'daily', time: /^([01]\d|2[0-3]):[0-5]\d$/.test(String((s && s.time) || '')) ? s.time : '21:00', onClose: !!(s && s.onClose) }),
     backupSaveCopy: async () => { const f = await ui.saveFile({ defaultPath: `Komanda_Backup_${new Date().toISOString().slice(0, 10)}.komanda`, filters: [{ name: 'EF Komanda backup', extensions: ['komanda'] }] }); if (!f) return { ok: false, cancelled: true }; return B.saveCopy(f); },
     backupPick: async () => { const f = await ui.pickFile({ filters: [{ name: 'EF Komanda backup', extensions: ['komanda'] }] }); return f ? { ok: true, file: grant(f) } : { ok: false, cancelled: true }; },

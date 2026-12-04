@@ -2,8 +2,7 @@
 const C = require('./crypto');
 const DBm = require('./db');
 const core = require('./core');
-const DAY = 86400000;   // one day in milliseconds
-const { state } = core;
+const { state, DAY } = core;
 const db = () => state.db;
 const now = () => new Date().toISOString();
 const uid = C.uuid;
@@ -517,7 +516,7 @@ function contactRemove(id) { run('DELETE FROM location_contacts WHERE id=?', id)
 // ---------- plain questions (all offline) ----------
 function ask(text) {
   const t = String(text || '').trim().toLowerCase().replace(/[?]/g, '');
-  const P = peopleAll(); const used = [];
+  const P = peopleAll();
   let m;
   if ((m = t.match(/^(?:who|which people) worked (?:as an? )?(.+?) on (.+)$/))) {
     const proj = projectsAll().find((p) => t.includes(p.name.toLowerCase()));

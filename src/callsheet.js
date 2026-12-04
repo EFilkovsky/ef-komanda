@@ -42,7 +42,8 @@ function get(pid, date) {
   return { ...fresh, newPeople: [] };
 }
 function save(pid, date, data) {
-  const { saved, ...rest } = data; for (const k of ['cast', 'crew']) rest[k] = (rest[k] || []).map(({ pick, ...x }) => x); run('INSERT INTO callsheets(production_id,date,data,updated) VALUES(?,?,?,?) ON CONFLICT(production_id,date) DO UPDATE SET data=excluded.data, updated=excluded.updated', pid, date, JSON.stringify({ ...rest, seeded: true }), new Date().toISOString());
+  const rest = { ...data }; delete rest.saved; delete rest.newPeople;   // both are worked out on reading, never stored
+  for (const k of ['cast', 'crew']) rest[k] = (rest[k] || []).map(({ pick, ...x }) => x); run('INSERT INTO callsheets(production_id,date,data,updated) VALUES(?,?,?,?) ON CONFLICT(production_id,date) DO UPDATE SET data=excluded.data, updated=excluded.updated', pid, date, JSON.stringify({ ...rest, seeded: true }), new Date().toISOString());
   D.dayAdd(pid, date, 'Call sheet'); return { ok: true };
 }
 function days(pid, known) {
@@ -50,7 +51,7 @@ function days(pid, known) {
   const made = new Set(q('SELECT date FROM callsheets WHERE production_id=?', pid).map((r) => r.date));
   return P.dayRows.map((r, i) => ({ date: r.date, n: i + 1, made: made.has(r.date) }));
 }
-function copy(pid, from, to) { const d = get(pid, from); d.times = { ...d.times }; return save(pid, to, d); }
+function copy(pid, from, to) { return save(pid, to, get(pid, from)); }
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nice = (iso) => { const [y, m, dd] = iso.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }); };
@@ -86,8 +87,6 @@ ${sec('Notes', d.notes ? `<div class="note">${esc(d.notes)}</div>` : '')}
 <div class="foot"><span>${esc(P.name)} \u00b7 ${esc(date)}</span><span>Made with EF Komanda \u00b7 eyalf.com</span></div></div>`;
   return `<html><head><meta charset="utf-8"><style>${css}</style></head><body>${body}</body></html>`;
 }
-module.exports = { get, save, days, copy, html };
-
 // Filled in for you: sunrise, sunset, weather and the closest ER. Needs the internet.
 const UA = { 'User-Agent': 'EFKomanda/' + require('../package.json').version + ' (+https://www.eyalf.com)' };
 const jget = async (u, init = {}) => { const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(12000), ...init }); if (!r.ok) throw new Error('lookup ' + r.status); return r.json(); };
@@ -112,5 +111,4 @@ async function lookup(pid, date, data) {
     return Object.keys(auto).length ? { ok: true, auto } : { ok: false, error: 'Nothing came back. Try again in a minute.' };
   } catch (e) { return { ok: false, error: 'Could not look that up. Check your internet.' }; }
 }
-module.exports.lookup = lookup;
-module.exports.missing = missing;
+module.exports = { get, save, days, copy, html, lookup, missing };

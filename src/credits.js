@@ -191,7 +191,6 @@ function creditsHtml(prodId, kind) {
   const r = rollGet(prodId);
   return `<html><head><meta charset="utf-8"><style>body{background:#000;color:#fff;font:14pt Georgia,serif;text-align:center;padding:30px}.c{page-break-inside:avoid;margin:28px 0}h2{font-size:12pt;letter-spacing:.2em;text-transform:uppercase;color:#bbb}h1{font-size:30pt}p{margin:3px 0}</style></head><body>${r.cards.filter((c) => c.include).map((c) => `<div class="c">${c.type === 'title' ? '' : `<h2>${esc(c.title)}</h2>`}${rollCardText(prodId, c, r.roles).map((l) => l.big ? `<h1>${esc(l.big)}</h1>` : `<p>${esc(l.line || ((l.role ? l.role + '  ' : '') + l.name))}</p>`).join('')}</div>`).join('')}</body></html>`;
 }
-function creditsAdd(prodId, { personId, historyId, group, title }) { return { ok: true }; }
 
 // Flat list of credit lines for the picture, the player and editor files.
 function flat(prodId) {

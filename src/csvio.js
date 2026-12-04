@@ -12,7 +12,7 @@ const cell = (v) => {
   if (RISKY.test(v)) v = "'" + v;
   return /["\,\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 };
-const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const { key } = require('./names');
 const writeCsv = (file, head, rows) => SW.writeAtomic(file, '\uFEFF' + [head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n');
 function table(file) { const t = /\.xlsx$/i.test(file) ? XL.read(file) : parseCSV(readText(file)); if (t.length < 2) return []; const h = t[0].map(key);
   return t.slice(1).map((r) => { const o = {}; h.forEach((k, i) => { o[k] = unguard((r[i] || '').trim()); }); return o; }); }
@@ -56,8 +56,6 @@ function projectsApply(rows) {
     added++; } });
   return { ok: true, added, skipped };
 }
-module.exports = { locationsTable, locationRows, locationsApply, projectsTable, projectRows, projectsApply };
-
 // One writer for every list: csv, xlsx or the HTML used for PDF.
 const htmlEsc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function writeTable(file, fmt, t) {
@@ -66,4 +64,4 @@ function writeTable(file, fmt, t) {
 function tableHtml(t) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:landscape;margin:12mm}body{font:11px Arial,sans-serif;color:#111}h1{font:20px Georgia,serif;margin:0 0 2px}p{margin:0 0 8px;color:#666}table{border-collapse:collapse;width:100%}th{text-align:left;background:#c8412b;color:#fff;padding:4px 6px}td{padding:4px 6px;border-bottom:1px solid #ddd}tr:nth-child(even) td{background:#f6f3ef}.f{margin-top:10px;color:#888;font-size:10px}</style></head><body><h1>EF Komanda: ${htmlEsc(t.title)}</h1><p>${t.rows.length} ${t.rows.length === 1 ? 'row' : 'rows'}  ·  ${new Date().toLocaleDateString('en-US')}</p><table><thead><tr>${t.head.map((x) => `<th>${htmlEsc(x)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((r) => `<tr>${r.map((c) => `<td>${htmlEsc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table><div class="f">Made with EF Komanda, free from eyalf.com</div></body></html>`;
 }
-module.exports.writeTable = writeTable; module.exports.tableHtml = tableHtml;
+module.exports = { locationsTable, locationRows, locationsApply, projectsTable, projectRows, projectsApply, writeTable, tableHtml, dateCell };
