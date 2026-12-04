@@ -8,6 +8,12 @@ const DAY = 86400000;   // one day in milliseconds
 const COMMON = ['password','12345678','123456789','qwertyuiop','iloveyou','11111111','password1','abc12345','letmein1','welcome1','admin123','qwerty123','1q2w3e4r','00000000','football','baseball','komanda1'];
 const state = { dir: null, db: null, file: null, dk: null, cache: new Map(), skipped: false, platform: null, fails: 0 };
 
+// Undo, Redo and Restore replace the book file under the app. Anything held in memory about
+// the old file registers here, and is dropped when that happens.
+const swapHooks = [];
+const onSwap = (fn) => { swapHooks.push(fn); };
+const bookSwapped = () => { for (const fn of swapHooks) { try { fn(); } catch { /* rebuilt on next use */ } } };
+
 function init(dir, platform) {
   state.platform = platform || {};
   const o = D.open(D.dataDir(dir));
@@ -174,4 +180,4 @@ function allPrivOf(kind) {
   return state.db.prepare('SELECT owner, enc FROM priv WHERE kind=?').all(kind).map((r) => { try { return { owner: r.owner, v: C.openJSON(state.dk, r.enc) }; } catch { return null; } }).filter(Boolean);
 }
 
-module.exports = { state, init, strength, status, hasPassword, setupPassword, unlock, recover, changePassword, newRecoveryKeyFor, lock, lockKeepRemember, skipPassword, saveRemember, tryRemember, getProfile, setProfile, getPriv, setPriv, delPriv, allPrivOf, needKey, loadCache };
+module.exports = { onSwap, bookSwapped, state, init, strength, status, hasPassword, setupPassword, unlock, recover, changePassword, newRecoveryKeyFor, lock, lockKeepRemember, skipPassword, saveRemember, tryRemember, getProfile, setProfile, getPriv, setPriv, delPriv, allPrivOf, needKey, loadCache };

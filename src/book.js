@@ -19,7 +19,7 @@ const bump = () => { writes++; };
 // read-only one that did match kept a stale Undo alive. An explicit list cannot drift that way:
 // a name missing from it is treated as a write, which is the safe direction.
 const READS = new Set([
-  'status', 'strength', 'about', 'ask', 'duplicates', 'creditsFlat', 'otherApps', 'addressSuggest', 'home', 'geoAll', 'mapStatus', 'mapTestProxy', 'placePick', 'mapRoute',
+  'status', 'strength', 'about', 'ask', 'duplicates', 'creditsFlat', 'otherApps', 'addressSuggest', 'home', 'geoAll', 'geoSave', 'mapStatus', 'mapTestProxy', 'placePick', 'mapRoute',
   'peopleAll', 'personGet', 'personUsage', 'peopleSimple', 'photoGet', 'archiveCounts', 'archivedCount',
   'projectsAll', 'projectGet', 'projectCosts', 'locationsAll', 'locationGet', 'listsGet', 'bookStats',
   'imdbList', 'imdbText', 'rollGet', 'rollText', 'rollCardText', 'imdbTitle',
@@ -77,6 +77,10 @@ function redoInfo() { return redo && redo.writes === writes && fs.existsSync(red
 function swap(target, word) {
   if (B.busy()) return { ok: false, error: `A backup is running right now. Try ${word} again in a moment.` };
   let here = null; try { here = snapshot(); } catch { here = null; }
+  // Settings and saved map look-ups are saved without cancelling Undo, so Undo must not take
+  // them back either. Read them now and write them into the book that is swapped in.
+  let keep = [];
+  try { keep = state.db.prepare("SELECT k, v FROM meta WHERE k LIKE 'ui\\_%' ESCAPE '\\' OR k IN ('theme', 'geo_cache')").all(); } catch { keep = []; }
   if (!fs.existsSync(target.file)) return { ok: false, error: `That safety copy is no longer there, so ${word} is not possible. Open a safety copy from Backups instead.` };
   try { state.db.pragma('wal_checkpoint(TRUNCATE)'); } catch { /* ignore */ }
   // Same rename-into-place as a restore: never leave the book half written.
@@ -88,10 +92,11 @@ function swap(target, word) {
     fs.renameSync(tmp, state.file);
   } catch (e) {
     try { fs.unlinkSync(tmp); } catch { /* none */ }
-    const back = D.open(state.dir); state.db = back.db; if (state.dk) core.loadCache();
+    const back = D.open(state.dir); state.db = back.db; if (state.dk) core.loadCache(); core.bookSwapped();
     return { ok: false, error: `${word[0].toUpperCase()}${word.slice(1)} could not be finished, so nothing was changed. ` + e.message };
   }
-  const o = D.open(state.dir); state.db = o.db; if (state.dk) core.loadCache();
+  const o = D.open(state.dir); state.db = o.db; if (state.dk) core.loadCache(); core.bookSwapped();
+  try { const put = state.db.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)'); state.db.transaction(() => { for (const r of keep) put.run(r.k, r.v); })(); } catch { /* the book is back either way */ }
   writes++;
   return { ok: true, label: target.label, here };
 }

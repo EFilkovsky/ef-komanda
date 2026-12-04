@@ -287,10 +287,10 @@ function restoreApply(file, secret, isRecovery) {
     fs.renameSync(tmp, state.file);
   } catch (e) {
     try { fs.unlinkSync(tmp); } catch { /* none */ }
-    const back = D.open(state.dir); state.db = back.db; core.loadCache();  // the old book is still there
+    const back = D.open(state.dir); state.db = back.db; core.loadCache(); core.bookSwapped();  // the old book is still there
     throw new Error('The restore could not be finished, so nothing was changed. ' + e.message);
   }
-  const o = D.open(state.dir); state.db = o.db; state.dk = dk; core.loadCache();
+  const o = D.open(state.dir); state.db = o.db; state.dk = dk; core.loadCache(); core.bookSwapped();
   return { ok: true, safety: safe };
 }
 

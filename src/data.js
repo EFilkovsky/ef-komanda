@@ -32,6 +32,7 @@ function jobsOf(pid) { return q('SELECT id,dept,position FROM jobs WHERE person_
 // to run it three times: once directly, once from reload(), once from listsGet(). Hold the
 // result against the book's change counter, which a trigger moves on any write.
 let peopleCache = null;
+core.onSwap(() => { peopleCache = null; });
 function peopleAll(opts = {}) {
   const archived = !!opts.archived;
   const stamp = `${archived}|${!!state.dk}|${DBm.bookRev(state.db)}`;

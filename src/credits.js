@@ -28,6 +28,7 @@ const RULES = [
 let mapCache = null;
 const mapAll = () => (mapCache ||= new Map(D.q('SELECT dept, position, imdb FROM job_map').map((r) => [`${r.dept}\u0000${r.position}`, r.imdb])));
 const mapReload = () => { mapCache = null; };
+core.onSwap(mapReload);
 function mapJob(dept, position) {
   const user = mapAll().get(`${dept || ''}\u0000${position || ''}`);
   if (user) return { cat: user, check: false };
