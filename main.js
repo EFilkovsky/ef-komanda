@@ -64,7 +64,7 @@ const ui = {
     } finally { if (!w.isDestroyed()) w.destroy(); try { fs.unlinkSync(tmp); } catch { /* gone */ } }
   },
   quit: () => app.quit(),
-  relaunch: () => { quitting = true; app.relaunch(); app.exit(0); },
+  relaunch: () => { quitting = true; closeBook(); app.relaunch(); app.exit(0); },
   zoomGet: () => (win ? win.webContents.getZoomFactor() : 1),
   zoomSet: (f) => { f = Math.min(2, Math.max(0.6, Number(f) || 1)); if (win) win.webContents.setZoomFactor(f); saveState(); return { ok: true, zoom: f }; },
   fullscreen: (on) => { if (win) win.setFullScreen(on == null ? !win.isFullScreen() : !!on); return { ok: true }; },
@@ -106,7 +106,16 @@ const ui = {
     } catch (e) { return { ok: false, error: 'Could not check. ' + (e.message || 'No connection.') }; }
     finally { updateState.checking = false; }
   },
-  updateNow: () => { if (updater && updateState.ready) { quitting = true; updater.quitAndInstall(false, true); } return { ok: true }; },
+  updateNow: async () => {
+    if (!(updater && updateState.ready)) return { ok: true };
+    quitting = true;
+    // The same backup a normal close takes, then let go of the book before the installer runs.
+    try { const sch = B.schedule(); if (sch.onClose && B.places().length) await Promise.race([B.runNow({ force: false, reason: 'close' }), new Promise((r) => setTimeout(r, CLOSE_BACKUP_MS))]); }
+    catch (e) { logLine('backup before update: ' + e.message); }
+    closeBook();
+    updater.quitAndInstall(false, true);
+    return { ok: true };
+  },
   // If the other app is already running, bring its window to the front. Otherwise start it.
   openApp: (p) => new Promise((resolve) => {
     const start = () => shell.openPath(p).then((e) => resolve({ ok: !e, error: e }));
@@ -166,6 +175,9 @@ function logLine(text) {
   } catch { /* a machine that cannot write its own log is past helping here */ }
 }
 function loadState() { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; } }
+// Fold the journal back into the one file and let go of it, so a copy of ef-tools.db alone is always complete.
+function closeBook() { try { const db = core.state.db; if (db) { db.pragma('wal_checkpoint(TRUNCATE)'); db.close(); core.state.db = null; } } catch (e) { logLine('close: ' + e.message); } }
+const CLOSE_BACKUP_MS = 20000;   // how long a backup on the way out may take before we leave anyway
 let saveTimer = null;
 function saveState() {
   clearTimeout(saveTimer); saveTimer = setTimeout(() => {
@@ -202,7 +214,7 @@ function startUpdates() {
     updater.on('update-downloaded', (i) => { updateState.ready = true; updateState.version = i.version; send('update-ready', i.version);
       notify('EF Komanda ' + i.version + ' is ready', 'It installs the next time you restart Komanda. Nothing restarts on its own.',
         () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } }); });
-    updater.on('error', () => { /* offline or no new version: stay quiet */ });
+    updater.on('error', (e) => logLine('update: ' + ((e && e.message) || e)));   // quiet on screen, but written down
     const check = () => { if (!core.state.db || (api && api.prefGet('update_off'))) return; updater.checkForUpdates().catch(() => {}); };
     setTimeout(check, 20000); setInterval(check, 6 * 3600 * 1000); powerMonitor.on('resume', () => setTimeout(check, 15000));
   } catch { /* updater not available */ }
@@ -295,17 +307,26 @@ async function createWindow() {
 // assigns the id from the package manifest, and overriding it would break notifications,
 // taskbar pinning and the Start tile all at once. So set it only when we are not in a package.
 if (!process.windowsStore) { try { app.setAppUserModelId('com.eyalf.komanda'); } catch { /* not Windows */ } }
+const logCrash = (what, err) => logLine(what + ' ' + ((err && (err.stack || err.message)) || String(err)));
+process.on('unhandledRejection', (reason) => logCrash('unhandledRejection', reason));
 if (headless) {
+  // No window and nobody watching: write it down and leave with a failure code.
+  process.on('uncaughtException', (err) => { logCrash('uncaughtException', err); app.exit(1); });
   app.whenReady().then(async () => {
     let failed = null;
-    try { initCore(); await B.runNow({ force: false, reason: 'schedule' }); }
-    catch (e) { failed = e; logLine('scheduled backup failed: ' + e.message); }
+    try {
+      initCore();
+      const r = await B.runNow({ force: false, reason: 'schedule' });
+      // runNow reports a failed place without throwing; that is still a failed backup.
+      if (r && r.ok === false && B.places().length) throw new Error(r.error || ((r.results || []).find((x) => x.error) || {}).error || 'The backup did not finish.');
+    } catch (e) { failed = e; logLine('scheduled backup failed: ' + e.message); }
     // A scheduled backup runs with no window, so a failure used to reach nobody but a log file.
     if (failed) {
       notify('EF Komanda could not back up', (failed.message || 'The backup did not finish.') + ' Open Komanda and check your backup location.');
       await new Promise((r) => setTimeout(r, 4000));   // let Windows collect it before we go
     }
-    app.exit(0);
+    closeBook();
+    app.exit(failed ? 1 : 0);   // Task Scheduler shows this as the task's last result
   });
 } else {
   // app.quit() does not stop the rest of this file running. Without the exit, a second instance
@@ -317,7 +338,6 @@ if (headless) {
   // rolled back, and a live window lets them save and close properly rather than lose
   // what is on screen.
   let toldAboutCrash = false;
-  const logCrash = (what, err) => logLine(what + ' ' + ((err && (err.stack || err.message)) || String(err)));
   process.on('uncaughtException', (err) => {
     logCrash('uncaughtException', err);
     if (toldAboutCrash) return;                 // one dialog, not one per repeat
@@ -329,8 +349,6 @@ if (headless) {
         + 'send the file komanda.log from Settings, This computer.');
     } catch { /* no window yet */ }
   });
-  process.on('unhandledRejection', (reason) => logCrash('unhandledRejection', reason));
-
   if (!app.requestSingleInstanceLock()) app.exit(0);
   app.on('second-instance', (_e, argv) => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); const a = argAction(argv); if (a) send(...a); } });
   app.whenReady().then(async () => {
@@ -359,7 +377,12 @@ if (headless) {
     // where it can be tested without Electron. Here only the caller is checked.
     const dispatch = makeDispatch(api, logLine);
     ipcMain.handle('api', (ev, name, args) => (fromApp(ev) ? dispatch(name, args) : { ok: false, error: 'Not allowed.', code: 'NOT_ALLOWED' }));
-    createWindow(); startUpdates(); B.sweepTemp();
+    createWindow().catch((e) => {
+      logLine('window: ' + (e.stack || e.message));
+      dialog.showErrorBox('EF Komanda', 'Komanda could not open its window. Reinstalling usually fixes this.');
+      app.exit(1);
+    });
+    startUpdates(); B.sweepTemp();
     if (process.platform === 'win32') app.setUserTasks([{ program: platform.exePath, arguments: '--new-person', iconPath: process.execPath, iconIndex: 0, title: 'Add a person', description: 'Open EF Komanda and add a person' }]);
   });
   app.on('before-quit', (e) => {
@@ -369,9 +392,13 @@ if (headless) {
       e.preventDefault();
       // Quit regardless after 20s. Without the race, a backup that never settles leaves the app
       // impossible to close from its own UI.
-      const stop = new Promise((r) => setTimeout(r, 20000));
-      Promise.race([B.runNow({ force: false, reason: 'close' }).catch(() => {}), stop]).finally(() => app.quit());
+      const stop = new Promise((r) => setTimeout(r, CLOSE_BACKUP_MS));
+      const run = B.runNow({ force: false, reason: 'close' })
+        .then((r) => { if (r && r.ok === false) logLine('backup on close failed: ' + (r.error || JSON.stringify(r.results || []))); })
+        .catch((e) => logLine('backup on close failed: ' + e.message));
+      Promise.race([run, stop]).finally(() => app.quit());
     }
   });
   app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', closeBook);
 }
