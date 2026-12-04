@@ -12,15 +12,37 @@ notes are encrypted with your password.
 
 ## What leaves your computer, and when
 
-**Address lookup.** On the Locations screen, looking up an address or drawing a
-map sends that address, or map coordinates, to EF Komanda's map service, which
-passes it to Google Maps and returns the answer. Nothing identifying you goes
-with it: no name, no account, no device id. Results are cached so the same
-address is not looked up twice.
+**Address and map lookups.** Looking up an address, drawing a map or measuring
+a route sends that address, or those map coordinates, to EF Komanda's map
+service, which passes them to Google Maps and returns the answer. This happens
+when you type an address into a location, and by itself when the Locations
+screen opens: addresses that are not on the map yet are looked up one at a
+time.
 
-You can switch this off completely in Settings, Maps. Komanda then falls back
-to OpenStreetMap, or to no map at all. Addresses you have already saved keep
-working.
+Each request carries a random number that was made once on your computer. It
+is used only to limit how many lookups one copy of the app can make, and it is
+not linked to your name or to your book. The service also sees your IP address,
+as any website does. The service keeps the answer for an address (the address
+and its map position, nothing else) for 29 days, so that the same address is
+not looked up twice. It does not store which copy of the app asked for it.
+
+Komanda keeps each answer in your own book as well. A map position that came
+from Google is kept for 29 days and is then looked up again when it is next
+needed.
+
+You can switch Google maps off in Settings, Maps. Lookups then go to free
+services built on OpenStreetMap instead: Photon (photon.komoot.io) for
+addresses, and OpenStreetMap for the map pictures. The same services are used
+whenever the map service cannot be reached.
+
+**Call sheet lookup.** Sunrise, sunset, weather and the nearest hospital on a
+call sheet are filled in from the shoot location: the first time a location is
+on the sheet, and whenever you press the button. The location's address (or
+its name, when it has no address) goes to Nominatim (OpenStreetMap). The map
+position that comes back goes to Open-Meteo, with the shoot date, and to the
+Overpass service.
+
+People's names, phone numbers, pay and notes are never part of any lookup.
 
 **Update checks.** Komanda asks GitHub whether a newer version exists. That
 request carries nothing about you or your data. It can be turned off in
@@ -35,8 +57,9 @@ The Microsoft Store version is updated by the Store, not by Komanda.
 ## What is never collected
 
 No analytics, no crash reporting, no usage statistics, no advertising
-identifiers, no contact list uploads, and no profile of you anywhere. There is
-no server holding your data, because there is no server.
+identifiers, no contact list uploads, and no profile of you anywhere. No
+server holds your book. The only server EF Komanda runs is the map service
+described above.
 
 ## Children
 

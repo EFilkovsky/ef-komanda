@@ -5,7 +5,9 @@ locations in one place, build a call sheet for any shoot day, send it out, and
 make an end credits roll. Part of the EF tools line at [eyalf.com](https://www.eyalf.com).
 
 Windows. Your data stays on your computer in one file, which the other EF apps
-share. There is no account and no server.
+share. There is no account, and no server holds your book. Addresses, maps and
+call sheet weather are looked up on the internet; [PRIVACY.md](PRIVACY.md) says
+exactly what is sent.
 
 ## Getting it
 

@@ -47,10 +47,12 @@ the GitHub account and the SignPath account.
 
 ## Privacy
 
-EF Komanda keeps your data on your own computer and sends nothing anywhere. The
-one exception is address lookup on the Locations screen, which goes through a
-map service and can be turned off in Settings, Maps. There is no account, no
-telemetry and no tracking.
+EF Komanda keeps your data on your own computer. There is no account, no
+telemetry and no tracking. The app does use the internet for a few lookups:
+addresses and maps, the sunrise, weather and nearest hospital on a call sheet,
+and the check for a new version. These send an address or a map position and a
+random install number, never anyone's name, phone number, pay or notes.
+[PRIVACY.md](PRIVACY.md) lists each one and the service it goes to.
 
 ## Reporting a problem
 

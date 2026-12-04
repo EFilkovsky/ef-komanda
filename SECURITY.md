@@ -21,14 +21,16 @@ that ships with it.
 ## What EF Komanda does with your data
 
 Everything lives in one file on your own computer, shared with the other EF
-tools. There is no account and no server. Pay and private notes are encrypted
+tools. There is no account, and no server holds your book. Pay and private notes are encrypted
 with your password; the key is wrapped with that password and with a recovery
 key, and neither is stored anywhere.
 
-The one thing that leaves the computer is address lookup on the Locations
-screen, which goes through the map service to Google Maps and carries nothing
-identifying you. It can be turned off in Settings, Maps. See
-[PRIVACY.md](PRIVACY.md).
+What leaves the computer is address and map lookups (through EF Komanda's map
+service to Google Maps, or to OpenStreetMap services when Google maps are
+off), the call sheet's sunrise, weather and hospital lookup, the check for a
+new version, and email you send. Lookups carry an address and a random install
+number, never a name, a phone number, pay or notes. See
+[PRIVACY.md](PRIVACY.md) for exactly what goes where.
 
 ## Known limits, by design
 
