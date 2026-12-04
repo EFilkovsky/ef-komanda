@@ -207,12 +207,42 @@ function argAction(argv) {
   const a = argv.slice(1); if (a.includes('--new-person')) return ['new-person']; const f = a.find((x) => /\.komanda$/i.test(x) && fs.existsSync(x)); if (f) return ['open-backup', f]; return null;
 }
 
+// Launching Electron, opening the book and reading it takes a moment, and until the main
+// window can paint there is nothing on screen at all, so a double-click looks ignored.
+// This only appears if that wait actually runs long: on a quick machine the main window
+// is up before the timer fires and nobody ever sees it, which is better than a flash.
+let splash = null, splashTimer = null;
+function openSplash() {
+  if (process.argv.includes('--hidden-start')) return;   // started with Windows: stay out of the way
+  splashTimer = setTimeout(() => {
+    splashTimer = null;
+    if (!win || win.isDestroyed() || win.isVisible()) return;
+    try {
+      splash = new BrowserWindow({ width: 300, height: 190, frame: false, resizable: false, movable: false,
+        center: true, show: true, skipTaskbar: true, alwaysOnTop: true, backgroundColor: '#09090a',
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } });
+      splash.loadFile(path.join(__dirname, 'renderer', 'splash.html'));
+      // If the main window never arrives, this must not be left on screen on its own.
+      setTimeout(closeSplash, 30000);
+    } catch { splash = null; }
+  }, 600);
+}
+function closeSplash() {
+  if (splashTimer) { clearTimeout(splashTimer); splashTimer = null; }
+  if (splash && !splash.isDestroyed()) { try { splash.close(); } catch { /* already gone */ } }
+  splash = null;
+}
+
 async function createWindow() {
   const st = loadState(); const pl = placeFor(st);
   win = new BrowserWindow({ ...pl, show: false, minWidth: 980, minHeight: 640, backgroundColor: '#09090a', title: 'EF Komanda',
     icon: path.join(__dirname, 'assets', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true } });
   buildMenu(); if (st.max) win.maximize();
-  win.once('ready-to-show', () => { if (!process.argv.includes('--hidden-start')) win.show(); else win.showInactive(); });
+  openSplash();
+  win.once('ready-to-show', () => { closeSplash(); if (!process.argv.includes('--hidden-start')) win.show(); else win.showInactive(); });
+  // Whatever goes wrong, the splash does not outlive the thing it was waiting for.
+  win.once('closed', closeSplash);
+  win.webContents.once('did-fail-load', closeSplash);
   for (const e of ['resize', 'move', 'maximize', 'unmaximize']) win.on(e, saveState);
   win.on('close', () => { clearTimeout(saveTimer); try { if (!win.isDestroyed()) fs.writeFileSync(stateFile(), JSON.stringify({ bounds: win.isMaximized() || win.isFullScreen() ? (st.bounds || win.getNormalBounds()) : win.getBounds(), max: win.isMaximized(), zoom: win.webContents.getZoomFactor() })); } catch { /* ignore */ } });
   win.on('enter-full-screen', () => send('fullscreen', true)); win.on('leave-full-screen', () => send('fullscreen', false));
