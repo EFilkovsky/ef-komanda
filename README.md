@@ -18,11 +18,31 @@ exactly what is sent.
 
 ## Building it yourself
 
+You need Windows 10 or 11, Node 20 and npm. (The tests also run on Linux and macOS.)
+
 ```
 npm ci
 npm test
+```
+
+To run the app while working on it:
+
+```
+npx electron-builder install-app-deps
+npx electron .
+```
+
+The first of those two builds the database module for Electron. After it,
+`npm test` fails until `npm rebuild better-sqlite3` builds it for Node again.
+
+To build an installer into `dist/`:
+
+```
 npx electron-builder --win
 ```
+
+`npm run test:ui` opens the real screens in a headless browser. It needs
+Playwright; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Released installers are built only by GitHub Actions from a tag on this
 repository, never on anyone's own machine. See
