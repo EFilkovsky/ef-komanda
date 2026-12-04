@@ -243,15 +243,35 @@ function listRemove(name, value) { const c = DBm.getJSON(state.db, 'user_lists',
 // Addresses are looked up on the internet, so each one is looked up once and kept. The
 // cache is keyed on the address as typed, so correcting a typo looks the new one up.
 const GEO_KEY = 'geo_cache';
-const geoAll = () => DBm.getJSON(state.db, GEO_KEY, {});
+// Where a point came from decides how long it may be kept. Google allows its coordinates to
+// be kept for 30 days and no longer (the place id may be kept for good); points from
+// OpenStreetMap have no such limit. A point saved by an older version has no src: it is
+// Google's if it carries a place id, because only Google answers come with one.
+const GOOGLE_KEEP = 29 * DAY;
+const geoFromGoogle = (g) => !!g && (g.src === 'google' || (!g.src && !!g.placeId));
+const geoFresh = (g, t) => !geoFromGoogle(g) || (Date.parse(g.at) || 0) > t - GOOGLE_KEEP;
+const geoRaw = () => DBm.getJSON(state.db, GEO_KEY, {});
+// What the screens get. Google points past their date are left out, so the next visit to the
+// map looks them up again, and every point says where it came from.
+function geoAll() {
+  const t = Date.now(); const out = {};
+  for (const [k, g] of Object.entries(geoRaw())) {
+    if (g && !geoFresh(g, t)) continue;
+    out[k] = g ? { ...g, src: geoFromGoogle(g) ? 'google' : 'osm' } : g;
+  }
+  return out;
+}
 function geoSave(addr, pt) {
   const k = String(addr || '').trim().toLowerCase();
   if (!k) return { ok: false };
-  const c = geoAll();
+  const c = geoRaw(); const t = Date.now();
+  // Google points past their date are deleted here, not only hidden.
+  for (const [old, g] of Object.entries(c)) if (g && !geoFresh(g, t)) delete c[old];
   // Keep it from growing without limit: oldest out first, and far more than any one book needs.
   const keys = Object.keys(c);
   if (keys.length > 2000 && !c[k]) for (const old of keys.slice(0, 200)) delete c[old];
-  c[k] = pt && pt.lat != null ? { lat: pt.lat, lon: pt.lon, exact: !!pt.exact, placeId: pt.placeId || '', at: now() } : null;
+  const google = !!pt && (pt.source === 'google' || pt.google === true || !!pt.placeId);
+  c[k] = pt && pt.lat != null ? { lat: pt.lat, lon: pt.lon, exact: !!pt.exact, placeId: pt.placeId || (c[k] && c[k].placeId) || '', src: google ? 'google' : 'osm', at: now() } : null;
   DBm.setJSON(state.db, GEO_KEY, c);
   return { ok: true };
 }
