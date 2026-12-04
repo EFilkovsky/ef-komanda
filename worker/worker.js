@@ -283,6 +283,8 @@ const MAP_HTML = `<!doctype html>
   let map = null, markers = [], info = null, ready = false;
   const queue = [];
 
+  // '*' because the app's page is a local file, which has no origin that could be named here.
+  // What is sent is only "ready", "moved" and the id of a clicked pin.
   function tell(type, data) { parent.postMessage({ source: 'komanda-map', type, ...data }, '*'); }
 
   async function start() {
@@ -298,6 +300,11 @@ const MAP_HTML = `<!doctype html>
         fullscreenControl: false,
         colorScheme: 'DARK',
       });
+      // Tell the app when the person moves the map themselves, so it stops re-centring it.
+      // Only a drag or the mouse wheel counts: zoom_changed and center_changed also fire when
+      // the app itself moves the map.
+      map.addListener('dragstart', () => tell('moved'));
+      el.addEventListener('wheel', () => tell('moved'), { passive: true });
       ready = true;
       tell('ready');
       while (queue.length) handle(queue.shift());
@@ -347,7 +354,8 @@ const MAP_HTML = `<!doctype html>
     else if (m.type === 'note') say(m.text);
   }
 
-  addEventListener('message', (e) => { const d = e.data; if (d && d.source === 'komanda-app') handle(d); });
+  // Only the window this page is framed in may give it orders.
+  addEventListener('message', (e) => { const d = e.data; if (e.source === parent && d && d.source === 'komanda-app') handle(d); });
 
   // Google's own loader. Written out rather than script-tagged so the key is not in the
   // markup twice, and so a missing key fails with a message instead of a blank square.
