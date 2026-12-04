@@ -3,6 +3,10 @@
 // largest and sits top left, the least important bottom right.
 async function pageHome() {
   const H = await api('home');
+  // The backup line and the greeting are not part of status(); ask the two places that know.
+  const bo = (await api('backupOverview')) || {}; const me = (await api('profileGet')) || {};
+  const bplaces = bo.places || [];
+  const backup = { ok: bplaces.length > 0 && !!bo.lastAny && !bplaces.some((p) => p.color === 'red'), when: bo.lastAny ? 'Last copy saved ' + new Date(bo.lastAny).toLocaleString() : '' };
   const page = h('div', { class: 'page home' });
   // Open Create Call Sheet on this project and this day. The page keeps "the day I was on" per project.
   const openSheet = (pid, date) => { if (date) localStorage.setItem('cs_date_' + pid, date); go('mkcs', pid); };
@@ -75,12 +79,11 @@ async function pageHome() {
         h('i', {}, h('u', { style: { width: Math.round((x.n / top) * 100) + '%' } })), h('em', {}, String(x.n))))) : null);
 
   // ---- the quiet reassurances, bottom right
-  const st = K.status || {};
   const line = (ok, title, sub) => h('div', { class: 'safe' + (ok ? '' : ' no') }, h('span', {}, ok ? '✓' : '!'),
     h('div', {}, h('div', { class: 'st' }, title), h('div', { class: 'hint' }, sub)));
   const safeCard = card('SAFE AND SOUND', ['Backups', () => go('backups')],
-    line(!!st.backupOk, st.backupOk ? 'Your book is backed up' : 'No backup yet',
-      st.backupOk ? (st.backupWhen || 'Checked after writing') : 'A copy somewhere else is the one thing that cannot be undone later'),
+    line(backup.ok, backup.ok ? 'Your book is backed up' : bplaces.length ? 'Your backup needs a look' : 'No backup yet',
+      backup.ok ? backup.when : bplaces.length ? (backup.when || 'No copy has been saved there yet') : 'A copy somewhere else is the one thing that cannot be undone later'),
     line(H.unlocked, H.unlocked ? 'Private half unlocked' : 'Private half locked',
       H.unlocked ? 'Pay, addresses and notes are readable while you work' : 'Unlock to see pay, addresses and notes'),
     h('div', { class: 'sub2' }, h('div', { class: 'hint' }, 'THIS MONTH'),
@@ -94,7 +97,7 @@ async function pageHome() {
 
   page.replaceChildren(
     h('div', { class: 'hhead' },
-      h('h1', {}, `${partOfDay()}, ${(st.name || '').split(' ')[0] || 'Eyal'}`),
+      h('h1', {}, partOfDay() + (String(me.first || '').trim() ? ', ' + String(me.first).trim() : '')),
       h('div', { style: { flex: 1 } }),
       h('button', { class: 'go', onClick: () => go('mkcs') }, '+ New call sheet'),
       h('button', { class: 'ob2', onClick: () => go('person', 'new') }, '+ Add person'),
