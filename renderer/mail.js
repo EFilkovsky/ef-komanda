@@ -109,7 +109,7 @@ async function profileTab(sec) {
   const hintP = h('div', { class: 'hint', style: { margin: '6px 0' } }, ...provHint());
   const res = h('div', { class: 'hint', style: { marginTop: '6px' } });
   const test = h('button', { class: 'ob2', onClick: async () => { res.textContent = 'Sending a test to your email...'; const r = await api('mailTest', { ...S, user: S.user || P.email, pass: pass.value || undefined }, P.email); res.textContent = r.ok ? 'It worked. Check your inbox.' : r.error; res.style.color = r.ok ? '#6fcf97' : '#ee6a52'; } }, 'Send me a test');
-  const sendbox = sec('Send from my own email', 'Optional. Komanda signs in to your email with an app password and sends for you. Nothing goes through our servers, because Komanda has none.',
+  const sendbox = sec('Send from my own email', 'Optional. Komanda signs in to your email with an app password and sends for you. Your email goes through your own email company and nowhere else.',
     h('div', { class: 'pfrow' }, h('label', { class: 'pf', style: { width: '48%' } }, h('span', { class: 'hint' }, 'Email company'), provider), h('label', { class: 'pf', style: { width: '48%' } }, h('span', { class: 'hint' }, 'Sign-in email (if not the same as My email)'), h('input', { value: S.user || '', placeholder: P.email || '', onInput: (e) => sm({ user: e.target.value }) }))),
     other, h('label', { class: 'pf' }, h('span', { class: 'hint' }, 'App password'), pwField(pass, { width: '260px' })), hintP, h('div', { class: 'btns', style: { marginTop: '8px' } }, test,
       S.hasPass ? h('button', { class: 'ob2 danger', onClick: async () => {

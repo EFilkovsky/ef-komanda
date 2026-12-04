@@ -294,9 +294,11 @@ async function pageSettings(tab0) {   // tab0 lets the File menu's About item la
 
         sec('Safety and privacy', 'What keeps a book full of other people\u2019s phone numbers out of trouble.',
           grp('Your data stays yours', [
-            'Everything is in one file on your computer. Nothing is uploaded, and EF Komanda has no server to upload it to.',
-            'No account, no sign-in, no telemetry, no adverts, nothing counting what you do.',
-            'The only time anything leaves your PC is when you ask: looking up an address, the weather or the nearest hospital, checking for an update, or sending an email you wrote. Each is a button you press.',
+            'Everything is in one file on your computer. Your book is never uploaded: there is no account, and no server that holds it.',
+            'No sign-in, no telemetry, no adverts, nothing tracking what you do.',
+            'A few things are looked up on the internet for you, without a button: an address you type (to suggest it and to put it on the map), the map pictures, and, on a call sheet, sunrise, weather and the nearest hospital for the shoot location.',
+            'What goes out for a lookup is the address (or the location’s name when it has no address) and the shoot date, with a random install number that lets the map service limit heavy use. People’s names, phone numbers, pay and notes are never sent.',
+            'Komanda also checks for a new version in the background (This computer has the switch), and sends an email only when you press Send.',
           ]),
           grp('The private half of the book', [
             'Pay rates, addresses, union status and personal notes are encrypted with AES-256-GCM and unlocked by your password.',

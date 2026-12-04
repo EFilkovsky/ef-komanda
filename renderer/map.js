@@ -1,6 +1,6 @@
 // A small slippy map. No library: a grid of OpenStreetMap tiles, drag to pan, wheel to zoom.
-// Tiles are only fetched once the person asks for a map, because this app otherwise keeps a
-// location's address on their own computer.
+// Tiles are fetched whenever a map is on screen. The Locations page shows one as soon as it
+// opens; About (Settings) says so in plain words.
 const TILE = 256;
 const lon2x = (lon, z) => ((lon + 180) / 360) * Math.pow(2, z);
 const lat2y = (lat, z) => {

@@ -16,7 +16,11 @@ async function pagePlaces() {
   let geo = await api('geoAll');
   let cur = null, mapEl = null;
   const key = (l) => addrOf(l).trim().toLowerCase();
-  const pinsFor = () => rows().map((l) => { const g = geo[key(l)]; return g && g.lat != null
+  // A point found with Google may only be drawn on the Google map. On the OpenStreetMap
+  // fallback it is left out and looked up again (fillIn), this time from OpenStreetMap.
+  const onOsm = () => !!(mapEl && mapEl.dataset.fallback);
+  const googleOnly = (g) => !!g && g.src === 'google' && onOsm();
+  const pinsFor = () => rows().map((l) => { const g = geo[key(l)]; return g && g.lat != null && !googleOnly(g)
     ? { id: l.id, lat: g.lat, lon: g.lon, label: l.name, sub: l.address, selected: l.id === cur } : null; }).filter(Boolean);
 
   const status = h('span', { class: 'hint' });
@@ -36,7 +40,7 @@ async function pagePlaces() {
     setKids(detail,
       h('div', { class: 'mdh' }, h('b', {}, l.name), h('span', { class: 'hint' }, [l.type, l.lastUsed ? 'last used ' + fdate(l.lastUsed) : ''].filter(Boolean).join(' \u00b7 ')),
         h('span', { style: { flex: 1 } }),
-        g ? h('button', { class: 'ob2 sm', title: 'Open this spot in your browser map', onClick: () => api('openUrl', `https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lon}#map=17/${g.lat}/${g.lon}`) }, 'Directions') : null,
+        g ? h('button', { class: 'ob2 sm', title: 'Open this spot in your browser map', onClick: () => api('openUrl', g.src === 'google' ? `https://www.google.com/maps/search/?api=1&query=${g.lat},${g.lon}` : `https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lon}#map=17/${g.lat}/${g.lon}`) }, 'Directions') : null,
         h('button', { class: 'ob2 sm', onClick: () => go('place', l.id) }, 'Open')),
       h('div', { class: 'mdg' }, bit('Address', addrOf(l)), bit('Who to call', l.contactText),
         copyBit('Phone', c0.phone, 'tel:' + String(c0.phone || '').replace(/[^\d+]/g, '')),
@@ -71,7 +75,7 @@ async function pagePlaces() {
     // looked up and the map sat empty.
     for (let i = 0; i < 40 && !page.isConnected; i++) await new Promise((r) => setTimeout(r, 50));
     if (!page.isConnected) return;
-    const todo = all.filter((l) => addrOf(l) && !(key(l) in geo));
+    const todo = all.filter((l) => addrOf(l) && (!(key(l) in geo) || googleOnly(geo[key(l)])));
     if (!todo.length) { status.textContent = ''; return; }
     for (let i = 0; i < todo.length; i++) {
       if (!page.isConnected) return;
@@ -79,7 +83,7 @@ async function pagePlaces() {
       const l = todo[i];
       const pt = await api('geocode', addrOf(l));
       if (!page.isConnected) return;
-      geo[key(l)] = pt ? { lat: pt.lat, lon: pt.lon, exact: !!pt.exact } : null;
+      geo[key(l)] = pt ? { lat: pt.lat, lon: pt.lon, exact: !!pt.exact, src: pt.source === 'google' ? 'google' : 'osm' } : null;
       // Only remember a real answer. A lookup that failed because the service was busy must not
       // be written down as "there is no such address", or the pin never appears again.
       if (pt) await api('geoSave', addrOf(l), pt);
@@ -102,8 +106,9 @@ async function pagePlaces() {
 
   cur = rows().length ? rows()[0].id : null;
   lv.setCurrent(cur);
-  mapEl = await mapView({ pins: pinsFor(), height: 300, fill: true, onMoved: () => { moved = true; },
+  mapEl = await mapView({ pins: [], height: 300, fill: true, onMoved: () => { moved = true; },
     onPick: (id) => { cur = id; lv.setCurrent(id); refreshMap(); } });
+  mapEl.setPins(pinsFor());   // set once it is known which map this is
   setTimeout(() => { if (!moved) mapEl.fitAll(); }, 60);
 
   const withGeo = () => Object.values(geo).filter(Boolean).length;
@@ -227,6 +232,12 @@ async function pagePlace(id) {
     if (!pt) { pt = await api('geocode', a); if (pt) await api('geoSave', a, pt); }
     if (lastLooked !== a) return;
     if (!pt || pt.lat == null) { mapNote.textContent = 'The map could not find that address yet.'; return; }
+    // A point found with Google is only drawn on the Google map.
+    if (pt.src === 'google' || pt.source === 'google') {
+      const ms = await api('mapStatus');
+      if (lastLooked !== a) return;
+      if (!ms || !ms.mapUrl || ms.usingFallback) { if (eMap) eMap.setPins([]); mapNote.textContent = 'This address was found with Google Maps, which cannot be reached right now, so its pin is not drawn here.'; return; }
+    }
     mapNote.textContent = pt.exact === false ? 'Only the street was found, not the building number. Check the pin.' : '';
     const pins = [{ id: 'here', lat: pt.lat, lon: pt.lon, label: inputs.name && inputs.name.value, selected: true }];
     if (!eMap) { eMap = await mapView({ pins, zoom: 16, fill: true }); mapBox.replaceChildren(eMap); }

@@ -109,7 +109,7 @@ async function pageMakeSheet(pidArg) {
 
   const panes = {
     times: () => h('div', {}, h('div', { class: 'tgrid' }, CS_TIMES.map(([k, l]) => field(l, timeBox(S.data.times, k)))),
-      h('div', { class: 'filled' }, h('b', {}, 'Filled in for you'), helpDot('Filled in for you', 'Sunrise, sunset, weather and the nearest hospital come from the shoot location and the date. Call the hospital to check it has an ER before you print. When you press the button, the address and date go to free map and weather sites on the internet.'),
+      h('div', { class: 'filled' }, h('b', {}, 'Filled in for you'), helpDot('Filled in for you', 'Sunrise, sunset, weather and the nearest hospital come from the shoot location and the date. Call the hospital to check it has an ER before you print. The first time a location is on the sheet, and whenever you press the button, the address and date go to map and weather sites on the internet.'),
         h('div', { class: 'tgrid' }, [['sunrise', 'Sunrise'], ['sunset', 'Sunset']].map(([k, l]) => field(l, timeBox(S.data.auto, k))), [['weather', 'Weather'], ['er', 'Nearest hospital']].map(([k, l]) => field(l, input(S.data.auto, k, 'Type it, or fill it for me')))),
         fillButton('Fill these in for me'))),
     locs: () => h('div', {}, h('div', { class: 'hint' }, 'Pick from your Locations list, or type a new one.'), dl('dlloc', locs.map((l) => l.name)),
