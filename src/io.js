@@ -198,8 +198,10 @@ function findDuplicates() {
 function notSame(a, b) { const [x, y] = [a, b].sort(); D.run('INSERT OR IGNORE INTO not_same(a,b) VALUES(?,?)', x, y); return { ok: true }; }
 // pick: { mi, email, phone, street, city, state, zip, first, last } each 'keep' or 'drop' (which card's value wins)
 function merge(keepId, dropId, pick = {}) {
+  let done = false;
   D.tx(() => {
-    const keep = D.personGet(keepId), drop = D.personGet(dropId); if (!keep || !drop) return;
+    // The same card twice would end with that card deleted.
+    const keep = D.personGet(keepId), drop = D.personGet(dropId); if (!keep || !drop || keepId === dropId) return;
     const jobs = keep.jobs.slice(); const jobIdMap = {};
     for (const j of drop.jobs) { const ex = jobs.find((x) => sameJob(x, j)); if (ex) jobIdMap[j.id] = ex.id; else jobs.push({ dept: j.dept, position: j.position, _from: j.id }); }
     const w = (f, a, b) => (pick[f] === 'drop' ? (b || a) : (a || b));
@@ -224,8 +226,9 @@ function merge(keepId, dropId, pick = {}) {
     if (!keep.has_photo && drop.has_photo) D.run('UPDATE people SET photo=(SELECT photo FROM people WHERE id=?) WHERE id=?', dropId, keepId);
     D.run('DELETE FROM jobs WHERE person_id=?', dropId); D.run('DELETE FROM people WHERE id=?', dropId);
     D.run('DELETE FROM priv WHERE owner=? AND kind=?', dropId, 'profile');
+    done = true;
   });
-  return { ok: true };
+  return done ? { ok: true } : { ok: false, error: 'Those two cards cannot be merged: one of them is no longer in the book, or they are the same card.' };
 }
 function remap(o, map) { const r = {}; for (const [k, v] of Object.entries(o || {})) r[map[k] || k] = v; return r; }
 

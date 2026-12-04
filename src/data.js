@@ -135,7 +135,7 @@ function personSave(p, baseChange) {
       run('INSERT INTO people(id,name,first,mi,last,credit_name,phone,email,created) VALUES(?,?,?,?,?,?,?,?,?)', id, p.name, nm.first, nm.mi, nm.last, p.creditName || '', p.phone || '', p.email || '', now());
     } else {
       const cur = one('SELECT change_no FROM people WHERE id=?', id);
-      if (baseChange != null && cur && cur.change_no > baseChange) return { conflict: true, theirs: personGet(id) };
+      if (baseChange != null && cur && cur.change_no > baseChange) return { ok: false, conflict: true, error: 'Someone changed this person while you were editing.', theirs: personGet(id) };
       run('UPDATE people SET name=?, first=?, mi=?, last=?, credit_name=COALESCE(?, credit_name), phone=?, email=?, change_no=change_no+1 WHERE id=?', p.name, nm.first, nm.mi, nm.last, p.creditName, p.phone || '', p.email || '', id);
     }
     if (Array.isArray(p.jobs)) {
