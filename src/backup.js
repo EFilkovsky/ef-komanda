@@ -43,9 +43,10 @@ function sweepTemp() {
   const dir = os.tmpdir();
   try {
     for (const f of fs.readdirSync(dir)) {
-      if (!/^komanda-(snap|prev|pdf|print)-/.test(f)) continue;
+      if (!/^komanda-(snap|prev|pdf|print|mail)-/.test(f)) continue;
       const full = path.join(dir, f);
-      try { if (Date.now() - fs.statSync(full).mtimeMs > 36e5) fs.unlinkSync(full); } catch { /* in use */ }
+      // komanda-mail-* is a folder holding a call sheet with names and phone numbers.
+      try { if (Date.now() - fs.statSync(full).mtimeMs > 36e5) fs.rmSync(full, { recursive: true, force: true }); } catch { /* in use */ }
     }
   } catch { /* no temp dir */ }
 }
@@ -155,15 +156,17 @@ async function doRun({ force = true, reason = 'now' } = {}) {
   const want = C.sha256(buf);
   const name = `Komanda_Backup_${stamp()}.komanda`; const results = [];
   for (const p of pl) {
+    let tmp = null;
     try {
       fs.mkdirSync(p.path, { recursive: true });
-      const tmp = path.join(p.path, `${name}.${process.pid}.part`); fs.writeFileSync(tmp, buf);
+      tmp = path.join(p.path, `${name}.${process.pid}.part`); fs.writeFileSync(tmp, buf);
       // Hash the file back in chunks. Reading it whole meant a third full copy of the book in
       // memory at once, and photos live in the database, so a big book is hundreds of megabytes.
       if (hashFile(tmp) !== want) throw new Error('The copy did not match.');
       fs.renameSync(tmp, path.join(p.path, name)); prune(p.path);
       st[p.id] = { ok: true, ts: new Date().toISOString(), file: name, misses: 0 }; results.push({ id: p.id, ok: true });
     } catch (e) {
+      if (tmp) { try { fs.unlinkSync(tmp); } catch { /* never written */ } }
       const prev = st[p.id] || {}; st[p.id] = { ...prev, ok: false, error: e.message, lastTry: new Date().toISOString(), misses: (prev.misses || 0) + 1 };
       results.push({ id: p.id, ok: false, error: e.message });
     }
