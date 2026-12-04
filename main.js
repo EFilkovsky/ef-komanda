@@ -6,6 +6,7 @@ const os = require('os');
 const core = require('./src/core');
 const B = require('./src/backup');
 const { build } = require('./src/api');
+const { makeDispatch } = require('./src/dispatch');
 
 const headless = process.argv.includes('--backup');
 // Microsoft Store (MSIX) installs live in a locked WindowsApps folder whose path changes with each
@@ -272,7 +273,14 @@ async function createWindow() {
     if (t.length) Menu.buildFromTemplate(t).popup({ window: win });
   });
   win.webContents.setWindowOpenHandler(({ url }) => { ui.openUrl(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); ui.openUrl(url); } });
+  // The app is one page and never navigates. Refuse every navigation; web links go to the browser.
+  win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); if (!String(url).startsWith('file:')) ui.openUrl(url); });
+  win.on('closed', () => { win = null; });
+  // Electron grants every permission request unless told otherwise. The app's own page keeps
+  // what it uses (the clipboard); the remote map frame, and anything else, gets nothing.
+  const ownPage = (url) => String(url || '').startsWith('file://');
+  win.webContents.session.setPermissionRequestHandler((_wc, _permission, done, details) => done(ownPage(details && details.requestingUrl)));
+  win.webContents.session.setPermissionCheckHandler((_wc, _permission, origin) => ownPage(origin));
   await win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   if (st.zoom) win.webContents.setZoomFactor(st.zoom);
   const first = argAction(process.argv); if (first) win.webContents.once('did-finish-load', () => setTimeout(() => send(...first), 1500));
@@ -320,7 +328,7 @@ if (headless) {
   process.on('unhandledRejection', (reason) => logCrash('unhandledRejection', reason));
 
   if (!app.requestSingleInstanceLock()) app.exit(0);
-  app.on('second-instance', (_e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); const a = argAction(argv); if (a) send(...a); } });
+  app.on('second-instance', (_e, argv) => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); const a = argAction(argv); if (a) send(...a); } });
   app.whenReady().then(async () => {
     try { initCore(); } catch (e) {
       logLine('start-up: ' + (e.stack || e.message));
@@ -331,9 +339,11 @@ if (headless) {
     // one-way send rather than the usual invoke: startDrag must run while the mouse is
     // still held down, and a round trip can outlast the gesture.
     let dragIcon = null;
+    // Only the top frame of our own window may call in. The map is a remote page in a sub-frame.
+    const fromApp = (e) => !!win && !win.isDestroyed() && e.sender === win.webContents && !!e.senderFrame && e.senderFrame.parent === null;
     ipcMain.on('dragout', (e, file) => {
       try {
-        if (!file || typeof file !== 'string' || !fs.existsSync(file)) return;
+        if (!fromApp(e) || !file || typeof file !== 'string' || !fs.existsSync(file)) return;
         if (!dragIcon) {
           const i = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
           dragIcon = i.isEmpty() ? i : i.resize({ width: 32, height: 32 });
@@ -341,10 +351,10 @@ if (headless) {
         e.sender.startDrag({ file, icon: dragIcon });
       } catch { /* the drag simply does not start */ }
     });
-    ipcMain.handle('api', async (_e, name, args) => {
-      try { if (!Object.prototype.hasOwnProperty.call(api, name) || typeof api[name] !== 'function') throw new Error('Unknown action'); return await api[name](...(args || [])); }
-      catch (e) { return { ok: false, error: e.code === 'LOCKED' ? 'Unlock first.' : e.message, code: e.code }; }
-    });
+    // What a call may be, and what comes back when it fails, is decided in src/dispatch.js,
+    // where it can be tested without Electron. Here only the caller is checked.
+    const dispatch = makeDispatch(api, logLine);
+    ipcMain.handle('api', (ev, name, args) => (fromApp(ev) ? dispatch(name, args) : { ok: false, error: 'Not allowed.', code: 'NOT_ALLOWED' }));
     createWindow(); startUpdates(); B.sweepTemp();
     if (process.platform === 'win32') app.setUserTasks([{ program: platform.exePath, arguments: '--new-person', iconPath: process.execPath, iconIndex: 0, title: 'Add a person', description: 'Open EF Komanda and add a person' }]);
   });
