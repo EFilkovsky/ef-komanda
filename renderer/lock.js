@@ -23,7 +23,9 @@ function showSetup(step = 0, ctx = {}) {
       h('div', { class: 'f' }, h('label', {}, 'Password'), pwField(p1)), m.el, h('div', { class: 'f' }, h('label', {}, 'Password again'), pwField(p2)), e,
       h('div', { class: 'note' }, 'There is no server, so nobody can reset this for you. The next step gives you a recovery key.'),
       h('div', { class: 'btns' }, h('button', { class: 'go', onClick: go }, 'Next'),
-        h('a', { class: 'lnk', onClick: async () => { if (await confirmBox('Skip the password?', 'Names, phones and emails still work. Pay, private notes and locked backups need a password. You can make one later in Settings.', 'Skip for now', 'Go back')) { await api('skipPassword'); start(); } } }, 'Skip for now')));
+        h('a', { class: 'lnk', onClick: async () => { if (await confirmBox('Skip the password?', 'Names, phones and emails still work. Pay, private notes and locked backups need a password. You can make one later in Settings.', 'Skip for now', 'Go back')) { await api('skipPassword'); start(); } } }, 'Skip for now')),
+      // Someone with a backup and a new or emptied book should not have to set a password first.
+      h('div', { class: 'hint', style: { marginTop: '14px' } }, 'Had a book before? ', h('a', { onClick: () => restoreFlow() }, 'Open a backup file'), ' to bring it back.'));
     p2.addEventListener('keydown', (ev) => ev.key === 'Enter' && go());
   } else if (step === 1) {
     const ck = h('input', { type: 'checkbox' }); const go = h('button', { class: 'go', disabled: true, onClick: () => showSetup(2) }, 'Next'); ck.onchange = () => (go.disabled = !ck.checked);

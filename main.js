@@ -28,6 +28,29 @@ function locateBook(e) {
     try { core.init(null, platform); return; } catch (x) { if (x.code !== 'BOOK_MISSING') throw x; e = x; }
   }
 }
+// A damaged book must not lock people out of their own backups: Restore lives inside the app.
+// Offer to move the file aside (renamed, never deleted), start an empty book and go straight to
+// "Open a backup file".
+function setDamagedBookAside(err) {
+  const damaged = /^SQLITE_(NOTADB|CORRUPT)/.test(String((err && err.code) || '')) || /not a database|malformed|corrupt/i.test(String((err && err.message) || ''));
+  if (!damaged) return false;
+  let dir;
+  try { dir = require('./src/db').dataDir(process.env.EF_TOOLS_DIR || null); } catch { return false; }
+  const file = path.join(dir, 'ef-tools.db');
+  if (!fs.existsSync(file)) return false;
+  const r = dialog.showMessageBoxSync({ type: 'error', title: 'EF Komanda', message: 'Your EF book could not be opened.',
+    detail: 'The file looks damaged:\n' + file + '\n\nKomanda can set this file aside (it is renamed, never deleted), start an empty book, and take you straight to "Open a backup file" so you can bring your book back.',
+    buttons: ['Set it aside and open a backup', 'Quit'], defaultId: 0, cancelId: 1, noLink: true });
+  if (r !== 0) return false;
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  try {
+    for (const x of ['', '-wal', '-shm']) { if (fs.existsSync(file + x)) fs.renameSync(file + x, path.join(dir, 'ef-tools.damaged-' + stamp + '.db' + x)); }
+    initCore();
+    startAction = ['open-backup'];
+    logLine('start-up: damaged book set aside as ef-tools.damaged-' + stamp + '.db');
+    return true;
+  } catch (e) { logLine('set aside: ' + (e.stack || e.message)); return false; }
+}
 function initCore() {
   platform.safe = safeStorage.isEncryptionAvailable() ? { encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) } : null;
   try { core.init(process.env.EF_TOOLS_DIR || null, platform); }
@@ -365,10 +388,13 @@ if (headless) {
   if (!app.requestSingleInstanceLock()) app.exit(0);
   app.on('second-instance', (_e, argv) => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); act(argAction(argv)); } });
   app.whenReady().then(async () => {
-    try { initCore(); } catch (e) {
+    let opened = false;
+    try { initCore(); opened = true; } catch (e) {
       logLine('start-up: ' + (e.stack || e.message));
-      dialog.showErrorBox('EF Komanda', e.code === 'APP_TOO_OLD' ? 'The shared data is newer than this app. Please update EF Komanda.' : 'EF Komanda could not open its data. ' + e.message); app.quit(); return;
+      if (!headless && setDamagedBookAside(e)) opened = true;
+      else dialog.showErrorBox('EF Komanda', e.code === 'APP_TOO_OLD' ? 'The shared data is newer than this app. Please update EF Komanda.' : 'EF Komanda could not open its data. ' + e.message);
     }
+    if (!opened) { app.quit(); return; }
     api = build(ui);
     // Dragging a finished file out to the desktop, or into an email. This has to be a
     // one-way send rather than the usual invoke: startDrag must run while the mouse is
