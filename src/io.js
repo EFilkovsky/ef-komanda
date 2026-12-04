@@ -42,12 +42,15 @@ function fromObj(o) {
   return { name, first, mi, last, phone: pick(o, ['phone', 'mobile', 'cell', 'phonenumber', 'tel']), email: pick(o, ['email', 'emailaddress', 'mail']),
     dept, position, street: pick(o, ['street', 'streetaddress', 'address', 'address1']), city: pick(o, ['city']), state: pick(o, ['state']), zip: pick(o, ['zip', 'zipcode', 'postalcode']) };
 }
+// Reading a card back: split on a ; that has no backslash in front of it, then undo the escapes.
+const vUn = (s) => String(s || '').replace(/\\([\\,;nN])/g, (_, c) => (c === 'n' || c === 'N' ? ' ' : c));
+const vSplit = (v) => { const out = ['']; for (let i = 0; i < v.length; i++) { if (v[i] === '\\' && i + 1 < v.length) { out[out.length - 1] += v[i] + v[i + 1]; i++; } else if (v[i] === ';') out.push(''); else out[out.length - 1] += v[i]; } return out.map(vUn); };
 function parseVCard(text) {
   const out = []; for (const block of text.split(/BEGIN:VCARD/i).slice(1)) {
     const o = {}; const unfold = block.replace(/\r?\n[ \t]/g, '');
     for (const line of unfold.split(/\r?\n/)) { const m = line.match(/^([A-Za-z]+)[^:]*:(.*)$/); if (!m) continue; const k = m[1].toUpperCase(), v = m[2].trim();
-      if (k === 'FN') o.name = v; else if (k === 'N') { const p = v.split(';'); o.last = p[0] || ''; o.first = p[1] || ''; o.mi = (p[2] || '').slice(0, 1); } else if (k === 'TEL' && !o.phone) o.phone = v; else if (k === 'EMAIL' && !o.email) o.email = v; else if (k === 'TITLE') o.position = v; else if (k === 'ORG') o.dept = v.replace(/;/g, ' ');
-      else if (k === 'ADR') { const p = v.split(';'); o.street = p[2] || ''; o.city = p[3] || ''; o.state = p[4] || ''; o.zip = p[5] || ''; } }
+      if (k === 'FN') o.name = vUn(v); else if (k === 'N') { const p = vSplit(v); o.last = p[0] || ''; o.first = p[1] || ''; o.mi = (p[2] || '').slice(0, 1); } else if (k === 'TEL' && !o.phone) o.phone = v; else if (k === 'EMAIL' && !o.email) o.email = v; else if (k === 'TITLE') o.position = vUn(v); else if (k === 'ORG') o.dept = vSplit(v).filter(Boolean).join(' ');
+      else if (k === 'ADR') { const p = vSplit(v); o.street = p[2] || ''; o.city = p[3] || ''; o.state = p[4] || ''; o.zip = p[5] || ''; } }
     if (o.name) out.push(fromObj(o)); }
   return out;
 }
@@ -155,10 +158,12 @@ function peopleTable(ids) {
   const rows = exportRows(ids); const head = ['First name', 'MI', 'Last name', 'Phone', 'Email', 'Department', 'Job', 'Street', 'City', 'State', 'ZIP', 'Last project'];
   return { title: 'People', head, rows: rows.map((p) => [p.first, p.mi, p.last, p.phone, p.email, [...new Set(p.jobs.map((j) => j.dept).filter(Boolean))].join('; '), p.jobs.map((j) => j.position).filter(Boolean).join('; '), p.street || '', p.city || '', p.state || '', p.zip || '', p.lastProject]) };
 }
+// vCard text: a backslash before \ , and ; and a line break written as \n (RFC 2426).
+const vEsc = (s) => String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
 function exportVCard(file, ids) {
   const rows = exportRows(ids); const out = rows.map((p) => { const j = p.jobs[0] || {};
-    return ['BEGIN:VCARD', 'VERSION:3.0', `FN:${p.name}`, `N:${p.last};${p.first};${p.mi};;`, p.phone && `TEL;TYPE=CELL:${p.phone}`, p.email && `EMAIL:${p.email}`, j.position && `TITLE:${j.position}`, j.dept && `ORG:${j.dept}`,
-      (p.street || p.city || p.state || p.zip) && `ADR;TYPE=HOME:;;${p.street || ''};${p.city || ''};${p.state || ''};${p.zip || ''};`, 'END:VCARD'].filter(Boolean).join('\r\n'); });
+    return ['BEGIN:VCARD', 'VERSION:3.0', `FN:${vEsc(p.name)}`, `N:${vEsc(p.last)};${vEsc(p.first)};${vEsc(p.mi)};;`, p.phone && `TEL;TYPE=CELL:${p.phone}`, p.email && `EMAIL:${p.email}`, j.position && `TITLE:${vEsc(j.position)}`, j.dept && `ORG:${vEsc(j.dept)}`,
+      (p.street || p.city || p.state || p.zip) && `ADR;TYPE=HOME:;;${vEsc(p.street)};${vEsc(p.city)};${vEsc(p.state)};${vEsc(p.zip)};`, 'END:VCARD'].filter(Boolean).join('\r\n'); });
   SW.writeAtomic(file, out.join('\r\n') + '\r\n'); return { ok: true, count: rows.length };
 }
 // Shared contacts file for the other EF apps. Holds no private details.
