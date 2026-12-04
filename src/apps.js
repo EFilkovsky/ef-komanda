@@ -12,7 +12,6 @@ function detect() {
     let found = null;
     for (const r of roots()) for (const f of a.folders) { const dir = path.join(r, f); if (!fs.existsSync(dir)) continue;
       for (const x of a.exes) { const p = path.join(dir, x); if (fs.existsSync(p)) { found = p; break; } }
-      if (!found) { try { const e = fs.readdirSync(dir).find((n) => /\.exe$/i.test(n) && !/unins/i.test(n)); if (e) found = path.join(dir, e); } catch { /* skip */ } }
       if (found) break; }
     return { id: a.id, name: a.name, note: a.note || '', found: !!found, path: found, page: a.page };
   });

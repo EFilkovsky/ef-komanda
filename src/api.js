@@ -196,7 +196,7 @@ function build(ui) {
     // apps and about
     otherApps: () => A.detect(),
     home: () => HOME.home(),
-    openApp: (p) => ui.openApp(p), openUrl: (u) => ui.openUrl(u),
+    openApp: (id) => { const a = A.detect().find((x) => x.id === id && x.found); return a ? ui.openApp(a.path) : { ok: false, error: 'That app is not on this PC.' }; }, openUrl: (u) => ui.openUrl(u),
     about: () => ({ version: DB.APP_VERSION, layout: DB.LAYOUT, file: state.file, dataDir: state.dir }),
     showData: () => ui.showItem(state.file),
     quit: () => ui.quit(),
