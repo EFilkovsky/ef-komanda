@@ -39,7 +39,7 @@ const MP = require('./src/mapsproxy');
 const ui = {
   pickFile: async (o) => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], ...o }); return r.canceled ? null : r.filePaths[0]; },
   pickFolder: async (def) => { const r = await dialog.showOpenDialog(win, { defaultPath: def && fs.existsSync(def) ? def : app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; },
-  saveFile: async (o) => { if (process.env.EF_TEST_SAVEDIR) return require("path").join(process.env.EF_TEST_SAVEDIR, require("path").basename(o.defaultPath)); const r = await dialog.showSaveDialog(win, o); return r.canceled ? null : r.filePath; },
+  saveFile: async (o) => { if (!app.isPackaged && process.env.EF_TEST_SAVEDIR) return path.join(process.env.EF_TEST_SAVEDIR, path.basename(o.defaultPath)); const r = await dialog.showSaveDialog(win, o); return r.canceled ? null : r.filePath; },
   openUrl: (u) => { if (/^https:\/\//.test(u)) shell.openExternal(u); return { ok: true }; },
   // shell.openExternal rejects when Windows has no handler for mailto:, which is common when
   // the default "mail app" is a browser. The caller needs to know, or the user is left looking
@@ -141,7 +141,10 @@ $h=$p.MainWindowHandle;if([W.U]::IsIconic($h)){[W.U]::ShowWindowAsync($h,9)|Out-
     const page = html.replace('</body>', '<div class="np" style="margin-top:20px"><button onclick="window.print()" style="font:15px sans-serif;padding:8px 18px">Print</button> <button onclick="window.close()" style="font:15px sans-serif;padding:8px 18px">Close</button></div><style>@media print{.np{display:none}}</style></body>');
     const tmp = path.join(os.tmpdir(), `komanda-print-${process.pid}-${Date.now()}.html`);
     fs.writeFileSync(tmp, page, 'utf8');
-    const w = new BrowserWindow({ width: 760, height: 560, parent: win, modal: true, autoHideMenuBar: true, title: title || 'Print', backgroundColor: '#ffffff' });
+    // Scripts stay on here: the Print and Close buttons added above are inline handlers.
+    const w = new BrowserWindow({ width: 760, height: 560, parent: win, modal: true, autoHideMenuBar: true, title: title || 'Print', backgroundColor: '#ffffff', webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', (e) => e.preventDefault());
     w.on('closed', () => { try { fs.unlinkSync(tmp); } catch { /* gone */ } });
     await w.loadFile(tmp); return { ok: true };
   },
