@@ -246,6 +246,9 @@ async function pageProject(id, tab0) {
     pubStats();
     if (!K.status.unlocked) return h('div', { class: 'note' }, 'Pay is private. Open Komanda with your password to see it.');
     const c = await api('projectCosts', id); const open = K.open || (K.open = new Set());
+    // The totals are redrawn only once nobody is in a pay box. Rebuilding the list under the
+    // cursor is what cut the next number off mid-typing.
+    const payRedraw = () => { const a = document.activeElement; if (a && box.contains(a) && a.matches('.payin, .paysel')) { setTimeout(payRedraw, 500); return; } if (tab === 'pay' && box.isConnected) draw(); };
     const bar = (pct) => h('div', { class: 'pct' }, h('span', {}, h('i', { style: { width: Math.min(100, pct) + '%' } })), h('em', {}, pct + '%'));
     const pctOf = (v) => (c.total ? Math.round((v / c.total) * 100) : 0);
     const tree = h('div', { class: 'tree card', style: { padding: 0 } }, h('div', { class: 'l3', style: { padding: '6px 10px', color: 'var(--mute)', fontSize: '11px', textTransform: 'uppercase' } }, h('span', { class: 'nm' }, 'Department  ›  Job  ›  Person'), h('span', { style: { width: '160px' } }, '% of total cost'), h('span', { class: 'amt' }, 'Cost')));
@@ -258,9 +261,15 @@ async function pageProject(id, tab0) {
           bindKind(rate, 'money');
           const kind = h('select', { class: 'paysel', title: 'How this is paid' },
             [['daily', '/day'], ['hourly', '/hour'], ['weekly', '/week'], ['flat', 'flat']].map(([v, t]) => h('option', { value: v, selected: x.payType === v ? true : null }, t)));
+          // Saved only when something actually changed.
+          const was = { amount: Number(x.rate) || 0, type: x.payType || 'daily' };
           const save = debounce(async () => {
-            await api('historyUpdate', x.historyId, { pay: { type: kind.value, amount: moneyVal(rate), kit: x.kit, food: x.food, dayLen: x.dayLen } });
-            draw();
+            const now = { amount: moneyVal(rate), type: kind.value };
+            if (now.amount === was.amount && now.type === was.type) return;
+            const r = await api('historyUpdate', x.historyId, { pay: { type: now.type, amount: now.amount, kit: x.kit, food: x.food, dayLen: x.dayLen } });
+            if (r && r.ok === false) return toast(r.error || 'That rate could not be saved.');
+            was.amount = now.amount; was.type = now.type;
+            payRedraw();
           }, 600);
           rate.addEventListener('blur', save); kind.addEventListener('change', save);
           tree.append(h('div', { class: 'l3' },
