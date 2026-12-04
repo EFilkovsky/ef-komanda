@@ -1,0 +1,20 @@
+# Once a month GitHub opens one pull request per group below with whatever has a newer
+# version. Electron is the one that matters most: a version line is only supported for a
+# few months, and after that it stops getting browser security fixes.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      app:
+        patterns: ['*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']

@@ -1,11 +1,10 @@
 # Builds the Windows installer on GitHub and attaches it to the release.
 name: Build Windows installer
 on:
+  # "Run workflow" on the Actions page builds a test installer from any branch.
   workflow_dispatch:
   push:
-    branches: [main]
-    # Without this the job never ran for a tag, so the release step below - which is
-    # gated on a tag - could never fire and no release ever got its installer attached.
+    # A tag builds and publishes. A push to main no longer builds an installer every time.
     tags: ['v*']
 jobs:
   build:
@@ -18,6 +17,8 @@ jobs:
         with:
           node-version: 20
       - run: npm ci
+      # Nothing is built, signed or published from code whose tests fail.
+      - run: npm test
       - run: npx electron-builder --win --publish never
       - uses: actions/upload-artifact@v7
         id: upload
@@ -59,6 +60,14 @@ jobs:
           Set-Content dist\latest.yml $yml -NoNewline
           Write-Host "signed $($exe.Name), latest.yml updated"
 
+      # The block map lets an installed copy download only what changed. It describes the
+      # unsigned file, so once signing has rewritten the installer it no longer fits: leave it
+      # out then, and updates are full downloads as before.
+      - name: Drop the block map of a re-signed installer
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: Remove-Item dist\*.blockmap -ErrorAction SilentlyContinue
+
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
@@ -68,4 +77,5 @@ jobs:
           name: ${{ github.ref_name }}
           files: |
             dist/*.exe
+            dist/*.blockmap
             dist/latest.yml

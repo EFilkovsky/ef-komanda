@@ -3,12 +3,21 @@
 name: Tests
 on:
   push:
-    branches-ignore: []
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]   # the app only ships for Windows; Linux stays because it is quick
+    runs-on: ${{ matrix.os }}
+    # The tests have never run on Windows before. Until the first green run there, a failure
+    # on Windows is shown but does not turn the whole run red. Then delete this line.
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -17,6 +26,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Map service tests
+        run: npm test
+        working-directory: server
       - run: npm run typecheck
         continue-on-error: true   # advisory while // @ts-check is still being added file by file
       - run: npm run lint
