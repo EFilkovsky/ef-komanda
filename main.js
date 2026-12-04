@@ -14,6 +14,7 @@ const headless = process.argv.includes('--backup');
 const storeExe = process.windowsStore && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'ef-komanda.exe') : null;
 const platform = { exePath: storeExe || process.execPath, safe: null, documentsDir: () => { try { return app.getPath('documents'); } catch { return null; } } };
 let win = null, api = null, quitting = false;
+let startAction = null;   // set when start-up itself decides what the page should do first
 
 // If the book is not where it was (a drive was unplugged, a folder was renamed), ask. Never start an empty book on our own.
 function locateBook(e) {
@@ -67,8 +68,10 @@ const ui = {
   zoomGet: () => (win ? win.webContents.getZoomFactor() : 1),
   zoomSet: (f) => { f = Math.min(2, Math.max(0.6, Number(f) || 1)); if (win) win.webContents.setZoomFactor(f); saveState(); return { ok: true, zoom: f }; },
   fullscreen: (on) => { if (win) win.setFullScreen(on == null ? !win.isFullScreen() : !!on); return { ok: true }; },
-  loginGet: () => ({ on: process.platform === 'win32' ? app.getLoginItemSettings().openAtLogin : false }),
-  loginSet: (on) => { app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden-start'] }); return { ok: true }; },
+  // Electron only reports the entry when asked with the same args it was saved with. A Store
+  // install cannot use this switch at all: its registry writes go to a private copy.
+  loginGet: () => ({ on: process.platform === 'win32' && !process.windowsStore ? app.getLoginItemSettings({ args: ['--hidden-start'] }).openAtLogin : false, store: !!process.windowsStore }),
+  loginSet: (on) => { if (process.windowsStore) return { ok: false, error: 'The Microsoft Store version cannot start with Windows yet.' }; app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden-start'] }); return { ok: true }; },
   recent: (f) => { try { app.addRecentDocument(f); } catch { /* not on this system */ } },
   documentsDir: () => { try { return app.getPath('documents'); } catch { return null; } },
   // Photon, the same service the address box already uses, so a location that autocompletes
@@ -185,7 +188,7 @@ function buildMenu() {
     { label: '&View', submenu: [{ label: 'Zoom &in', accelerator: 'CmdOrCtrl+=', click: () => ui.zoomSet(ui.zoomGet() + 0.1) }, { label: 'Zoom &out', accelerator: 'CmdOrCtrl+-', click: () => ui.zoomSet(ui.zoomGet() - 0.1) }, { label: '&Reset zoom', accelerator: 'CmdOrCtrl+0', click: () => ui.zoomSet(1) }, { type: 'separator' },
       { label: '&Full screen', accelerator: 'F11', click: () => ui.fullscreen() }, { label: 'Show or hide the &side bar', accelerator: 'CmdOrCtrl+B', click: () => send('toggle-side') }, { label: '&Command palette', accelerator: 'CmdOrCtrl+K', click: () => send('palette') }] },
     { label: '&Window', submenu: [{ role: 'minimize' }, { role: 'close', label: '&Close' }] },
-    { label: '&Help', submenu: [{ label: '&Keyboard shortcuts', accelerator: 'Shift+/', click: () => send('shortcuts') }, { label: '&What is new', click: () => send('whatsnew') }, { label: '&Check for updates...', click: () => send('check-updates') }, { label: '&Report a problem...', click: () => send('report') }, { type: 'separator' }, { label: '&About EF Komanda', click: () => send('about') }, { label: 'eyalf.com', click: () => ui.openUrl('https://www.eyalf.com') }] },
+    { label: '&Help', submenu: [{ label: '&Keyboard shortcuts', accelerator: 'Shift+/', registerAccelerator: false, click: () => send('shortcuts') }, { label: '&What is new', click: () => send('whatsnew') }, { label: '&Check for updates...', click: () => send('check-updates') }, { label: '&Report a problem...', click: () => send('report') }, { type: 'separator' }, { label: '&About EF Komanda', click: () => send('about') }, { label: 'eyalf.com', click: () => ui.openUrl('https://www.eyalf.com') }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(t));
 }
@@ -283,7 +286,8 @@ async function createWindow() {
   win.webContents.session.setPermissionCheckHandler((_wc, _permission, origin) => ownPage(origin));
   await win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   if (st.zoom) win.webContents.setZoomFactor(st.zoom);
-  const first = argAction(process.argv); if (first) win.webContents.once('did-finish-load', () => setTimeout(() => send(...first), 1500));
+  // loadFile has already waited for the page, so there is no later 'did-finish-load' to hook.
+  const first = startAction || argAction(process.argv); if (first) setTimeout(() => send(...first), 1500);
 }
 
 // Windows matches a notification to an app by this id. A normal install has none set, so
