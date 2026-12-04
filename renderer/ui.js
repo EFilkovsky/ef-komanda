@@ -41,7 +41,21 @@ function h(tag, props, ...kids) {
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
     if (k === 'class') el.className = v; else if (k === 'html') el.innerHTML = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k.startsWith('on')) {
+      const ev = k.slice(2).toLowerCase();
+      // A button whose handler goes away and does something slow is held down until it comes
+      // back. Double-clicking Import used to run the whole import twice. Buttons that look
+      // after their own state say so with data-guarded and are left alone.
+      if (ev === 'click' && tag === 'button') {
+        el.addEventListener('click', (e) => {
+          if (el.dataset.busy) return;
+          const out = v(e);
+          if (!out || typeof out.then !== 'function' || el.dataset.guarded) return out;
+          el.dataset.busy = '1'; el.disabled = true;
+          return out.finally(() => { delete el.dataset.busy; if (el.isConnected && !el.dataset.guarded) el.disabled = false; });
+        });
+      } else el.addEventListener(ev, v);
+    }
     else if (k === 'value') el.value = v; else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
     else if (v === true) el.setAttribute(k, ''); else el.setAttribute(k, v);
   }
@@ -330,6 +344,7 @@ setInterval(async () => { const g = K.guard; if (g && g.dirty() && document.body
 // dim save button until something changes
 function dirtyBar({ root, snap, save, btn }) {
   let base = snap(); const dirty = () => snap() !== base;
+  btn.dataset.guarded = '1';   // dirtyBar owns this button's enabled state
   const paint = () => { const d = dirty(); btn.disabled = !d; btn.classList.toggle('mute', !d); };
   // One save at a time. A new person has no id yet, so two saves running together both
   // insert and the book ends up with the same person twice: a fast double-click on Save
