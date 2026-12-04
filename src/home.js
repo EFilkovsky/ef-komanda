@@ -10,7 +10,9 @@ const D = require('./data');
 
 const q = (...a) => D.q(...a);
 const one = (...a) => D.one(...a);
-const today = () => new Date().toISOString().slice(0, 10);
+const pad2 = (n) => String(n).padStart(2, '0');
+// The date on the wall, not the date in Greenwich.
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
 
 // "2026-12-05" -> how many days from today. Dates are plain YYYY-MM-DD with no zone, so
 // they are compared as strings and differenced as UTC days; no clock arithmetic involved.
@@ -81,7 +83,7 @@ function needsYou(next) {
   add('nophone', (one(`SELECT COUNT(*) AS n FROM people WHERE COALESCE(archived,0)=0 AND TRIM(COALESCE(phone,''))=''`) || {}).n,
     '', ['people'], 'person has no phone number', 'people have no phone number');
   add('nosheet', q(`SELECT d.date FROM prod_days d JOIN productions p ON p.id=d.production_id
-                    WHERE COALESCE(p.archived,0)=0 AND d.date>=date('now') AND d.date<=date('now','+14 day')
+                    WHERE COALESCE(p.archived,0)=0 AND d.date>=date('now','localtime') AND d.date<=date('now','localtime','+14 day')
                       AND NOT EXISTS (SELECT 1 FROM callsheets c WHERE c.production_id=d.production_id AND c.date=d.date)`).length,
     '', ['mkcs'], 'shoot day in the next fortnight has no call sheet', 'shoot days in the next fortnight have no call sheet');
   return out;
@@ -106,8 +108,8 @@ const departments = () =>
      WHERE TRIM(COALESCE(dept,''))<>'' GROUP BY dept ORDER BY n DESC, dept LIMIT 6`);
 
 const thisMonth = () => ({
-  days: one(`SELECT COUNT(*) AS n FROM prod_days WHERE substr(date,1,7)=substr(date('now'),1,7)`).n,
-  added: one(`SELECT COUNT(*) AS n FROM people WHERE substr(COALESCE(created,''),1,7)=substr(date('now'),1,7)`).n,
+  days: one(`SELECT COUNT(*) AS n FROM prod_days WHERE substr(date,1,7)=substr(date('now','localtime'),1,7)`).n,
+  added: one(`SELECT COUNT(*) AS n FROM people WHERE substr(COALESCE(created,''),1,7)=substr(date('now','localtime'),1,7)`).n,
 });
 
 function home() {

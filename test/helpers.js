@@ -65,7 +65,7 @@ async function book() {
   await t.api.setupPassword(PW);
   return t.api;
 }
-const iso = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 const komandaFiles = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.komanda'));
 

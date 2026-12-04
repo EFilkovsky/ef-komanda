@@ -13,7 +13,7 @@ async function pageProjects() {
   const clear = clearBtn(() => !!q, () => { q = ''; search.value = ''; lv.redraw(); clear.sync(); });
   search.addEventListener('input', debounce(() => { q = search.value.toLowerCase().trim(); lv.redraw(); clear.sync(); }));
   const av = archiveView({ word: 'projects', listCall: 'projectsAll', archiveCall: 'projectArchive', countKey: 'projects', lv, setAll: (x) => { all = x; lv.redraw(); } });
-  const pub = () => { const days = all.reduce((a, p) => a + (p.days || 0), 0); const today = new Date().toISOString().slice(0, 10);
+  const pub = () => { const days = all.reduce((a, p) => a + (p.days || 0), 0); const today = isoDate(new Date());   // the local date; isoDate is in extras2.js
     const ahead = all.reduce((a, p) => a + (p.dates || []).filter((d) => d >= today).length, 0);
     topStats([[all.length, all.length === 1 ? 'project' : 'projects'], [days, days === 1 ? 'shoot day' : 'shoot days'],
       ...(ahead ? [[ahead, 'still to shoot']] : [])]); };
