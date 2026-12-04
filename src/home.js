@@ -4,6 +4,7 @@
 // Everything here is read from the book as it stands. Nothing is cached: the page is
 // cheap to build and a stale dashboard is worse than no dashboard.
 const core = require('./core');
+const DAY = 86400000;   // one day in milliseconds
 const { state } = core;
 const D = require('./data');
 
@@ -14,7 +15,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 // "2026-12-05" -> how many days from today. Dates are plain YYYY-MM-DD with no zone, so
 // they are compared as strings and differenced as UTC days; no clock arithmetic involved.
 const daysFrom = (d, from = today()) =>
-  Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000);
+  Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / DAY);
 
 function sheetFor(pid, date) {
   const r = one('SELECT data FROM callsheets WHERE production_id=? AND date=?', pid, date);

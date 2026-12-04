@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const C = require('./crypto');
 const D = require('./db');
+const DAY = 86400000;   // one day in milliseconds
 
 const COMMON = ['password','12345678','123456789','qwertyuiop','iloveyou','11111111','password1','abc12345','letmein1','welcome1','admin123','qwerty123','1q2w3e4r','00000000','football','baseball','komanda1'];
 const state = { dir: null, db: null, file: null, dk: null, cache: new Map(), skipped: false, platform: null, fails: 0 };
@@ -123,7 +124,7 @@ function skipPassword() { state.skipped = true; return { ok: true }; }
 const remFile = () => path.join(state.dir, 'komanda-remember.bin');
 function saveRemember(days) {
   const sp = state.platform.safe; if (!sp) return;
-  const ms = days === 'session' ? 0 : days === 'forever' ? 3650 * 864e5 : Number(days) * 864e5;
+  const ms = days === 'session' ? 0 : days === 'forever' ? 3650 * DAY : Number(days) * DAY;
   if (days === 'session') { state.platform.sessionKey = state.dk; return; }
   const payload = JSON.stringify({ exp: Date.now() + ms, dk: state.dk.toString('base64') });
   fs.writeFileSync(remFile(), sp.encrypt(payload));

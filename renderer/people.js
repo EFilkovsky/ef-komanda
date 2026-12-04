@@ -430,7 +430,7 @@ async function pagePerson(id) {
   K.draftTimer = setInterval(() => { if (!page.isConnected) { clearInterval(K.draftTimer); return; }
     try { if (K.guard && K.guard.root === page && K.guard.dirty()) localStorage.setItem(dkey, JSON.stringify({ at: Date.now(), p: { first: p.first, mi: p.mi, last: p.last, credit: p.credit, phone: p.phone, email: p.email }, pf: null, jobs, photo: false })); else localStorage.removeItem(dkey); } catch { /* storage full */ } }, 3000);
   let draft = null; try { draft = JSON.parse(localStorage.getItem(dkey) || 'null'); } catch { /* ignore */ }
-  if (draft && Date.now() - draft.at < 7 * 864e5) {
+  if (draft && Date.now() - draft.at < 7 * DAY) {
     const bar = h('div', { class: 'note draftbar' }, `Komanda kept changes you had not saved (${new Date(draft.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}). `,
       h('button', { class: 'go sm', onClick: () => { Object.assign(p, draft.p); if (draft.pf && p.unlocked) { for (const k of Object.keys(pf)) delete pf[k]; Object.assign(pf, draft.pf); } jobs.splice(0, jobs.length, ...draft.jobs); bar.remove(); nameChanged(); draw(); if (K.guard) K.guard.paint(); toast('Your changes are back. Press Save to keep them.'); } }, 'Bring them back'),
       h('a', { class: 'lnk', style: { marginLeft: '10px' }, onClick: () => { localStorage.removeItem(dkey); bar.remove(); } }, 'Throw them away'));

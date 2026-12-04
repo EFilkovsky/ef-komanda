@@ -247,3 +247,20 @@ test('a truncated sealed blob says it is damaged, not something about tag length
     assert.match(msg, /damaged or incomplete/i, `got ${JSON.stringify(msg)}`);
   }
 });
+
+test('when a safety copy cannot be written, Undo says why instead of vanishing', async () => {
+  const t = await seeded();
+  const id = (await t.api.personSave({ first: 'Opal', last: 'Rendell' })).id;
+
+  // The safety copies folder has gone unwritable: a full disk, or a sync tool holding it.
+  t.BK.noteCopyProblem(new Error('The safety copies folder could not be written to.'));
+
+  const info = t.BK.undoInfo();
+  assert.strictEqual(info.ok, false, 'undo is genuinely not available');
+  assert.match(info.problem, /could not be written/i, 'and the reason is carried, not dropped');
+
+  // Once a copy succeeds again, the warning clears rather than nagging for ever.
+  t.BK.clearCopyProblem();
+  assert.strictEqual(t.BK.undoInfo().problem, undefined);
+  assert.ok(id);
+});

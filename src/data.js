@@ -2,6 +2,7 @@
 const C = require('./crypto');
 const DBm = require('./db');
 const core = require('./core');
+const DAY = 86400000;   // one day in milliseconds
 const { state } = core;
 const db = () => state.db;
 const now = () => new Date().toISOString();
@@ -299,7 +300,7 @@ function pattern(dates) {
   if (!dates.length) return '';
   if (dates.length === 1) return '1 day';
   const ds = dates.map((d) => new Date(d + 'T12:00:00')).sort((a, b) => a - b);
-  let run = true; for (let i = 1; i < ds.length; i++) if ((ds[i] - ds[i - 1]) / 864e5 !== 1) { run = false; break; }
+  let run = true; for (let i = 1; i < ds.length; i++) if ((ds[i] - ds[i - 1]) / DAY !== 1) { run = false; break; }
   if (run) return `${ds.length} days in a row`;
   const dows = ds.map((d) => d.getDay());
   if (dows.every((d) => d === 0 || d === 6)) return 'Weekends';

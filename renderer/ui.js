@@ -1,3 +1,4 @@
+const DAY = 86400000;   // one day in milliseconds, shared by every screen
 // Small helpers shared by every screen.
 // One donate link, everywhere. It goes to the donation area on the eyalf.com page for this tool.
 const DONATE_URL = 'https://www.eyalf.com/efkomanda.html#donate';
@@ -28,6 +29,10 @@ const api = async (name, ...a) => {
     const u = await window.komanda.call('undoInfo');
     K.redo = null;
     if (u && u.ok) { K.undo = { run: doUndo, at: Date.now() }; if (UNDO_LOUD.has(name)) setTimeout(() => toast('Changed. You can undo ' + u.label + '.', 9000, { label: 'Undo', run: doUndo }), 200); }
+    // Undo missing because the safety copy failed is worth saying; undo missing because the
+    // book is large and the change was small is the normal, quiet case.
+    else if (u && u.problem && !K.toldCopyProblem) { K.toldCopyProblem = true;
+      setTimeout(() => toast('Komanda could not write a safety copy, so this change cannot be undone. ' + u.problem, 12000), 200); }
   }
   return r;
 };

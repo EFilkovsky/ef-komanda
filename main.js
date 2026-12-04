@@ -149,6 +149,18 @@ $h=$p.MainWindowHandle;if([W.U]::IsIconic($h)){[W.U]::ShowWindowAsync($h,9)|Out-
 // ---- window position, size and zoom are remembered between runs ----
 MP.init(app.getPath('userData'));
 const stateFile = () => path.join(app.getPath('userData'), 'window-state.json');
+// One log, and it does not grow for ever. Past a megabyte the current file becomes
+// komanda.log.1, replacing whatever was there, so there is always the recent past and the
+// one before it and never an unbounded file on someone's disk.
+const LOG_MAX = 1024 * 1024;
+const logFile = () => path.join(app.getPath('userData'), 'komanda.log');
+function logLine(text) {
+  try {
+    const f = logFile();
+    try { if (fs.statSync(f).size > LOG_MAX) fs.renameSync(f, f + '.1'); } catch { /* no log yet */ }
+    fs.appendFileSync(f, new Date().toISOString() + ' ' + text + '\n');
+  } catch { /* a machine that cannot write its own log is past helping here */ }
+}
 function loadState() { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; } }
 let saveTimer = null;
 function saveState() {
@@ -275,7 +287,7 @@ if (headless) {
   app.whenReady().then(async () => {
     let failed = null;
     try { initCore(); await B.runNow({ force: false, reason: 'schedule' }); }
-    catch (e) { failed = e; try { fs.appendFileSync(path.join(app.getPath('userData'), 'backup-errors.log'), new Date().toISOString() + ' ' + e.message + '\n'); } catch { /* ignore */ } }
+    catch (e) { failed = e; logLine('scheduled backup failed: ' + e.message); }
     // A scheduled backup runs with no window, so a failure used to reach nobody but a log file.
     if (failed) {
       notify('EF Komanda could not back up', (failed.message || 'The backup did not finish.') + ' Open Komanda and check your backup location.');
@@ -293,10 +305,7 @@ if (headless) {
   // rolled back, and a live window lets them save and close properly rather than lose
   // what is on screen.
   let toldAboutCrash = false;
-  const logCrash = (what, err) => {
-    const line = new Date().toISOString() + ' ' + what + ' ' + ((err && (err.stack || err.message)) || String(err)) + '\n';
-    try { fs.appendFileSync(path.join(app.getPath('userData'), 'start-error.log'), line); } catch { /* nothing more to try */ }
-  };
+  const logCrash = (what, err) => logLine(what + ' ' + ((err && (err.stack || err.message)) || String(err)));
   process.on('uncaughtException', (err) => {
     logCrash('uncaughtException', err);
     if (toldAboutCrash) return;                 // one dialog, not one per repeat
@@ -305,7 +314,7 @@ if (headless) {
       dialog.showErrorBox('EF Komanda',
         'Something went wrong inside Komanda. Your book has not been changed by it.\n\n'
         + 'Save anything you are in the middle of, then restart Komanda. If it keeps happening, '
-        + 'send the file start-error.log from Settings, This computer.');
+        + 'send the file komanda.log from Settings, This computer.');
     } catch { /* no window yet */ }
   });
   process.on('unhandledRejection', (reason) => logCrash('unhandledRejection', reason));
@@ -314,7 +323,7 @@ if (headless) {
   app.on('second-instance', (_e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); const a = argAction(argv); if (a) send(...a); } });
   app.whenReady().then(async () => {
     try { initCore(); } catch (e) {
-      try { fs.appendFileSync(path.join(app.getPath('userData'), 'start-error.log'), new Date().toISOString() + ' ' + (e.stack || e.message) + '\n'); } catch { /* ignore */ }
+      logLine('start-up: ' + (e.stack || e.message));
       dialog.showErrorBox('EF Komanda', e.code === 'APP_TOO_OLD' ? 'The shared data is newer than this app. Please update EF Komanda.' : 'EF Komanda could not open its data. ' + e.message); app.quit(); return;
     }
     api = build(ui);

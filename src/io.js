@@ -5,6 +5,7 @@ const core = require('./core');
 const N = require('./names');
 const XL = require('./xlsx');
 const C = require('../renderer/caps');
+const SW = require('./safewrite');
 const { state } = core;
 
 function parseCSV(text) {
@@ -131,12 +132,12 @@ function exportVCard(file, ids) {
   const rows = exportRows(ids); const out = rows.map((p) => { const j = p.jobs[0] || {};
     return ['BEGIN:VCARD', 'VERSION:3.0', `FN:${p.name}`, `N:${p.last};${p.first};${p.mi};;`, p.phone && `TEL;TYPE=CELL:${p.phone}`, p.email && `EMAIL:${p.email}`, j.position && `TITLE:${j.position}`, j.dept && `ORG:${j.dept}`,
       (p.street || p.city || p.state || p.zip) && `ADR;TYPE=HOME:;;${p.street || ''};${p.city || ''};${p.state || ''};${p.zip || ''};`, 'END:VCARD'].filter(Boolean).join('\r\n'); });
-  fs.writeFileSync(file, out.join('\r\n') + '\r\n'); return { ok: true, count: rows.length };
+  SW.writeAtomic(file, out.join('\r\n') + '\r\n'); return { ok: true, count: rows.length };
 }
 // Shared contacts file for the other EF apps. Holds no private details.
 function exportContacts(file, ids) {
   const rows = exportRows(ids); const contacts = rows.map((p) => ({ name: p.name, first: p.first, mi: p.mi, last: p.last, phone: p.phone, email: p.email, jobs: p.jobs.map((j) => ({ department: j.dept, position: j.position })) }));
-  fs.writeFileSync(file, JSON.stringify({ format: 'efcontacts', version: 1, exported: new Date().toISOString(), contacts }, null, 2)); return { ok: true, count: contacts.length };
+  SW.writeAtomic(file, JSON.stringify({ format: 'efcontacts', version: 1, exported: new Date().toISOString(), contacts }, null, 2)); return { ok: true, count: contacts.length };
 }
 
 // ---- duplicates ----

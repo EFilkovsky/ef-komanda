@@ -223,7 +223,11 @@ function build(ui) {
     if (BK.isRead(n)) continue;
     api[n] = async (...x) => {
       BK.bump();
-      let file = null; if (UNDOABLE[n] && BK.worthCopy(n)) { try { file = BK.snapshot(); } catch { file = null; } }
+      let file = null;
+      if (UNDOABLE[n] && BK.worthCopy(n)) {
+        // Not swallowed any more: a failure here is why Undo would otherwise just vanish.
+        try { file = BK.snapshot(); BK.clearCopyProblem(); } catch (e) { file = null; BK.noteCopyProblem(e); }
+      }
       const r = await f(...x);
       if (file && !(r && r.ok === false)) BK.offerUndo(file, UNDOABLE[n]);
       return r;

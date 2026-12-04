@@ -81,7 +81,7 @@ function parseDates(text, today = noon(new Date())) {
       for (let d = noon(new Date(y, mi, 1)); d.getMonth() === mi; d = addDays(d, 1)) if (d.getDay() === wdIdx(m[1])) dates.add(isoDate(d)); continue; }
     if (/^\d{4}-\d{2}-\d{2}$/.test(part)) { const d = parseOneDate(part, today); if (d) dates.add(isoDate(d)); else bad.push(part); continue; }
     const rg = part.match(/^(.+?)\s*(?:\bto\b|\bthrough\b|\bthru\b|\buntil\b|–|—|-)\s*(.+)$/i);
-    if (rg) { const a = parseOneDate(rg[1], today); const b = a && parseOneDate(rg[2], today, a); if (a && b && b >= a && (b - a) / 864e5 <= 366) { for (let d = a; d <= b; d = addDays(d, 1)) dates.add(isoDate(d)); continue; } }
+    if (rg) { const a = parseOneDate(rg[1], today); const b = a && parseOneDate(rg[2], today, a); if (a && b && b >= a && (b - a) / DAY <= 366) { for (let d = a; d <= b; d = addDays(d, 1)) dates.add(isoDate(d)); continue; } }
     const one = parseOneDate(part, today); if (one) dates.add(isoDate(one)); else bad.push(part);
   }
   return { dates: [...dates].sort(), bad };
@@ -103,7 +103,7 @@ async function gentleNotes() {
   try {
     const st = await api('bookStats'); const marks = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000]; const seen = Number(localStorage.getItem('milestone') || 0);
     const hit = marks.filter((m) => st.people >= m && m > seen).pop(); if (hit) { localStorage.setItem('milestone', String(hit)); setTimeout(() => toast(`${hit.toLocaleString('en-US')} people in your book. That is a real crew.`, 7000), 2500); }
-    const o = await api('backupOverview'); const wk = 7 * 864e5; const lastNote = Number(localStorage.getItem('backup_note') || 0);
+    const o = await api('backupOverview'); const wk = 7 * DAY; const lastNote = Number(localStorage.getItem('backup_note') || 0);
     if (st.people > 0 && Date.now() - lastNote > wk) { const lastCopy = o.lastAny ? new Date(o.lastAny).getTime() : 0; if (!o.places.length || Date.now() - lastCopy > wk) { localStorage.setItem('backup_note', String(Date.now())); setTimeout(() => toast(o.places.length ? 'It has been a week since your last backup.' : 'You have no backup yet. A copy keeps your book safe.', 10000, { label: 'Back up', run: () => go('backups') }), 4000); } }
     const dl = Number(localStorage.getItem('dupes_note') || 0);
     if (st.people > 1 && Date.now() - dl > wk) { const d = await api('duplicates'); const n = Array.isArray(d) ? d.length : 0; if (n) { localStorage.setItem('dupes_note', String(Date.now())); setTimeout(() => toast(`${plural(n, 'possible double')} in your book.`, 10000, { label: 'Look', run: () => go('dupes') }), 6500); } }

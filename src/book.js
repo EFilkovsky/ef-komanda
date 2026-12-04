@@ -10,6 +10,7 @@ const B = require('./backup');
 const KEEP = 6;
 let undo = null;       // { file, label, writes }
 let redo = null;       // the same, for a change that was just taken back
+let copyProblem = '';  // why the last safety copy could not be made, if it could not
 let writes = 0;
 const bump = () => { writes++; };
 // Which API calls only read. A write bumps a counter, and when the counter moves Undo is no
@@ -59,7 +60,15 @@ function worthCopy(name) {
   const now = Date.now(); const rush = now - lastSmall < 3000; lastSmall = now; return !big && !rush;
 }
 function offerUndo(file, label) { undo = { file, label, writes }; redo = null; }
-function undoInfo() { return undo && undo.writes === writes && fs.existsSync(undo.file) ? { ok: true, label: undo.label } : { ok: false }; }
+// A safety copy that cannot be written means Undo quietly stops working, and until now
+// nothing said so: the Undo offer simply never appeared. If the folder is unwritable or the
+// disk is full, backups are in trouble too, so it is worth saying out loud.
+function noteCopyProblem(e) { copyProblem = (e && e.message) || 'The safety copy could not be written.'; }
+function clearCopyProblem() { copyProblem = ''; }
+function undoInfo() {
+  if (undo && undo.writes === writes && fs.existsSync(undo.file)) return { ok: true, label: undo.label };
+  return copyProblem ? { ok: false, problem: copyProblem } : { ok: false };
+}
 function redoInfo() { return redo && redo.writes === writes && fs.existsSync(redo.file) ? { ok: true, label: redo.label } : { ok: false }; }
 
 // Put the book back to the state held in `target`, and hand back a copy of where we were
@@ -131,4 +140,4 @@ function useFolder(folder) {
   if (!folder || !fs.existsSync(path.join(folder, 'ef-tools.db'))) return { ok: false, error: 'There is no EF book in that folder.' };
   D.pointerWrite(folder); return { ok: true, to: folder, relaunch: true };
 }
-module.exports = { worthCopy, snapshot, offerUndo, undoInfo, undoDo, redoInfo, redoDo, moveTo, useFolder, bump, isRead };
+module.exports = { worthCopy, snapshot, offerUndo, noteCopyProblem, clearCopyProblem, undoInfo, undoDo, redoInfo, redoDo, moveTo, useFolder, bump, isRead };

@@ -7,6 +7,7 @@ const Database = require('better-sqlite3');
 const C = require('./crypto');
 const D = require('./db');
 const core = require('./core');
+const DAY = 86400000;   // one day in milliseconds
 const { state } = core;
 
 const MAGIC = Buffer.from('EFKOMANDA1\n');
@@ -188,7 +189,7 @@ function overview({ fresh = false } = {}) {
   const st = statusMap(); const now = Date.now();
   const v = { places: places().map((p) => {
     const s = st[p.id] || {}; const files = listIn(p.path); const last = files[0]; const ts = s.ts || (last && last.date);
-    const age = ts ? (now - new Date(ts).getTime()) / 864e5 : null;
+    const age = ts ? (now - new Date(ts).getTime()) / DAY : null;
     const reach = reachable(p.path);
     let color = 'green', text = ts ? 'Saved in the folder ' + new Date(ts).toLocaleString() : 'No backup yet';
     if (!reach) { color = age != null && age > 30 ? 'red' : 'amber'; text = 'Not reachable.' + (ts ? ' Last good copy ' + Math.floor(age) + ' days ago.' : ''); }
@@ -223,7 +224,11 @@ async function scheduleSet(s) { D.setJSON(state.db, 'backup_schedule', s); retur
 function registerTask(s) {
   const sch = s || schedule();
   if (process.platform !== 'win32' || !state.platform.exePath) return Promise.resolve({ task: 'skipped' });
-  const args = ['/Create', '/F', '/TN', 'EF Komanda Backup', '/TR', `"${state.platform.exePath}" --backup`, '/SC', sch.freq === 'weekly' ? 'WEEKLY' : 'DAILY', '/ST', sch.time || '21:00'];
+    // The time comes from the Settings screen. execFile passes arguments as a list and never
+  // opens a shell, so there is nothing to inject, but a malformed time makes schtasks fail
+  // with something unreadable. Check it here and fall back to the default instead.
+  const when = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(sch.time || '')) ? sch.time : '21:00';
+  const args = ['/Create', '/F', '/TN', 'EF Komanda Backup', '/TR', `"${state.platform.exePath}" --backup`, '/SC', sch.freq === 'weekly' ? 'WEEKLY' : 'DAILY', '/ST', when];
   if (sch.freq === 'weekly') args.push('/D', 'SUN');
   args.push('/RL', 'LIMITED');
   // Both calls carry a timeout. Without one, a blocked or hung PowerShell never calls back, the
