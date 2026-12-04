@@ -71,7 +71,12 @@ const defaultSigHtml = (p) => `Thank you,<br><b>${escH(sigName(p) || 'Your name'
 const newSig = (p, name = 'My signature') => ({ id: Math.random().toString(36).slice(2, 8), name, html: defaultSigHtml(p) });
 
 async function profileTab(sec) {
-  const P = await api('profileGet'); let t; let pend = {}; const save = (patch) => { Object.assign(P, patch); Object.assign(pend, patch); clearTimeout(t); t = setTimeout(() => { const o = pend; pend = {}; api('profileSave', o); }, 300); };
+  const P = await api('profileGet'); let t; let pend = {};
+  // One queue for every kind of change on this tab. They used to share a timer but not a
+  // pending list, so a change made within 300 ms of another could cancel or replace it.
+  const flush = () => { const o = pend; pend = {}; if (Object.keys(o).length) api('profileSave', o); };
+  const queue = (patch) => { for (const [k, v] of Object.entries(patch)) pend[k] = k === 'smtp' ? { ...(pend.smtp || {}), ...v } : v; clearTimeout(t); t = setTimeout(flush, 300); };
+  const save = (patch) => { Object.assign(P, patch); queue(patch); };
   if (!P.sigs.length) { const s = newSig(P); P.sigs = [s]; P.sigId = s.id; api('profileSave', { sigs: P.sigs, sigId: P.sigId }); }
   const fld = (label, k, w, ph) => h('label', { class: 'pf', style: { width: w || '100%' } }, h('span', { class: 'hint' }, label), h('input', { value: P[k] || '', placeholder: ph || '', onInput: (e) => save({ [k]: e.target.value }) }));
   const about = sec('About me', 'Komanda uses this when you send call sheets. It stays on this computer.', h('div', { class: 'pfrow' }, fld('First name', 'first', '36%'), fld('MI', 'mi', '12%'), fld('Last name', 'last', '40%')),
@@ -81,7 +86,7 @@ async function profileTab(sec) {
   // signatures
   const sigBox = h('div', {}); let ed;
   const cur = () => P.sigs.find((s) => s.id === P.sigId) || P.sigs[0];
-  const persistSigs = () => { clearTimeout(t); t = setTimeout(() => api('profileSave', { sigs: P.sigs, sigId: P.sigId }), 300); };
+  const persistSigs = () => queue({ sigs: P.sigs, sigId: P.sigId });
   const file = h('input', { type: 'file', accept: 'image/png,image/jpeg', style: { display: 'none' }, onChange: async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (!/^image\/(png|jpeg)$/.test(f.type)) return toast('Please pick a PNG or JPG picture.');
     try { const im = await shrinkImage(f); ed.area.querySelectorAll('img.sigpic').forEach((x) => x.remove()); const img = document.createElement('img'); img.className = 'sigpic'; img.src = im.url; img.style.maxWidth = '220px'; img.style.display = 'block'; img.style.marginTop = '6px'; ed.area.append(img); cur().html = cleanHtml(ed.area.innerHTML); persistSigs(); toast('Picture added.'); } catch (err) { toast(err.message || 'Could not use that picture.'); } } });
@@ -96,7 +101,7 @@ async function profileTab(sec) {
   drawSig();
   const signature = sec('My signature', 'Type it, or add a picture of your handwritten signature. Save a few and pick one when you send.', sigBox, file);
   // sending
-  const S = P.smtp; const sm = (patch) => { Object.assign(S, patch); clearTimeout(t); t = setTimeout(() => api('profileSave', { smtp: patch }), 300); };
+  const S = P.smtp; const sm = (patch) => { Object.assign(S, patch); queue({ smtp: patch }); };
   const provider = h('select', { onChange: (e) => { sm({ provider: e.target.value }); other.style.display = e.target.value === 'other' ? 'flex' : 'none'; hintP.replaceChildren(...provHint()); } }, [['gmail', 'Gmail'], ['outlook', 'Outlook.com or Hotmail'], ['m365', 'Microsoft 365 (work or school)'], ['other', 'Another email']].map(([v, tx]) => h('option', { value: v, selected: S.provider === v ? true : null }, tx)));
   const pass = h('input', { type: 'password', autocomplete: 'current-password', placeholder: S.hasPass ? 'Saved. Type here to change it.' : 'App password', onChange: (e) => { if (e.target.value) { sm({ pass: e.target.value }); S.hasPass = true; toast(S.canSave ? 'Saved on this computer.' : 'Used for this session only.'); } } });
   const other = h('div', { style: { display: S.provider === 'other' ? 'flex' : 'none', gap: '8px', margin: '8px 0' } }, h('input', { value: S.host || '', placeholder: 'Mail server, like smtp.example.com', style: { width: '260px' }, onInput: (e) => sm({ host: e.target.value }) }), h('input', { value: S.port || 587, style: { width: '70px' }, onInput: (e) => sm({ port: Number(e.target.value) || 587 }) }));
@@ -149,7 +154,10 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
     if (!P.email) { msg.textContent = 'Add your email in Settings, My profile first. A copy always goes to you.'; msg.style.color = '#ee6a52'; return; }
     sendBtn.disabled = true; msg.style.color = ''; msg.textContent = 'Getting the call sheet ready...';
     const html = S.body + (S.addSig ? '<br>' + sig().html : '');
-    const a = await api('mailAttach', proj.id, date, data, opts, { pdf: S.pdf, doc: S.doc }); const o = { to: picked().map((r) => r.email), me: P.email, bcc: S.bcc, copyMe: true, subject: S.subject, html, files: a.files, fromName: sigName(P) };
+    const a = await api('mailAttach', proj.id, date, data, opts, { pdf: S.pdf, doc: S.doc });
+    // No file, no send. This used to go out without the call sheet and still report success.
+    if (!a || a.ok === false || !Array.isArray(a.files) || a.files.length < (S.pdf ? 1 : 0) + (S.doc ? 1 : 0)) { msg.textContent = 'The call sheet file could not be made, so nothing was sent. ' + ((a && a.error) || ''); msg.style.color = '#ee6a52'; upd(); return; }
+    const o = { to: picked().map((r) => r.email), me: P.email, bcc: S.bcc, copyMe: true, subject: S.subject, html, files: a.files, fromName: sigName(P) };
     if (S.how === 'direct') { msg.textContent = 'Sending...'; const r = await api('mailSend', o); if (r.ok) { toast(`Sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}. A copy went to you.`, 5000); close(); } else { msg.textContent = r.error; msg.style.color = '#ee6a52'; upd(); } return; }
     try { const rich = new Blob([html], { type: 'text/html' }); await navigator.clipboard.write([new ClipboardItem({ 'text/html': rich, 'text/plain': new Blob([ed.area.innerText + (S.addSig ? '\n' + sigPrev.innerText : '')], { type: 'text/plain' }) })]); } catch (e) { await navigator.clipboard.writeText(ed.area.innerText).catch(() => {}); }
     const r = await api('mailOpen', o, a.files);
@@ -160,7 +168,7 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
         r.saved && r.saved.length ? h('div', {}, h('div', { class: 'hint' }, 'Your files are saved in Documents \u2192 EF Komanda \u2192 To send, and the folder is open. You can also drag them straight from here into your email.'),
           h('div', { class: 'chips', style: { margin: '8px 0' } }, ...r.saved.map((f) => dragFileOut(h('span', { class: 'chip', title: 'Drag this file into your email' }, String(f).split(/[\\/]/).pop()), f)))) : null,
         h('div', { class: 'btns' },
-          h('button', { class: 'go', onClick: () => { copyText(o.body || ''); toast('Message copied. Paste it into your email.'); } }, 'Copy the message'),
+          h('button', { class: 'go', onClick: () => { copyText(ed.area.innerText + (S.addSig ? '\n' + sigPrev.innerText : '')); toast('Message copied. Paste it into your email.'); } }, 'Copy the message'),
           h('button', { class: 'ob2', onClick: () => { copyText([...(r.to || []), ...(r.bcc || [])].join(', ')); toast('Addresses copied.'); } }, 'Copy the addresses'),
           h('a', { class: 'lnk', onClick: () => { const c = $('.shade'); if (c) c.remove(); } }, 'Close'))));
       return;
