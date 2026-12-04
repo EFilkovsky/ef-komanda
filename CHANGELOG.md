@@ -59,6 +59,18 @@ Waiting on 1.7.1 clearing Microsoft Store certification.
   internet. A map position that came from Google is kept for 29 days and
   then looked up again, as Google's terms require.
 
+## 1.7.1
+
+The first version sent to the Microsoft Store.
+
+- **A Microsoft Store version.** The same app, packaged for the Store, which
+  keeps it up to date.
+- Restore and Undo swap the book safely, and the backup schedule says whether
+  it was really set.
+- Backups notice an edit that changes a row without changing how many rows
+  there are.
+- Saved files are named by one rule everywhere.
+
 ## 1.7.0
 
 - Create Call Sheet and Create Credits built in. Make a call sheet for any
