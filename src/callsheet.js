@@ -64,7 +64,7 @@ function html(pid, date, data, o = {}) {
   const tf = (v) => o.time24 ? (/^\d{1,2}:\d{2}$/.test(v || '') ? v.padStart(5, '0') : (v || '')) : t12(v);
   const tbl = (head, rows) => rows.length ? `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>` : '';
   const sec = (title, body) => body ? `<h3>${title}</h3>${body}` : '';
-  const times = TIMES.filter(([k]) => d.times[k]).map(([k, l]) => `<div class="t"><small>${l}</small><b>${tf(d.times[k])}</b></div>`).join('');
+  const times = TIMES.filter(([k]) => d.times[k]).map(([k, l]) => `<div class="t"><small>${l}</small><b>${esc(tf(d.times[k]))}</b></div>`).join('');
   const a = d.auto; const fill = [['Sunrise', tf(a.sunrise)], ['Sunset', tf(a.sunset)], ['Weather', a.weather], ['Nearest hospital', a.er]].filter((x) => x[1]).map(([l, v]) => `<div class="t w"><small>${l}</small><b>${esc(v)}</b></div>`).join('');
   const crewBy = {}; for (const c of d.crew) (crewBy[c.dept || 'Other'] ||= []).push(c);
   const css = `@page{size:${pg[0]} ${pg[1]};margin:0}*{box-sizing:border-box}body{margin:0;background:${o.print ? '#fff' : '#d8d6d2'};font:${L.fs}pt Inter,Helvetica,Arial,sans-serif;color:#111}
@@ -82,7 +82,7 @@ ${sec('Scenes', tbl(['Scene', 'Set', 'D/N', 'Pages', 'Cast', 'Location'], d.scen
 ${sec('Cast', tbl(['Name', 'Character', 'Status', 'Call', 'Phone'], d.cast.filter((x) => fullName(x)).map((x) => [fullName(x), x.character, x.status, tf(x.call), x.phone])))}
 ${Object.keys(crewBy).length ? '<h3>Crew</h3>' + Object.entries(crewBy).map(([k, v]) => tbl([esc(k), 'Name', 'Call', 'Phone'], v.map((x) => [x.position, fullName(x), tf(x.call), x.phone]))).join('') : ''}
 ${sec('Notes', d.notes ? `<div class="note">${esc(d.notes)}</div>` : '')}
-<div class="foot"><span>${esc(P.name)} \u00b7 ${date}</span><span>Made with EF Komanda \u00b7 eyalf.com</span></div></div>`;
+<div class="foot"><span>${esc(P.name)} \u00b7 ${esc(date)}</span><span>Made with EF Komanda \u00b7 eyalf.com</span></div></div>`;
   return `<html><head><meta charset="utf-8"><style>${css}</style></head><body>${body}</body></html>`;
 }
 module.exports = { get, save, days, copy, html };

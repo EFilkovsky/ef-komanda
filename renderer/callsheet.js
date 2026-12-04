@@ -26,7 +26,8 @@ async function pageMakeSheet() {
   const S = { tab: 'times', days: await api('csDays', proj.id), opts: savedOpts, zoom: 0 };
   const stored = localStorage.getItem('cs_date_' + proj.id); S.date = stored || (S.days.find((d) => !d.made) || S.days[0] || { date: isoOf(new Date()) }).date;
   S.data = await api('csGet', proj.id, S.date);
-  const frame = h('iframe', { class: 'sheetframe' }); const pager = h('span', { class: 'hint' }); let timer = null;
+  // allow-same-origin so this page can measure and zoom the paper; no scripts, forms or pop-ups in it.
+  const frame = h('iframe', { class: 'sheetframe', sandbox: 'allow-same-origin' }); const pager = h('span', { class: 'hint' }); let timer = null;
   // What this sheet amounts to, in the top strip: who is called, who has no time yet.
   const pubCS = () => {
     const d = S.data || {}; const all = [...(d.crew || []), ...(d.cast || [])];
