@@ -7,16 +7,38 @@ const escH = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '
 // Rich text editor: font, size, B I U S, color, align, bullets, numbers, indent, link, clear, undo, redo.
 // Anything pasted in here is stored and later written back with innerHTML, and whatever runs in
 // the renderer can reach every action on window.komanda. Drop scripts and inline handlers.
+// Only what the editor itself produces is kept: an allow-list of tags, attributes and style
+// properties. It is parsed in an inert document, so nothing loads or runs while being checked.
+const RT_TAGS = new Set(['A', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'FONT', 'SPAN', 'DIV', 'P', 'BR', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'IMG', 'H1', 'H2', 'H3', 'H4', 'SUB', 'SUP', 'SMALL', 'BIG', 'CENTER', 'HR', 'PRE', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH']);
+// These go with everything inside them. Any other unknown tag is unwrapped: its words stay.
+const RT_DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'FRAME', 'FRAMESET', 'OBJECT', 'EMBED', 'LINK', 'META', 'BASE', 'TITLE', 'HEAD', 'SVG', 'MATH', 'TEMPLATE', 'NOSCRIPT', 'AUDIO', 'VIDEO', 'SOURCE', 'TRACK', 'CANVAS', 'INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'OPTION', 'APPLET', 'MAP', 'AREA', 'PORTAL']);
+const RT_ATTR = { A: ['href'], IMG: ['src', 'alt', 'width', 'height'], FONT: ['face', 'size', 'color'], TD: ['colspan', 'rowspan'], TH: ['colspan', 'rowspan'] };
+const RT_STYLE = /^(color|background-color|font-(family|size|weight|style)|text-(align|indent|decoration(-line|-style|-color|-thickness)?)|margin-(top|right|bottom|left)|padding-(top|right|bottom|left)|(max-)?width|height|line-height|vertical-align|white-space|list-style-type|display|border-(top|right|bottom|left)-(width|style|color)|border-collapse)$/;
 function cleanHtml(dirty) {
-  const d = document.createElement('div'); d.innerHTML = String(dirty || '');
-  for (const el of [...d.querySelectorAll('*')]) {
-    if (/^(SCRIPT|IFRAME|OBJECT|EMBED|LINK|META|STYLE|FORM)$/.test(el.tagName)) { el.remove(); continue; }
-    for (const a of [...el.attributes]) {
-      const n = a.name.toLowerCase();
-      if (n.startsWith('on') || (/^(href|src|xlink:href)$/.test(n) && /^\s*(javascript|data(?!:image\/)|vbscript):/i.test(a.value))) el.removeAttribute(a.name);
+  const doc = new DOMParser().parseFromString('<!doctype html><body>' + String(dirty || ''), 'text/html');
+  const walk = (node) => {
+    for (const c of [...node.childNodes]) if (c.nodeType === 8) c.remove();   // comments
+    for (const el of [...node.children]) {
+      const tag = el.tagName.toUpperCase();
+      if (RT_DROP.has(tag)) { el.remove(); continue; }
+      walk(el);
+      if (!RT_TAGS.has(tag)) { el.replaceWith(...el.childNodes); continue; }
+      for (const a of [...el.attributes]) {
+        const n = a.name.toLowerCase(); const v = a.value.trim();
+        const ok = n === 'style' || n === 'align' || n === 'dir' || (n === 'class' && v === 'sigpic') || (RT_ATTR[tag] || []).includes(n);
+        if (!ok) { el.removeAttribute(a.name); continue; }
+        if (n === 'href' && !/^(https?:\/\/|mailto:)/i.test(v)) el.removeAttribute(a.name);
+        if (n === 'src' && !/^(data:image\/(png|jpe?g|gif);base64,|https:\/\/)/i.test(v)) el.removeAttribute(a.name);
+      }
+      if (el.hasAttribute('style')) {
+        for (const p of [...el.style]) if (!RT_STYLE.test(p) || /url\(|expression|@import|javascript:/i.test(el.style.getPropertyValue(p))) el.style.removeProperty(p);
+        if (!el.getAttribute('style')) el.removeAttribute('style');
+      }
+      if (tag === 'IMG' && !el.hasAttribute('src')) el.remove();
     }
-  }
-  return d.innerHTML;
+  };
+  walk(doc.body);
+  return doc.body.innerHTML;
 }
 function richEditor({ html, onChange, height = 260, dark = false }) {
   const area = h('div', { class: 'rt-area' + (dark ? ' dark' : ''), contenteditable: 'true', style: { minHeight: height + 'px' } }); area.innerHTML = cleanHtml(html);
@@ -62,13 +84,13 @@ async function profileTab(sec) {
   const persistSigs = () => { clearTimeout(t); t = setTimeout(() => api('profileSave', { sigs: P.sigs, sigId: P.sigId }), 300); };
   const file = h('input', { type: 'file', accept: 'image/png,image/jpeg', style: { display: 'none' }, onChange: async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (!/^image\/(png|jpeg)$/.test(f.type)) return toast('Please pick a PNG or JPG picture.');
-    try { const im = await shrinkImage(f); ed.area.querySelectorAll('img.sigpic').forEach((x) => x.remove()); const img = document.createElement('img'); img.className = 'sigpic'; img.src = im.url; img.style.maxWidth = '220px'; img.style.display = 'block'; img.style.marginTop = '6px'; ed.area.append(img); cur().html = ed.area.innerHTML; persistSigs(); toast('Picture added.'); } catch (err) { toast(err.message || 'Could not use that picture.'); } } });
+    try { const im = await shrinkImage(f); ed.area.querySelectorAll('img.sigpic').forEach((x) => x.remove()); const img = document.createElement('img'); img.className = 'sigpic'; img.src = im.url; img.style.maxWidth = '220px'; img.style.display = 'block'; img.style.marginTop = '6px'; ed.area.append(img); cur().html = cleanHtml(ed.area.innerHTML); persistSigs(); toast('Picture added.'); } catch (err) { toast(err.message || 'Could not use that picture.'); } } });
   function drawSig() {
     const s = cur(); const chips = h('div', { class: 'chips' }, ...P.sigs.map((x) => h('button', { class: 'c' + (x.id === s.id ? ' on' : ''), onClick: () => { P.sigId = x.id; persistSigs(); drawSig(); } }, x.name)), h('button', { class: 'c', onClick: () => { const n = newSig(P, 'Signature ' + (P.sigs.length + 1)); P.sigs.push(n); P.sigId = n.id; persistSigs(); drawSig(); } }, '+ New signature'));
     ed = richEditor({ html: s.html, height: 150, onChange: (v) => { s.html = v; persistSigs(); } }); ed.area.classList.add('sigarea');
     const nm = h('input', { value: s.name, style: { width: '200px' }, onInput: (e) => { s.name = e.target.value || 'Signature'; persistSigs(); chips.querySelector('.on').textContent = s.name; } });
     sigBox.replaceChildren(chips, h('div', { style: { margin: '8px 0' } }, h('span', { class: 'hint' }, 'Name of this signature '), nm, P.sigs.length > 1 ? h('button', { class: 'ob2 sm', style: { marginLeft: '8px' }, onClick: () => { P.sigs = P.sigs.filter((x) => x.id !== s.id); P.sigId = P.sigs[0].id; persistSigs(); drawSig(); } }, 'Delete this one') : null), ed.el,
-      h('div', { class: 'btns', style: { marginTop: '10px' } }, h('button', { class: 'go', onClick: () => file.click() }, 'Upload signature picture'), h('button', { class: 'ob2', onClick: () => { ed.area.querySelectorAll('img').forEach((x) => x.remove()); s.html = ed.area.innerHTML; persistSigs(); } }, 'Remove picture')),
+      h('div', { class: 'btns', style: { marginTop: '10px' } }, h('button', { class: 'go', onClick: () => file.click() }, 'Upload signature picture'), h('button', { class: 'ob2', onClick: () => { ed.area.querySelectorAll('img').forEach((x) => x.remove()); s.html = cleanHtml(ed.area.innerHTML); persistSigs(); } }, 'Remove picture')),
       h('div', { class: 'hint', style: { marginTop: '8px' } }, 'Pictures can be PNG or JPG. A white or clear background works best. Komanda shrinks it so the email stays small.'));
   }
   drawSig();
