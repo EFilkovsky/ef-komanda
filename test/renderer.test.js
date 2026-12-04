@@ -18,7 +18,7 @@ test('no two scripts declare the same name at the top level', () => {
     if (!fs.existsSync(file)) continue;
     const src = fs.readFileSync(file, 'utf8');
     if (src.trimStart().startsWith('(function')) continue;     // wrapped: keeps to itself
-    for (const m of src.matchAll(/^(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)/gm)) {
+    for (const m of src.matchAll(/^(?:const|let|var|class|(?:async\s+)?function\*?)\s+([A-Za-z_$][\w$]*)/gm)) {
       const name = m[1];
       if (seen.has(name)) {
         assert.fail(`"${name}" is declared at the top level of both ${seen.get(name)} and ${path.basename(rel)}`);
@@ -40,7 +40,7 @@ test('helpers shared across screens are declared exactly once', () => {
     const where = loaded
       .map((r) => path.join(RD, path.basename(r)))
       .filter((f) => fs.existsSync(f))
-      .filter((f) => new RegExp(`^(?:const|let|var|function)\\s+${name}\\b`, 'm').test(fs.readFileSync(f, 'utf8')));
+      .filter((f) => new RegExp(`^(?:const|let|var|class|(?:async\\s+)?function\\*?)\\s+${name}\\b`, 'm').test(fs.readFileSync(f, 'utf8')));
     assert.ok(where.length <= 1, `${name} is declared in ${where.length} scripts: ${where.map((f) => path.basename(f)).join(', ')}`);
   }
 });
