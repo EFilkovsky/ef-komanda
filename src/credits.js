@@ -393,6 +393,40 @@ function creditsHtml(prodId, kind) {
     )
     .join('')}</body></html>`;
 }
+// The credits as a Word document (.docx): the list with a heading for each group, or the roll,
+// each card centred, black on white so that it prints. "Save as Word file" used to save the web
+// page above under a .doc name.
+function creditsDocx(prodId, kind) {
+  const DX = require('./docx');
+  const proj = D.projectGet(prodId) || { name: '' };
+  const out = [];
+  const line = (t, r, p) => DX.para([DX.run(t, { font: 'Georgia', ...r })], p);
+  if (kind === 'imdb') {
+    const g = imdbList(prodId);
+    out.push(line(proj.name, { b: true, size: 20 }, { after: 80 }), line('Full cast and crew (draft)', { size: 12 }, { after: 120 }));
+    for (const grp of g.groups.filter((x) => x.items.some((i) => i.include))) {
+      out.push(
+        line(grp.name, { b: true, size: 13 }, { before: 240, after: 60, keepNext: true, border: { bottom: { sz: 4, color: '999999' } } })
+      );
+      for (const i of grp.items.filter((x) => x.include)) {
+        const more = grp.name === 'Cast' ? i.character : i.title;
+        out.push(line(i.name + (more ? ' ... ' + more : ''), { size: 12 }, { after: 40 }));
+      }
+    }
+    return DX.doc({ title: `${proj.name} full cast and crew`, body: out.join(''), font: 'Georgia', size: 12, margin: 1080 });
+  }
+  const r = rollGet(prodId);
+  for (const c of r.cards.filter((x) => x.include)) {
+    const rows = rollCardText(prodId, c, r.roles);
+    if (!rows.length) continue;
+    const parts = [
+      ...(c.type === 'title' ? [] : [[c.title, { caps: true, spacing: 2.4, size: 12, color: '666666' }]]),
+      ...rows.map((l) => (l.big ? [l.big, { b: true, size: 30 }] : [l.line || (l.role ? l.role + '  ' : '') + l.name, { size: 14 }])),
+    ];
+    parts.forEach(([t, o], i) => out.push(line(t, o, { align: 'center', before: i ? 0 : 420, after: 60, keepNext: i < parts.length - 1 })));
+  }
+  return DX.doc({ title: `${proj.name} end credits`, body: out.join(''), font: 'Georgia', size: 14, margin: 1080 });
+}
 
 // Flat list of credit lines for the picture, the player and editor files.
 function flat(prodId) {
@@ -487,6 +521,7 @@ module.exports = {
   rollText,
   rollCardText,
   creditsHtml,
+  creditsDocx,
   defaultCards,
   creditsReorder,
   creditsGroupOrder,

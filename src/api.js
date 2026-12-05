@@ -136,11 +136,14 @@ function build(ui) {
     saveCredits: async (id, kind, fmt) => {
       const proj = D.projectGet(id);
       const base = safeName(`${proj.name} ${kind === 'imdb' ? 'full cast and crew' : 'end credits'}`);
-      const ext = { txt: 'txt', pdf: 'pdf', doc: 'doc' }[fmt] || 'txt';
-      const file = await ui.saveFile({ defaultPath: `${base}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+      const ext = { txt: 'txt', pdf: 'pdf', doc: 'docx' }[fmt] || 'txt';
+      const file = await ui.saveFile({
+        defaultPath: `${base}.${ext}`,
+        filters: [{ name: ext === 'docx' ? 'Word document' : ext.toUpperCase(), extensions: [ext] }],
+      });
       if (!file) return { ok: false, cancelled: true };
       if (ext === 'txt') fs.writeFileSync(file, kind === 'imdb' ? CR.imdbText(id) : CR.rollText(id));
-      else if (ext === 'doc') fs.writeFileSync(file, CR.creditsHtml(id, kind));
+      else if (ext === 'docx') fs.writeFileSync(file, CR.creditsDocx(id, kind));
       else await ui.pdf(CR.creditsHtml(id, kind), file);
       return { ok: true, file };
     },
@@ -190,8 +193,8 @@ function build(ui) {
         files.push(f);
       }
       if (kinds.doc) {
-        const f = path.join(dir, base + '.doc');
-        fs.writeFileSync(f, html);
+        const f = path.join(dir, base + '.docx');
+        fs.writeFileSync(f, CS.docx(pid, date, data, o));
         files.push(f);
       }
       files.forEach(grant);
@@ -256,15 +259,14 @@ function build(ui) {
     csLookup: (pid, date, data) => CS.lookup(pid, date, data),
     csExport: async (pid, date, data, o, fmt) => {
       const proj = D.projectGet(pid);
-      const ext = fmt === 'doc' ? 'doc' : 'pdf';
+      const ext = fmt === 'doc' ? 'docx' : 'pdf';
       const file = await ui.saveFile({
         defaultPath: `${safeName(proj.name)} call sheet ${date}.${ext}`,
-        filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+        filters: [{ name: ext === 'docx' ? 'Word document' : 'PDF', extensions: [ext] }],
       });
       if (!file) return { ok: false, cancelled: true };
-      const html = CS.html(pid, date, data, { ...o, print: true });
-      if (ext === 'doc') fs.writeFileSync(file, html);
-      else await ui.pdf(html, file);
+      if (ext === 'docx') fs.writeFileSync(file, CS.docx(pid, date, data, o));
+      else await ui.pdf(CS.html(pid, date, data, { ...o, print: true }), file);
       return { ok: true, file };
     },
     // backups

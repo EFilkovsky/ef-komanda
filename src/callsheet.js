@@ -223,6 +223,171 @@ ${sec('Notes', d.notes ? `<div class="note">${esc(d.notes)}</div>` : '')}
 <div class="foot"><span>${esc(P.name)} \u00b7 ${esc(date)}</span><span>Made with EF Komanda \u00b7 eyalf.com</span></div></div>`;
   return `<html><head><meta charset="utf-8"><style>${css}</style></head><body>${body}</body></html>`;
 }
+// The same call sheet as a Word document (.docx), laid out like the paper: the same parts in the
+// same order, the same words and the same page and text size. "Save Word" and "Attach Word" used
+// to save the web page above under a .doc name, which is not a Word file.
+const DX = require('./docx');
+const PAGE_TWIPS = { letter: [12240, 15840], a4: [11906, 16838], legal: [12240, 20160] };
+function docx(pid, date, data, o = {}) {
+  const real = D.projectGet(pid);
+  const P = real || { name: '' };
+  const d = { ...blank(), ...data };
+  const list = (k) => (Array.isArray(d[k]) ? d[k].filter((x) => x && typeof x === 'object') : []);
+  const [pw, ph] = PAGE_TWIPS[o.page] || PAGE_TWIPS.letter;
+  const L = LAYOUT[o.layout] || LAYOUT.classic;
+  const dayList = real ? days(pid, real) : [];
+  const dayNo = (dayList.find((x) => x.date === date) || {}).n;
+  const total = dayList.length;
+  // the same as html() writes them
+  const tf = (v) => (o.time24 ? (/^\d{1,2}:\d{2}$/.test(v || '') ? v.padStart(5, '0') : v || '') : t12(v));
+  const RED = 'C8412B';
+  const fs = L.fs;
+  const width = pw - 2 * 720;
+  const px = (n) => Math.round(n * 15); // a pixel of the paper on screen, in twips
+  const room = { top: px(L.pad / 2), bottom: px(L.pad / 2), left: px(L.pad), right: px(L.pad) };
+  const text = (t, r = {}, p = {}) => DX.para([DX.run(t, { size: fs, ...r })], p);
+  const heading = (t) =>
+    text(
+      t,
+      { b: true, caps: true, color: RED, size: fs * 0.85, spacing: fs * 0.1 },
+      { before: px(L.gap), after: 60, keepNext: true, border: { bottom: { sz: 4, color: 'DDDDDD' } } }
+    );
+  const grid = (head, rows, weights) =>
+    DX.table(
+      DX.widths(width, weights),
+      [
+        {
+          head: true,
+          cells: head.map((x) => ({ fill: 'F1EEEA', body: text(x, { b: true, caps: true, size: fs * 0.8, spacing: fs * 0.04 }) })),
+        },
+        ...rows.map((r) => ({ cells: r.map((c) => ({ body: text(c) })) })),
+      ],
+      { border: 'CCCCCC', margin: room }
+    );
+  const out = [];
+  // CALL SHEET and the project on the left, the day on the right, a red line under both
+  const under = { bottom: { sz: 24, color: RED } };
+  out.push(
+    DX.table(
+      DX.widths(width, [62, 38]),
+      [
+        {
+          cells: [
+            {
+              valign: 'bottom',
+              borders: under,
+              body:
+                text('CALL SHEET', { b: true, color: RED, size: fs * 0.9, spacing: fs * 0.11 }) +
+                text(P.name, { b: true, font: 'Georgia', size: fs * 2.1 }),
+            },
+            {
+              valign: 'bottom',
+              borders: under,
+              body:
+                text(date ? nice(date) : '', { b: true }, { align: 'right' }) +
+                text(dayNo ? `Day ${dayNo} of ${total}` : '', {}, { align: 'right' }),
+            },
+          ],
+        },
+      ],
+      { margin: { bottom: px(L.pad) } }
+    )
+  );
+  // the call times, then what was looked up, in boxes four to a row
+  const times = d.times && typeof d.times === 'object' ? d.times : {};
+  const a = d.auto && typeof d.auto === 'object' ? d.auto : {};
+  const boxes = [
+    ...TIMES.filter(([k]) => times[k]).map(([k, l]) => [l, tf(times[k]), '']),
+    ...[
+      ['Sunrise', tf(a.sunrise)],
+      ['Sunset', tf(a.sunset)],
+      ['Weather', a.weather],
+      ['Nearest hospital', a.er],
+    ]
+      .filter((x) => x[1])
+      .map(([l, v]) => [l, v, 'FAF6F2']),
+  ];
+  if (boxes.length) {
+    const rows = [];
+    for (let i = 0; i < boxes.length; i += 4) {
+      const row = boxes.slice(i, i + 4);
+      rows.push({
+        // the last box of a short row takes the rest of it: a hospital's name and address is long
+        cells: row.map((b, j) => ({
+          fill: b[2],
+          span: j === row.length - 1 ? 5 - row.length : 1,
+          body: text(b[0], { caps: true, color: '666666', size: fs * 0.75 }) + text(b[1], { b: true, size: fs * 1.25 }),
+        })),
+      });
+    }
+    out.push(DX.spacer(px(L.gap)), DX.table(DX.widths(width, [1, 1, 1, 1]), rows, { border: 'CCCCCC', margin: room }));
+  }
+  const places = list('locations').filter((x) => x.name || x.address);
+  if (places.length)
+    out.push(
+      heading('Locations'),
+      grid(
+        ['Location', 'Address', 'Parking', 'Notes'],
+        places.map((x) => [x.name, x.address, x.parking, x.notes]),
+        [24, 36, 20, 20]
+      )
+    );
+  if (d.safety)
+    out.push(
+      DX.spacer(px(L.gap)),
+      DX.table([width], [{ cells: [{ body: text('Safety', { b: true }) + text(d.safety) }] }], {
+        border: RED,
+        sz: 16,
+        margin: { top: px(6), bottom: px(6), left: px(8), right: px(8) },
+      })
+    );
+  const scenes = list('scenes').filter((x) => x.scene || x.set);
+  if (scenes.length)
+    out.push(
+      heading('Scenes'),
+      grid(
+        ['Scene', 'Set', 'D/N', 'Pages', 'Cast', 'Location'],
+        scenes.map((x) => [x.scene, x.set, x.dn, x.pages, x.cast, x.location]),
+        [10, 30, 8, 10, 20, 22]
+      )
+    );
+  const cast = list('cast').filter((x) => fullName(x));
+  if (cast.length)
+    out.push(
+      heading('Cast'),
+      grid(
+        ['Name', 'Character', 'Status', 'Call', 'Phone'],
+        cast.map((x) => [fullName(x), x.character, x.status, tf(x.call), x.phone]),
+        [28, 26, 12, 12, 22]
+      )
+    );
+  const crewBy = {};
+  for (const c of list('crew')) (crewBy[c.dept || 'Other'] ||= []).push(c);
+  const depts = Object.entries(crewBy);
+  if (depts.length) {
+    out.push(heading('Crew'));
+    depts.forEach(([k, v], i) => {
+      if (i) out.push(DX.spacer(px(4)));
+      out.push(
+        grid(
+          [k, 'Name', 'Call', 'Phone'],
+          v.map((x) => [x.position, fullName(x), tf(x.call), x.phone]),
+          [32, 30, 14, 24]
+        )
+      );
+    });
+  }
+  if (d.notes) out.push(heading('Notes'), text(d.notes));
+  return DX.doc({
+    title: `${P.name} call sheet ${date}`,
+    page: { w: pw, h: ph },
+    margin: 720,
+    font: 'Arial',
+    size: fs,
+    footer: [`${P.name} · ${date}`, 'Made with EF Komanda · eyalf.com'],
+    body: out.join(''),
+  });
+}
 // Filled in for you: sunrise, sunset, weather and the closest ER. Needs the internet.
 const UA = { 'User-Agent': 'EFKomanda/' + require('../package.json').version + ' (+https://www.eyalf.com)' };
 const jget = async (u, init = {}) => {
@@ -368,4 +533,4 @@ async function lookup(pid, date, data) {
     return { ok: false, error: 'Could not look that up. Check your internet.' };
   }
 }
-module.exports = { get, save, days, copy, html, lookup, missing };
+module.exports = { get, save, days, copy, html, docx, lookup, missing };

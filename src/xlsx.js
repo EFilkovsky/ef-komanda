@@ -207,4 +207,5 @@ function read(file) {
   }
   return rows;
 }
-module.exports = { write, read };
+// zip and esc are also what the Word writer (docx.js) uses.
+module.exports = { write, read, zip, esc };
