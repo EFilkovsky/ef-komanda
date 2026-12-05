@@ -15,9 +15,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]   # the app only ships for Windows; Linux stays because it is quick
     runs-on: ${{ matrix.os }}
-    # The tests have never run on Windows before. Until the first green run there, a failure
-    # on Windows is shown but does not turn the whole run red. Then delete this line.
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
