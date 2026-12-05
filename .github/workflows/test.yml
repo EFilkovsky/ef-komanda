@@ -26,6 +26,10 @@ jobs:
       - name: Map service tests
         run: npm test
         working-directory: server
+      - name: Screen tests
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:ui
       - run: npm run typecheck
         continue-on-error: true   # advisory while // @ts-check is still being added file by file
       - run: npm run lint
