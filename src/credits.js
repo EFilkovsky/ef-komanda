@@ -352,8 +352,10 @@ function rollText(prodId) {
   let out = '';
   for (const c of r.cards) {
     if (!c.include) continue;
+    const rows = rollCardText(prodId, c, r.roles);
+    if (!rows.length) continue; // a group with nobody left in it has no heading
     out += `[${c.title}]\n`;
-    for (const l of rollCardText(prodId, c, r.roles)) out += (l.big || l.line || (l.role ? l.role + '  ' : '') + l.name) + '\n';
+    for (const l of rows) out += (l.big || l.line || (l.role ? l.role + '  ' : '') + l.name) + '\n';
     out += '\n';
   }
   return out.trim() + '\n';
@@ -364,6 +366,7 @@ function creditsHtml(prodId, kind) {
   if (kind === 'imdb') {
     const g = imdbList(prodId);
     return `<html><head><meta charset="utf-8"><style>body{font:12pt Georgia,serif;padding:24px}h1{font-size:20pt}h2{font-size:13pt;margin:16px 0 4px;border-bottom:1px solid #999}p{margin:2px 0}</style></head><body><h1>${esc(proj.name)}</h1><p>Full cast and crew (draft)</p>${g.groups
+      .filter((grp) => grp.items.some((i) => i.include))
       .map(
         (grp) =>
           `<h2>${esc(grp.name)}</h2>` +
@@ -380,9 +383,11 @@ function creditsHtml(prodId, kind) {
   const r = rollGet(prodId);
   return `<html><head><meta charset="utf-8"><style>body{background:#000;color:#fff;font:14pt Georgia,serif;text-align:center;padding:30px}.c{page-break-inside:avoid;margin:28px 0}h2{font-size:12pt;letter-spacing:.2em;text-transform:uppercase;color:#bbb}h1{font-size:30pt}p{margin:3px 0}</style></head><body>${r.cards
     .filter((c) => c.include)
+    .map((c) => [c, rollCardText(prodId, c, r.roles)])
+    .filter(([, rows]) => rows.length)
     .map(
-      (c) =>
-        `<div class="c">${c.type === 'title' ? '' : `<h2>${esc(c.title)}</h2>`}${rollCardText(prodId, c, r.roles)
+      ([c, rows]) =>
+        `<div class="c">${c.type === 'title' ? '' : `<h2>${esc(c.title)}</h2>`}${rows
           .map((l) => (l.big ? `<h1>${esc(l.big)}</h1>` : `<p>${esc(l.line || (l.role ? l.role + '  ' : '') + l.name)}</p>`))
           .join('')}</div>`
     )
@@ -399,8 +404,10 @@ function flat(prodId) {
       out.push({ k: 'title', t: c.text || r.project });
       continue;
     }
+    const rows = rollCardText(prodId, c, r.roles);
+    if (!rows.length) continue; // a group with nobody left in it has no heading
     out.push({ k: 'head', t: c.title });
-    for (const l of rollCardText(prodId, c, r.roles))
+    for (const l of rows)
       out.push(l.big ? { k: 'title', t: l.big } : l.line ? { k: 'line', t: l.line } : { k: 'row', role: l.role || '', name: l.name });
     out.push({ k: 'gap' });
   }
