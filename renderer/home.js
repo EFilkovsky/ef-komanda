@@ -30,7 +30,8 @@ async function pageHome() {
       h('div', { class: 'ch' }, title, more ? h('a', { class: 'more', onClick: more[1] }, more[0] + ' ›') : null),
       ...kids
     );
-  const stat = (n, label) => h('div', { class: 'hstat' }, h('b', {}, String(n)), h('span', {}, label));
+  // one: the word for one of them. "1 call sheet", not "1 call sheets".
+  const stat = (n, one, many) => h('div', { class: 'hstat' }, h('b', {}, String(n)), h('span', {}, n === 1 ? one : many));
 
   // ---- the next shoot day, or the gap where it would be
   const n = H.next;
@@ -162,10 +163,16 @@ async function pageHome() {
   const bookCard = card(
     'YOUR BOOK',
     ['People', () => go('people')],
-    h('div', { class: 'big' }, h('b', {}, String(C.people)), h('span', {}, 'people')),
+    h('div', { class: 'big' }, h('b', {}, String(C.people)), h('span', {}, C.people === 1 ? 'person' : 'people')),
     h('div', { class: 'split' }, h('i', { style: { flex: String(C.crew || 1) } }), h('u', { style: { flex: String(C.cast || 1) } })),
     h('div', { class: 'legend' }, h('span', { class: 'crew' }, `${C.crew} crew`), h('span', { class: 'cast' }, `${C.cast} cast`)),
-    h('div', { class: 'srow' }, stat(C.locations, 'locations'), stat(C.projects, 'projects'), stat(C.callsheets, 'call sheets')),
+    h(
+      'div',
+      { class: 'srow' },
+      stat(C.locations, 'location', 'locations'),
+      stat(C.projects, 'project', 'projects'),
+      stat(C.callsheets, 'call sheet', 'call sheets')
+    ),
     depts.length
       ? h(
           'div',
@@ -213,10 +220,11 @@ async function pageHome() {
       'div',
       { class: 'sub2' },
       h('div', { class: 'hint' }, 'THIS MONTH'),
-      h('div', { class: 'srow' }, stat(H.month.days, 'shoot days'), stat(H.month.added, 'people added'))
+      h('div', { class: 'srow' }, stat(H.month.days, 'shoot day', 'shoot days'), stat(H.month.added, 'person added', 'people added'))
     )
   );
 
+  const needs = H.needs.reduce((a, x) => a + x.n, 0);
   topStats([
     ...(n
       ? [
@@ -226,9 +234,9 @@ async function pageHome() {
           ],
         ]
       : []),
-    [C.people, 'people'],
-    [C.projects, 'projects'],
-    ...(H.needs.length ? [[H.needs.reduce((a, x) => a + x.n, 0), 'things need you']] : []),
+    [C.people, C.people === 1 ? 'person' : 'people'],
+    [C.projects, C.projects === 1 ? 'project' : 'projects'],
+    ...(H.needs.length ? [[needs, needs === 1 ? 'thing needs you' : 'things need you']] : []),
   ]);
 
   page.replaceChildren(
