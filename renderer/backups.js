@@ -437,13 +437,23 @@ async function backupsSections() {
           {
             class: 'ob2',
             style: { flex: '0 0 auto' },
-            onClick: async () => {
-              const r = await api('backupSchedule', {
-                freq: $('#freq').value,
-                time: $('#tm').value || '21:00',
-                onClose: $('#onclose').checked,
-              });
-              toast(r.task === 'error' ? 'Saved. Windows would not set the timer: ' + r.taskError : 'Saved.');
+            // Windows takes a few seconds to set its timer. The button says so and is off
+            // meanwhile; with no sign of life it looked as if the click had missed.
+            onClick: async (e) => {
+              const b = e.currentTarget;
+              b.disabled = true;
+              b.textContent = 'Saving...';
+              try {
+                const r = await api('backupSchedule', {
+                  freq: $('#freq').value,
+                  time: $('#tm').value || '21:00',
+                  onClose: $('#onclose').checked,
+                });
+                toast(r.task === 'error' ? 'Saved. Windows would not set the timer: ' + r.taskError : 'Saved.');
+              } finally {
+                b.disabled = false;
+                b.textContent = 'Save';
+              }
             },
           },
           'Save'

@@ -3405,21 +3405,23 @@ ul.ab li {
   color: var(--mute);
   font-style: normal;
 }
-.home .safe {
+/* A tick or a warning mark with its words beside it. Used on Home and on the Maps tab of
+   Settings; written for Home only, it left the tick on a line of its own on the other. */
+.safe {
   display: flex;
   gap: 10px;
   align-items: flex-start;
   margin-bottom: 12px;
 }
-.home .safe > span {
+.safe > span {
   color: var(--ok);
   font-size: 16px;
   line-height: 1.25;
 }
-.home .safe.no > span {
+.safe.no > span {
   color: var(--amber);
 }
-.home .safe .st {
+.safe .st {
   font-size: 13.5px;
 }
 
