@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]   # the app only ships for Windows; Linux stays because it is quick
+        os: [ubuntu-latest, windows-latest] # the app only ships for Windows; Linux stays because it is quick
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -37,9 +37,9 @@ jobs:
         continue-on-error: true
         run: npm run test:app
       - run: npm run typecheck
-        continue-on-error: true   # advisory while // @ts-check is still being added file by file
+        continue-on-error: true # advisory while // @ts-check is still being added file by file
       - run: npm run lint
-        continue-on-error: true   # advisory until the first clean pass
+        continue-on-error: true # advisory until the first clean pass
 
   # The app as electron-builder packages it, without making an installer: is everything the
   # app needs inside the package, and does the packaged app start?

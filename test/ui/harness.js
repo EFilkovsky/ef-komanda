@@ -11,7 +11,12 @@ const path = require('path');
 const H = require('../helpers');
 
 const ROOT = path.join(__dirname, '..', '..');
-const PAGE = 'file://' + path.join(ROOT, 'renderer', 'index.html').replace(/\\/g, '/').replace(/^([A-Za-z]:)/, '/$1');
+const PAGE =
+  'file://' +
+  path
+    .join(ROOT, 'renderer', 'index.html')
+    .replace(/\\/g, '/')
+    .replace(/^([A-Za-z]:)/, '/$1');
 
 // Runs before any of the app's own scripts. It stands in for preload.js, counts listeners left
 // on document and window, and keeps any error the page throws.
@@ -40,10 +45,21 @@ const INIT = `
 // One browser for the whole file. Returns { browser } or { why } when there is none to use.
 async function launch() {
   let pw = null;
-  for (const name of ['playwright', 'playwright-core']) { try { pw = require(name); break; } catch { /* try the next */ } }
+  for (const name of ['playwright', 'playwright-core']) {
+    try {
+      pw = require(name);
+      break;
+    } catch {
+      /* try the next */
+    }
+  }
   if (!pw) return { why: 'Playwright is not installed (npm install -D playwright, then npx playwright install chromium)' };
   try {
-    const browser = await pw.chromium.launch({ headless: true, executablePath: process.env.KOMANDA_CHROMIUM || undefined, args: ['--no-sandbox', '--allow-file-access-from-files'] });
+    const browser = await pw.chromium.launch({
+      headless: true,
+      executablePath: process.env.KOMANDA_CHROMIUM || undefined,
+      args: ['--no-sandbox', '--allow-file-access-from-files'],
+    });
     return { browser };
   } catch (e) {
     return { why: 'Chromium could not be started: ' + String(e.message).split('\n')[0] };
@@ -57,13 +73,21 @@ async function screenBook(extraUi = {}) {
   t.opened = [];
   t.ui = {
     ...H.stubUi(),
-    openUrl(u) { t.opened.push(u); return { ok: true }; },
-    openMail() { return { ok: true }; },
+    openUrl(u) {
+      t.opened.push(u);
+      return { ok: true };
+    },
+    openMail() {
+      return { ok: true };
+    },
     suggest: async () => [],
     updateCheck: async () => ({ ok: true, found: false }),
     mapStatus: () => ({ configured: false, usingFallback: true, off: true, mapUrl: '' }),
-    mapSetProxy: () => ({ ok: true }), mapTestProxy: async () => ({ ok: false, error: 'off' }),
-    geocode: async () => null, placePick: async () => null, mapRoute: async () => null,
+    mapSetProxy: () => ({ ok: true }),
+    mapTestProxy: async () => ({ ok: false, error: 'off' }),
+    geocode: async () => null,
+    placePick: async () => null,
+    mapRoute: async () => null,
     ...extraUi,
   };
   t.api = build(t.ui);
@@ -81,25 +105,40 @@ async function open(browser, t, { route } = {}) {
   await ctx.route(/^https?:\/\//, (r) => r.abort());
   if (route) await route(ctx);
   const page = await ctx.newPage();
-  const calls = [], requests = [], log = [];
+  const calls = [],
+    requests = [],
+    log = [];
   page.on('request', (r) => requests.push(r.url()));
   const dispatch = makeDispatch(t.api, (line) => log.push(line));
   await page.exposeFunction('__kcall', async (name, args) => {
     calls.push(name);
     const r = await dispatch(name, args);
-    return r === undefined ? null : JSON.parse(JSON.stringify(r));   // what crosses the real bridge is a copy, too
+    return r === undefined ? null : JSON.parse(JSON.stringify(r)); // what crosses the real bridge is a copy, too
   });
   await page.addInitScript(INIT);
   await page.goto(PAGE);
   await page.waitForSelector('.side, .unlock, .center', { timeout: 15000 });
   await page.waitForTimeout(300);
   return {
-    page, ctx, calls, requests, log,
+    page,
+    ctx,
+    calls,
+    requests,
+    log,
     errors: () => page.evaluate(() => window.__errors),
     listeners: (k) => page.evaluate((key) => window.__listeners[key] || 0, k),
     // A key press as the page-wide shortcut handler sees it.
-    key: (k, mods = {}) => page.evaluate(([key, m]) => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...m })); }, [k, mods]),
-    go: async (name, param) => { await page.evaluate(([n, p]) => go(n, p), [name, param]); await page.waitForTimeout(300); },
+    key: (k, mods = {}) =>
+      page.evaluate(
+        ([key, m]) => {
+          document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...m }));
+        },
+        [k, mods]
+      ),
+    go: async (name, param) => {
+      await page.evaluate(([n, p]) => go(n, p), [name, param]);
+      await page.waitForTimeout(300);
+    },
     toasts: () => page.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent)),
     close: () => ctx.close(),
   };

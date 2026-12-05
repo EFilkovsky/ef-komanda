@@ -3,8 +3,8 @@ const path = require('path');
 const fs = require('fs');
 const Database = require('better-sqlite3');
 
-const LAYOUT = 1;            // this build's layout number
-const NEEDS_AT_LEAST = 1;    // oldest layout this build can safely open
+const LAYOUT = 1; // this build's layout number
+const NEEDS_AT_LEAST = 1; // oldest layout this build can safely open
 const APP_VERSION = require('../package.json').version;
 
 // Never the current folder: for an installed copy that can be the program folder.
@@ -17,34 +17,64 @@ const pointerFile = () => path.join(defaultDir(), 'location.json');
 // untouched wherever it had been moved to, which looks exactly like losing everything.
 function pointerRead() {
   let raw;
-  try { raw = fs.readFileSync(pointerFile(), 'utf8'); }
-  catch (e) {
+  try {
+    raw = fs.readFileSync(pointerFile(), 'utf8');
+  } catch (e) {
     if (e.code === 'ENOENT') return '';
-    const err = new Error('Komanda cannot read the note that records where your book is kept (' + pointerFile() + '). Your book has not been touched. Delete that file to go back to the usual place, or restore it from a backup.');
-    err.code = 'POINTER_UNREADABLE'; throw err;
+    const err = new Error(
+      'Komanda cannot read the note that records where your book is kept (' +
+        pointerFile() +
+        '). Your book has not been touched. Delete that file to go back to the usual place, or restore it from a backup.'
+    );
+    err.code = 'POINTER_UNREADABLE';
+    throw err;
   }
   let parsed;
-  try { parsed = JSON.parse(raw); } catch { parsed = null; }
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = null;
+  }
   // It has to be a plain object carrying a path. An empty path is meaningful and allowed:
   // that is what gets written when the book sits in the usual place. A missing one is not,
   // and neither is an array, which is an object as far as typeof is concerned.
   const ok = parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.path === 'string';
   if (!ok) {
-    const err = new Error('The note that records where your book is kept is damaged (' + pointerFile() + '). Your book has not been touched. Delete that file to go back to the usual place, or restore it from a backup.');
-    err.code = 'POINTER_UNREADABLE'; throw err;
+    const err = new Error(
+      'The note that records where your book is kept is damaged (' +
+        pointerFile() +
+        '). Your book has not been touched. Delete that file to go back to the usual place, or restore it from a backup.'
+    );
+    err.code = 'POINTER_UNREADABLE';
+    throw err;
   }
   return parsed.path || '';
 }
 // Written whole and then moved into place, so losing power halfway cannot leave the note
 // half finished, which is what produced the damaged file above.
-function pointerWrite(dir) { fs.mkdirSync(defaultDir(), { recursive: true });
+function pointerWrite(dir) {
+  fs.mkdirSync(defaultDir(), { recursive: true });
   const tmp = pointerFile() + '.' + process.pid + '.part';
-  fs.writeFileSync(tmp, JSON.stringify({ path: dir || '', note: 'Where the shared EF Tools book lives. Written by EF apps.', saved: new Date().toISOString() }, null, 2)); fs.renameSync(tmp, pointerFile()); }
+  fs.writeFileSync(
+    tmp,
+    JSON.stringify(
+      { path: dir || '', note: 'Where the shared EF Tools book lives. Written by EF apps.', saved: new Date().toISOString() },
+      null,
+      2
+    )
+  );
+  fs.renameSync(tmp, pointerFile());
+}
 function dataDir(override) {
   if (override) return override;
   const p = pointerRead();
   if (p) {
-    if (!fs.existsSync(path.join(p, 'ef-tools.db'))) { const e = new Error('Your book was not found at ' + p); e.code = 'BOOK_MISSING'; e.path = p; throw e; }
+    if (!fs.existsSync(path.join(p, 'ef-tools.db'))) {
+      const e = new Error('Your book was not found at ' + p);
+      e.code = 'BOOK_MISSING';
+      e.path = p;
+      throw e;
+    }
     return p;
   }
   return defaultDir();
@@ -111,18 +141,42 @@ function open(dir) {
     const need = db.prepare("SELECT v FROM meta WHERE k='needs_layout'").get();
     if (need && Number(need.v) > LAYOUT) {
       db.close();
-      const e = new Error('APP_TOO_OLD'); e.code = 'APP_TOO_OLD'; e.need = Number(need.v); throw e;
+      const e = new Error('APP_TOO_OLD');
+      e.code = 'APP_TOO_OLD';
+      e.need = Number(need.v);
+      throw e;
     }
   }
   db.exec(SCHEMA);
-  for (const t of ['productions', 'locations']) { if (!db.prepare(`PRAGMA table_info(${t})`).all().some((c) => c.name === 'archived')) db.exec(`ALTER TABLE ${t} ADD COLUMN archived INTEGER DEFAULT 0`); }
-  const pcols = db.prepare('PRAGMA table_info(people)').all().map((c) => c.name);
+  for (const t of ['productions', 'locations']) {
+    if (
+      !db
+        .prepare(`PRAGMA table_info(${t})`)
+        .all()
+        .some((c) => c.name === 'archived')
+    )
+      db.exec(`ALTER TABLE ${t} ADD COLUMN archived INTEGER DEFAULT 0`);
+  }
+  const pcols = db
+    .prepare('PRAGMA table_info(people)')
+    .all()
+    .map((c) => c.name);
   for (const c of ['first', 'mi', 'last', 'credit_name']) if (!pcols.includes(c)) db.exec(`ALTER TABLE people ADD COLUMN ${c} TEXT`);
   // Fill in first/mi/last for any row that has none. Asked of the rows rather than of the column
   // list, so a run that was cut short, or a row another EF app added, is finished next time.
-  { const todo = db.prepare("SELECT id,name FROM people WHERE first IS NULL AND last IS NULL AND COALESCE(name,'')<>''").all();
-    if (todo.length) { const N = require('./names'); const up = db.prepare('UPDATE people SET first=?, mi=?, last=? WHERE id=?');
-      db.transaction(() => { for (const r of todo) { const n = N.splitName(r.name); up.run(n.first || '', n.mi || '', n.last || '', r.id); } })(); } }
+  {
+    const todo = db.prepare("SELECT id,name FROM people WHERE first IS NULL AND last IS NULL AND COALESCE(name,'')<>''").all();
+    if (todo.length) {
+      const N = require('./names');
+      const up = db.prepare('UPDATE people SET first=?, mi=?, last=? WHERE id=?');
+      db.transaction(() => {
+        for (const r of todo) {
+          const n = N.splitName(r.name);
+          up.run(n.first || '', n.mi || '', n.last || '', r.id);
+        }
+      })();
+    }
+  }
   db.prepare('INSERT OR IGNORE INTO book_rev(id,n) VALUES(1,0)').run();
   revTriggers(db);
   const set = db.prepare('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)');
@@ -134,28 +188,74 @@ function open(dir) {
 }
 
 // Every table whose contents are the user's book. Writes here mean a backup is worth taking.
-const REV_TABLES = ['people', 'jobs', 'productions', 'prod_days', 'locations', 'location_contacts',
-  'prod_locations', 'history', 'history_days', 'job_map', 'not_same', 'name_answers', 'callsheets', 'priv'];
+const REV_TABLES = [
+  'people',
+  'jobs',
+  'productions',
+  'prod_days',
+  'locations',
+  'location_contacts',
+  'prod_locations',
+  'history',
+  'history_days',
+  'job_map',
+  'not_same',
+  'name_answers',
+  'callsheets',
+  'priv',
+];
 // meta holds settings AND bookkeeping. These keys are written by the app itself, not by the user,
 // so a change to one of them must not look like a change to the book.
-const REV_SKIP = ['komanda_version', 'layout', 'needs_layout', 'last_backup_fp', 'backup_status',
-  'fail_count', 'fail_until', 'remember_until', 'setup_done', 'theme'];
+const REV_SKIP = [
+  'komanda_version',
+  'layout',
+  'needs_layout',
+  'last_backup_fp',
+  'backup_status',
+  'fail_count',
+  'fail_until',
+  'remember_until',
+  'setup_done',
+  'theme',
+];
 function revTriggers(db) {
   const bump = 'BEGIN UPDATE book_rev SET n=n+1 WHERE id=1; END;';
   const sql = [];
-  for (const t of REV_TABLES) for (const [sfx, ev] of [['i', 'INSERT'], ['u', 'UPDATE'], ['d', 'DELETE']])
-    sql.push(`CREATE TRIGGER IF NOT EXISTS rev_${t}_${sfx} AFTER ${ev} ON ${t} ${bump}`);
+  for (const t of REV_TABLES)
+    for (const [sfx, ev] of [
+      ['i', 'INSERT'],
+      ['u', 'UPDATE'],
+      ['d', 'DELETE'],
+    ])
+      sql.push(`CREATE TRIGGER IF NOT EXISTS rev_${t}_${sfx} AFTER ${ev} ON ${t} ${bump}`);
   // meta needs a WHEN clause so the app's own bookkeeping does not count as a change
   const skip = REV_SKIP.map((k) => `'${k}'`).join(',');
-  for (const [sfx, ev, row] of [['i', 'INSERT', 'NEW'], ['u', 'UPDATE', 'NEW'], ['d', 'DELETE', 'OLD']])
+  for (const [sfx, ev, row] of [
+    ['i', 'INSERT', 'NEW'],
+    ['u', 'UPDATE', 'NEW'],
+    ['d', 'DELETE', 'OLD'],
+  ])
     sql.push(`CREATE TRIGGER IF NOT EXISTS rev_meta_${sfx} AFTER ${ev} ON meta WHEN ${row}.k NOT IN (${skip}) ${bump}`);
   db.exec(sql.join('\n'));
 }
-const bookRev = (db) => { const r = db.prepare('SELECT n FROM book_rev WHERE id=1').get(); return r ? r.n : 0; };
+const bookRev = (db) => {
+  const r = db.prepare('SELECT n FROM book_rev WHERE id=1').get();
+  return r ? r.n : 0;
+};
 
-const getMeta = (db, k, d = null) => { const r = db.prepare('SELECT v FROM meta WHERE k=?').get(k); return r ? r.v : d; };
+const getMeta = (db, k, d = null) => {
+  const r = db.prepare('SELECT v FROM meta WHERE k=?').get(k);
+  return r ? r.v : d;
+};
 const setMeta = (db, k, v) => db.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)').run(k, String(v));
-const getJSON = (db, k, d) => { const v = getMeta(db, k); try { return v ? JSON.parse(v) : d; } catch { return d; } };
+const getJSON = (db, k, d) => {
+  const v = getMeta(db, k);
+  try {
+    return v ? JSON.parse(v) : d;
+  } catch {
+    return d;
+  }
+};
 const setJSON = (db, k, v) => setMeta(db, k, JSON.stringify(v));
 
 module.exports = { open, bookRev, REV_TABLES, dataDir, defaultDir, pointerWrite, getMeta, setMeta, getJSON, setJSON, LAYOUT, APP_VERSION };

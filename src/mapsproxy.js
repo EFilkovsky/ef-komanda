@@ -32,19 +32,34 @@ const cfgPath = () => path.join(dir, 'maps.json');
 let cfg = null;
 function load() {
   if (cfg) return cfg;
-  try { cfg = JSON.parse(fs.readFileSync(cfgPath(), 'utf8')); } catch { cfg = {}; }
+  try {
+    cfg = JSON.parse(fs.readFileSync(cfgPath(), 'utf8'));
+  } catch {
+    cfg = {};
+  }
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) cfg = {};
   return cfg;
 }
 function save(c) {
   cfg = c;
-  try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(cfgPath(), JSON.stringify(c, null, 2)); return true; } catch { return false; }
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(cfgPath(), JSON.stringify(c, null, 2));
+    return true;
+  } catch {
+    return false;
+  }
 }
 // https only, or this very machine for someone running the service themselves. Parsed rather
 // than pattern-matched: "http://localhost.evil.example" starts with the right letters and is
 // not localhost.
 function okProxyUrl(url) {
-  let u; try { u = new URL(String(url || '')); } catch { return false; }
+  let u;
+  try {
+    u = new URL(String(url || ''));
+  } catch {
+    return false;
+  }
   if (u.username || u.password) return false;
   if (u.protocol === 'https:') return true;
   return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
@@ -72,7 +87,9 @@ const proxyUrl = () => {
   return String((mine && okProxyUrl(mine) ? mine : '') || BUILD_PROXY || '').replace(/\/$/, '');
 };
 function setProxy(url) {
-  const want = String(url || '').trim().replace(/\/$/, '');
+  const want = String(url || '')
+    .trim()
+    .replace(/\/$/, '');
   if (want && want.toLowerCase() !== OFF && !okProxyUrl(want)) return { ok: false, error: 'The address must start with https://' };
   const c = { ...load(), proxy: want };
   if (!save(c)) return { ok: false, error: 'Komanda could not save that setting.' };
@@ -108,7 +125,10 @@ async function ask(path, body, timeout = 8000) {
 // One session token covers the letters typed and the single lookup that follows, so
 // the whole act of picking an address is billed once instead of once per keystroke.
 let session = null;
-const newSession = () => { session = crypto.randomUUID(); return session; };
+const newSession = () => {
+  session = crypto.randomUUID();
+  return session;
+};
 const sessionNow = () => session || newSession();
 
 async function suggest(text, osmFallback) {
@@ -119,11 +139,18 @@ async function suggest(text, osmFallback) {
       const j = await ask('/v1/autocomplete', { input: t, sessionToken: sessionNow() });
       state.usingFallback = false;
       return (j.suggestions || []).map((s) => ({
-        placeId: s.placeId, name: s.main, street: '', city: '', state: '', zip: '',
-        line: [s.main, s.secondary].filter(Boolean).join(', '), secondary: s.secondary, google: true,
+        placeId: s.placeId,
+        name: s.main,
+        street: '',
+        city: '',
+        state: '',
+        zip: '',
+        line: [s.main, s.secondary].filter(Boolean).join(', '),
+        secondary: s.secondary,
+        google: true,
       }));
     } catch (e) {
-      if (e.busy) return [];                  // the person is typing fast; say nothing and let them carry on
+      if (e.busy) return []; // the person is typing fast; say nothing and let them carry on
       state.lastFail = Date.now();
     }
   }
@@ -137,9 +164,12 @@ async function pick(placeId) {
   if (!placeId || !proxyUsable()) return null;
   try {
     const j = await ask('/v1/place', { placeId, sessionToken: sessionNow() });
-    newSession();                             // that session is spent; the next search starts a new one
+    newSession(); // that session is spent; the next search starts a new one
     return j.place || null;
-  } catch (e) { if (!e.busy) state.lastFail = Date.now(); return null; }
+  } catch (e) {
+    if (!e.busy) state.lastFail = Date.now();
+    return null;
+  }
 }
 
 async function geocode(address, osmFallback) {
@@ -150,7 +180,9 @@ async function geocode(address, osmFallback) {
       const j = await ask('/v1/geocode', { address: a });
       state.usingFallback = false;
       return j.result ? { ...j.result, source: 'google' } : null;
-    } catch (e) { if (!e.busy) state.lastFail = Date.now(); }
+    } catch (e) {
+      if (!e.busy) state.lastFail = Date.now();
+    }
   }
   state.usingFallback = true;
   return osmFallback ? osmFallback(a) : null;
@@ -158,8 +190,12 @@ async function geocode(address, osmFallback) {
 
 async function route(from, to, mode = 'DRIVE') {
   if (!proxyUsable()) return null;
-  try { return (await ask('/v1/route', { from, to, mode })).route; }
-  catch (e) { if (!e.busy) state.lastFail = Date.now(); return null; }
+  try {
+    return (await ask('/v1/route', { from, to, mode })).route;
+  } catch (e) {
+    if (!e.busy) state.lastFail = Date.now();
+    return null;
+  }
 }
 
 // `proxy` is the address this person typed in Settings, and is usually empty. `builtIn` is the one
@@ -167,7 +203,10 @@ async function route(from, to, mode = 'DRIVE') {
 // placeholder rather than filling it in as though the person had chosen it.
 const status = () => ({
   proxy: String(load().proxy || '').replace(/\/$/, ''),
-  off: String(load().proxy || '').trim().toLowerCase() === OFF,
+  off:
+    String(load().proxy || '')
+      .trim()
+      .toLowerCase() === OFF,
   builtIn: String(BUILD_PROXY || '').replace(/\/$/, ''),
   effective: proxyUrl(),
   configured: !!proxyUrl(),
@@ -184,9 +223,14 @@ async function testProxy(url) {
     if (!r.ok) return { ok: false, error: 'The server answered ' + r.status };
     const j = await r.json();
     return { ok: true, ...j };
-  } catch { return { ok: false, error: 'Could not reach that address.' }; }
+  } catch {
+    return { ok: false, error: 'Could not reach that address.' };
+  }
 }
 
-const init = (userDir) => { dir = userDir; cfg = null; };
+const init = (userDir) => {
+  dir = userDir;
+  cfg = null;
+};
 
 module.exports = { init, installId, setProxy, suggest, pick, geocode, route, status, testProxy };

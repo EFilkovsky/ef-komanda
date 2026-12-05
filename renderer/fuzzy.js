@@ -5,7 +5,7 @@
 // and never gains rows you did not ask for. That also keeps the cost where it belongs:
 // the slow path only runs when the screen would otherwise be empty.
 (function (root) {
-  const MIN_LEN = 4;          // below this, one edit turns Sam into Pam, Tam, Sal and Sap
+  const MIN_LEN = 4; // below this, one edit turns Sam into Pam, Tam, Sal and Sap
   const allowance = (t) => (t.length >= 8 ? 2 : 1);
 
   // How many single-character edits turn `a` into `b`: an insert, a delete, a
@@ -13,7 +13,8 @@
   // Gives up as soon as it is certain the answer is above `max`, and that early exit
   // is what makes this usable across thousands of rows.
   function within(a, b, max) {
-    const al = a.length, bl = b.length;
+    const al = a.length,
+      bl = b.length;
     if (Math.abs(al - bl) > max) return false;
     if (a === b) return 0;
     let prev2 = null;
@@ -22,7 +23,8 @@
     for (let j = 0; j <= bl; j++) prev[j] = j;
     for (let i = 1; i <= al; i++) {
       cur[0] = i;
-      const lo = Math.max(1, i - max), hi = Math.min(bl, i + max);
+      const lo = Math.max(1, i - max),
+        hi = Math.min(bl, i + max);
       if (lo > 1) cur[lo - 1] = max + 1;
       let best = max + 1;
       for (let j = lo; j <= hi; j++) {
@@ -33,8 +35,10 @@
         if (v < best) best = v;
       }
       if (hi < bl) cur[hi + 1] = max + 1;
-      if (best > max) return false;          // every route is already too long
-      prev2 = prev; prev = cur; cur = new Array(bl + 1);
+      if (best > max) return false; // every route is already too long
+      prev2 = prev;
+      prev = cur;
+      cur = new Array(bl + 1);
     }
     const d = prev[bl];
     return d <= max ? d : false;
@@ -62,7 +66,10 @@
     let best = null;
     for (const w of wordsOf(text)) {
       const d = within(w, tok, max);
-      if (d !== false && (best === null || d < best)) { best = d; if (best <= 1) break; }
+      if (d !== false && (best === null || d < best)) {
+        best = d;
+        if (best <= 1) break;
+      }
     }
     return best;
   }
@@ -74,19 +81,30 @@
    */
   function search(list, query, getText) {
     const text = getText || ((r) => r.search || '');
-    const toks = String(query || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const toks = String(query || '')
+      .toLowerCase()
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
     if (!toks.length) return { rows: list, fuzzy: false, exactCount: list.length };
 
-    const exact = list.filter((r) => { const s = text(r); return toks.every((t) => s.includes(t)); });
+    const exact = list.filter((r) => {
+      const s = text(r);
+      return toks.every((t) => s.includes(t));
+    });
     if (exact.length) return { rows: exact, fuzzy: false, exactCount: exact.length };
 
     const scored = [];
     for (const r of list) {
       const s = text(r);
-      let total = 0, ok = true;
+      let total = 0,
+        ok = true;
       for (const t of toks) {
         const d = tokenDistance(s, t);
-        if (d === null) { ok = false; break; }
+        if (d === null) {
+          ok = false;
+          break;
+        }
         total += d;
       }
       if (ok) scored.push([total, r]);
@@ -97,5 +115,7 @@
 
   const api = { search, within, tokenDistance, MIN_LEN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else { root.looseSearch = search; }
-}(typeof globalThis !== 'undefined' ? globalThis : this));
+  else {
+    root.looseSearch = search;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

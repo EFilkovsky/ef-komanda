@@ -20,8 +20,8 @@
 const COST = { autocomplete: 1, details: 2, geocode: 2, route: 4 };
 const MIN = 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
-const GEO_TTL = 29 * DAY;   // a day inside Google's 30-day limit on storing coordinates
-const MAX_TEXT = 300;       // no real address is longer; anything more is not an address
+const GEO_TTL = 29 * DAY; // a day inside Google's 30-day limit on storing coordinates
+const MAX_TEXT = 300; // no real address is longer; anything more is not an address
 const MAX_BODY = 16 * 1024;
 
 // ---- rate limiting ------------------------------------------------------------------
@@ -33,7 +33,10 @@ function take(id, limit, windowMs, cost) {
   const now = Date.now();
   if (hits.size > 5000) for (const [k, v] of hits) if (now >= v.resetAt) hits.delete(k);
   let e = hits.get(id);
-  if (!e || now >= e.resetAt) { e = { n: 0, resetAt: now + windowMs }; hits.set(id, e); }
+  if (!e || now >= e.resetAt) {
+    e = { n: 0, resetAt: now + windowMs };
+    hits.set(id, e);
+  }
   if (e.n + cost > limit) return { ok: false, retryAfter: Math.ceil((e.resetAt - now) / 1000) };
   e.n += cost;
   return { ok: true };
@@ -55,7 +58,10 @@ function gate(env, id, cost, address) {
   // id with every request would never be stopped. The network address cannot be chosen that
   // way. It gets four times one install's allowance, which leaves room for a few PCs behind
   // one router.
-  const gates = [['m:' + id, perMin, MIN], ['d:' + id, perDay, DAY]];
+  const gates = [
+    ['m:' + id, perMin, MIN],
+    ['d:' + id, perDay, DAY],
+  ];
   if (address) gates.push(['am:' + address, perMin * 4, MIN], ['ad:' + address, perDay * 4, DAY]);
   // Look at every gate first, and count only when all of them have room.
   for (const [k, limit, win] of gates) {
@@ -85,9 +91,12 @@ async function cached(key, ttl, make) {
   const hit = await store.match(url);
   if (hit) return { value: await hit.json(), cached: true };
   const value = await make();
-  await store.put(url, new Response(JSON.stringify(value), {
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${Math.floor(ttl / 1000)}` },
-  }));
+  await store.put(
+    url,
+    new Response(JSON.stringify(value), {
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${Math.floor(ttl / 1000)}` },
+    })
+  );
   return { value, cached: false };
 }
 
@@ -105,7 +114,11 @@ async function call(env, url, { method = 'GET', body, headers = {} } = {}) {
   });
   const text = await res.text();
   let json = null;
-  try { json = text ? JSON.parse(text) : null; } catch { /* Google sent something that is not JSON */ }
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    /* Google sent something that is not JSON */
+  }
   if (!res.ok) {
     const msg = (json && json.error && json.error.message) || `Google answered ${res.status}`;
     throw err(res.status === 429 ? 429 : 502, msg);
@@ -121,14 +134,18 @@ const redact = (s) => String(s || '').replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza**
 async function autocomplete(env, { input, sessionToken, country = 'us' }) {
   const body = { input, sessionToken, includedRegionCodes: country ? [country] : undefined };
   const j = await call(env, 'https://places.googleapis.com/v1/places:autocomplete', {
-    method: 'POST', body,
+    method: 'POST',
+    body,
     headers: { 'X-Goog-FieldMask': 'suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat' },
   });
-  return (j.suggestions || []).map((s) => s.placePrediction).filter(Boolean).map((p) => ({
-    placeId: p.placeId,
-    main: (p.structuredFormat && p.structuredFormat.mainText && p.structuredFormat.mainText.text) || '',
-    secondary: (p.structuredFormat && p.structuredFormat.secondaryText && p.structuredFormat.secondaryText.text) || '',
-  }));
+  return (j.suggestions || [])
+    .map((s) => s.placePrediction)
+    .filter(Boolean)
+    .map((p) => ({
+      placeId: p.placeId,
+      main: (p.structuredFormat && p.structuredFormat.mainText && p.structuredFormat.mainText.text) || '',
+      secondary: (p.structuredFormat && p.structuredFormat.secondaryText && p.structuredFormat.secondaryText.text) || '',
+    }));
 }
 
 const comp = (list, type) => {
@@ -144,7 +161,8 @@ function shapePlace(j) {
     placeId: j.id || '',
     name: (j.displayName && j.displayName.text) || '',
     street: [num, route].filter(Boolean).join(' '),
-    city: comp(a, 'locality').long || comp(a, 'postal_town').long || comp(a, 'sublocality').long || comp(a, 'administrative_area_level_3').long,
+    city:
+      comp(a, 'locality').long || comp(a, 'postal_town').long || comp(a, 'sublocality').long || comp(a, 'administrative_area_level_3').long,
     state: comp(a, 'administrative_area_level_1').short,
     zip: comp(a, 'postal_code').long,
     country: comp(a, 'country').short,
@@ -172,7 +190,7 @@ async function geocode(env, { address, region = 'us' }) {
   const u = new URL('https://maps.googleapis.com/maps/api/geocode/json');
   u.searchParams.set('address', address);
   if (region) u.searchParams.set('region', region);
-  u.searchParams.set('key', key);        // this endpoint still takes the key in the query
+  u.searchParams.set('key', key); // this endpoint still takes the key in the query
   const res = await fetch(u.toString());
   const j = await res.json();
   if (j.status === 'ZERO_RESULTS') return null;
@@ -216,8 +234,10 @@ const ROUTES = {
   'GET /health': async () => ({ ok: true, service: 'ef-komanda-map-proxy' }),
 
   'POST /v1/autocomplete': async (env, body) => {
-    const input = String(body.input || '').trim().slice(0, MAX_TEXT);
-    if (input.length < 4) return { suggestions: [] };   // nothing useful comes back shorter
+    const input = String(body.input || '')
+      .trim()
+      .slice(0, MAX_TEXT);
+    if (input.length < 4) return { suggestions: [] }; // nothing useful comes back shorter
     const token = String(body.sessionToken || '').slice(0, 64) || undefined;
     return { suggestions: await autocomplete(env, { input, sessionToken: token, country: body.country || 'us' }) };
   },
@@ -381,9 +401,10 @@ const MAP_HTML = `<!doctype html>
 `;
 
 function serveMap(env) {
-  const html = MAP_HTML
-    .replace(/__BROWSER_KEY__/g, encodeURIComponent(env.GOOGLE_MAPS_BROWSER_KEY || ''))
-    .replace(/__MAP_ID__/g, encodeURIComponent(env.GOOGLE_MAPS_MAP_ID || ''));
+  const html = MAP_HTML.replace(/__BROWSER_KEY__/g, encodeURIComponent(env.GOOGLE_MAPS_BROWSER_KEY || '')).replace(
+    /__MAP_ID__/g,
+    encodeURIComponent(env.GOOGLE_MAPS_MAP_ID || '')
+  );
   return new Response(html, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
@@ -395,16 +416,17 @@ function serveMap(env) {
   });
 }
 
-const json = (code, body, extra = {}) => new Response(JSON.stringify(body), {
-  status: code,
-  headers: {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-    'Access-Control-Allow-Origin': '*',
-    ...extra,
-  },
-});
+const json = (code, body, extra = {}) =>
+  new Response(JSON.stringify(body), {
+    status: code,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Access-Control-Allow-Origin': '*',
+      ...extra,
+    },
+  });
 
 export default {
   async fetch(request, env) {
@@ -432,8 +454,11 @@ export default {
       const kind = url.pathname.split('/').pop();
       const g = gate(env, clientId(request), COST[kind] || 1, 'ip:' + clientIp(request));
       if (!g.ok) {
-        return json(429, { error: 'Too many map lookups just now. Give it a moment.', retryAfter: g.retryAfter },
-          { 'Retry-After': String(g.retryAfter) });
+        return json(
+          429,
+          { error: 'Too many map lookups just now. Give it a moment.', retryAfter: g.retryAfter },
+          { 'Retry-After': String(g.retryAfter) }
+        );
       }
     }
 
@@ -444,15 +469,24 @@ export default {
         if (Number(request.headers.get('content-length') || 0) > MAX_BODY) throw err(413, 'Too much data.');
         const text = await request.text();
         if (text.length > MAX_BODY) throw err(413, 'Too much data.');
-        if (text) { try { body = JSON.parse(text); } catch { throw err(400, 'That was not JSON.'); } }
+        if (text) {
+          try {
+            body = JSON.parse(text);
+          } catch {
+            throw err(400, 'That was not JSON.');
+          }
+        }
       }
       return json(200, await handler(env, body));
     } catch (e) {
       const code = Number.isInteger(e.status) ? e.status : 502;
       // Never let Google's own message through untouched: it can carry the key back out.
-      const safe = code === 400 || code === 413 ? e.message
-        : code === 429 ? 'The map service is busy. Try again shortly.'
-        : 'The map service could not answer that.';
+      const safe =
+        code === 400 || code === 413
+          ? e.message
+          : code === 429
+            ? 'The map service is busy. Try again shortly.'
+            : 'The map service could not answer that.';
       // Google's refusals quote the key back at you, and these logs are readable in the
       // Cloudflare dashboard, so take any key-shaped thing out before writing it down.
       if (code >= 500) console.error('[maps-proxy]', key, redact(e.message));

@@ -9,21 +9,8 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "maxNodeModuleJsDepth": 0,
-    "types": [
-      "node"
-    ]
+    "types": ["node"]
   },
-  "include": [
-    "main.js",
-    "preload.js",
-    "src/**/*.js",
-    "test/**/*.js"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "build/appx",
-    "test/ui",
-    "test/app"
-  ]
+  "include": ["main.js", "preload.js", "src/**/*.js", "test/**/*.js"],
+  "exclude": ["node_modules", "dist", "build/appx", "test/ui", "test/app"]
 }

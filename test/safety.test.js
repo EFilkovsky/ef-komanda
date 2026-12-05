@@ -14,9 +14,17 @@ test('a restore that fails part way leaves the book intact and the app working',
   const before = t.D.q('SELECT COUNT(*) c FROM people')[0].c;
 
   const real = fs.renameSync;
-  fs.renameSync = () => { const e = new Error('EPERM: operation not permitted'); e.code = 'EPERM'; throw e; };
+  fs.renameSync = () => {
+    const e = new Error('EPERM: operation not permitted');
+    e.code = 'EPERM';
+    throw e;
+  };
   let threw = null;
-  try { t.B.restoreApply(file, PW, false); } catch (e) { threw = e; }
+  try {
+    t.B.restoreApply(file, PW, false);
+  } catch (e) {
+    threw = e;
+  }
   fs.renameSync = real;
 
   assert.ok(threw, 'a failed restore must report an error, not pretend it worked');
@@ -76,19 +84,35 @@ test('checking the backup folders writes nothing and lists each folder once', as
   t.B.forgetOverview();
 
   const real = { w: fs.writeFileSync, u: fs.unlinkSync, r: fs.readdirSync };
-  let writes = 0, unlinks = 0, reads = 0;
-  fs.writeFileSync = (...a) => { writes++; return real.w(...a); };
-  fs.unlinkSync = (...a) => { unlinks++; return real.u(...a); };
-  fs.readdirSync = (...a) => { reads++; return real.r(...a); };
+  let writes = 0,
+    unlinks = 0,
+    reads = 0;
+  fs.writeFileSync = (...a) => {
+    writes++;
+    return real.w(...a);
+  };
+  fs.unlinkSync = (...a) => {
+    unlinks++;
+    return real.u(...a);
+  };
+  fs.readdirSync = (...a) => {
+    reads++;
+    return real.r(...a);
+  };
   try {
     t.B.overview();
     assert.strictEqual(writes, 0, 'no probe file may be written on the startup path');
     assert.strictEqual(unlinks, 0);
     assert.strictEqual(reads, 1, 'one listing per folder, not three');
     const after = reads;
-    t.B.overview(); t.B.overview();
+    t.B.overview();
+    t.B.overview();
     assert.strictEqual(reads, after, 'repeat calls inside 30s must come from the cache');
-  } finally { fs.writeFileSync = real.w; fs.unlinkSync = real.u; fs.readdirSync = real.r; }
+  } finally {
+    fs.writeFileSync = real.w;
+    fs.unlinkSync = real.u;
+    fs.readdirSync = real.r;
+  }
 });
 
 test('an unreachable backup folder is still reported as unreachable', async () => {
@@ -111,16 +135,22 @@ test('a name that is not in the read list counts as a write', async () => {
 
 // A name is data, not a command. Spreadsheets disagree unless you stop them.
 test('a crew name that looks like a formula cannot run when the sheet is opened', () => {
-  const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
   const CSV = require('../src/csvio');
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'csvinj-')), 'out.csv');
-  CSV.writeTable(f, 'csv', { title: 'People', head: ['Name', 'Note'], rows: [
-    ['=cmd|\' /c calc\'!A1', 'ok'],
-    ['+1-570-555-0101', 'ok'],
-    ['-lead', 'ok'],
-    ['@SUM(A1:A9)', 'ok'],
-    ['Ada Vance', 'plain'],
-  ] });
+  CSV.writeTable(f, 'csv', {
+    title: 'People',
+    head: ['Name', 'Note'],
+    rows: [
+      ["=cmd|' /c calc'!A1", 'ok'],
+      ['+1-570-555-0101', 'ok'],
+      ['-lead', 'ok'],
+      ['@SUM(A1:A9)', 'ok'],
+      ['Ada Vance', 'plain'],
+    ],
+  });
   const out = fs.readFileSync(f, 'utf8');
   for (const bad of ['\n=cmd', ',=cmd', '\n+1-570', '\n-lead', '\n@SUM', '"=cmd', '"+1-570', '"-lead', '"@SUM']) {
     assert.ok(!out.includes(bad), `a cell still starts with a formula character: ${bad}`);
@@ -185,19 +215,27 @@ test('a damaged backup says so in plain words, and never blames the password', a
   assert.ok(t.B.openFile(good, PW, false).plain.length > 0, 'an undamaged backup still opens');
 
   const MAGIC = good.subarray(0, 11);
-  const len = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+  const len = (n) => {
+    const b = Buffer.alloc(4);
+    b.writeUInt32BE(n);
+    return b;
+  };
   const damaged = {
     'cut off just after the header': Buffer.concat([MAGIC]),
     'only half a length field': Buffer.concat([MAGIC, Buffer.from([0, 0])]),
     'length points past the end': Buffer.concat([MAGIC, len(4096)]),
     'the header is not readable': Buffer.concat([MAGIC, len(5), Buffer.from('xxxxx')]),
-    'a nonsense length': Buffer.concat([MAGIC, len(0xFFFFFFFF), Buffer.from('{}')]),
+    'a nonsense length': Buffer.concat([MAGIC, len(0xffffffff), Buffer.from('{}')]),
     'header but nothing after it': Buffer.concat([MAGIC, len(2), Buffer.from('{}')]),
     'the body has been mangled': Buffer.concat([good.subarray(0, good.length - 40), Buffer.alloc(40, 7)]),
   };
   for (const [what, buf] of Object.entries(damaged)) {
     let msg = '(no error at all)';
-    try { t.B.openFile(buf, PW, false); } catch (e) { msg = e.message; }
+    try {
+      t.B.openFile(buf, PW, false);
+    } catch (e) {
+      msg = e.message;
+    }
     assert.match(msg, /damaged|not an EF Komanda backup/i, `${what}: got ${JSON.stringify(msg)}`);
     assert.doesNotMatch(msg, /password|recovery key/i, `${what}: a broken file must not be reported as a wrong password`);
     assert.doesNotMatch(msg, /offset|JSON|token|undefined|RangeError/i, `${what}: no raw technical error`);
@@ -205,7 +243,11 @@ test('a damaged backup says so in plain words, and never blames the password', a
 
   // And a genuinely wrong password still says exactly that.
   let pw = '';
-  try { t.B.openFile(good, 'not the password', false); } catch (e) { pw = e.message; }
+  try {
+    t.B.openFile(good, 'not the password', false);
+  } catch (e) {
+    pw = e.message;
+  }
   assert.match(pw, /password/i, 'a wrong password is still reported as a wrong password');
 });
 
@@ -219,7 +261,7 @@ test('a damaged row in the database does not stop a screen opening', async () =>
   const proj = list.find((p) => p.id === pid);
   assert.ok(proj, 'the project still lists');
   assert.deepStrictEqual(proj.apps, [], 'the unreadable value reads as empty');
-  assert.ok((await t.api.projectGet(pid)), 'and the project still opens');
+  assert.ok(await t.api.projectGet(pid), 'and the project still opens');
 
   // The same for a saved call sheet.
   const CS = require('../src/callsheet');
@@ -243,7 +285,11 @@ test('a truncated sealed blob says it is damaged, not something about tag length
   assert.strictEqual(C.open(key, new Uint8Array(good)).toString(), 'a real secret', 'a Uint8Array opens too');
   for (const bad of [Buffer.alloc(0), Buffer.alloc(12), Buffer.alloc(27), good.subarray(0, 20)]) {
     let msg = '';
-    try { C.open(key, bad); } catch (e) { msg = e.message; }
+    try {
+      C.open(key, bad);
+    } catch (e) {
+      msg = e.message;
+    }
     assert.match(msg, /damaged or incomplete/i, `got ${JSON.stringify(msg)}`);
   }
 });

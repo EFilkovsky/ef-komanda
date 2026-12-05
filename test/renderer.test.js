@@ -17,7 +17,7 @@ test('no two scripts declare the same name at the top level', () => {
     const file = path.join(RD, path.basename(rel));
     if (!fs.existsSync(file)) continue;
     const src = fs.readFileSync(file, 'utf8');
-    if (src.trimStart().startsWith('(function')) continue;     // wrapped: keeps to itself
+    if (src.trimStart().startsWith('(function')) continue; // wrapped: keeps to itself
     for (const m of src.matchAll(/^(?:const|let|var|class|(?:async\s+)?function\*?)\s+([A-Za-z_$][\w$]*)/gm)) {
       const name = m[1];
       if (seen.has(name)) {

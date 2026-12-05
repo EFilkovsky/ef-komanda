@@ -18,10 +18,27 @@ function freshBook() {
   core.init(dir, { exePath: 'test', safe: null });
   const noop = async () => null;
   const api = build({
-    pickFile: noop, pickFolder: noop, saveFile: noop, pdf: async () => {}, printHtml: async () => {},
-    openPath() {}, openUrl() {}, openMail() {}, showItem() {}, suggest: noop, quit() {}, relaunch() {},
-    recent() {}, zoomGet: () => 1, zoomSet() {}, fullscreen() {}, loginGet: () => ({}), loginSet() {},
-    updateInfo: () => ({}), updateNow() {}, openApp() {},
+    pickFile: noop,
+    pickFolder: noop,
+    saveFile: noop,
+    pdf: async () => {},
+    printHtml: async () => {},
+    openPath() {},
+    openUrl() {},
+    openMail() {},
+    showItem() {},
+    suggest: noop,
+    quit() {},
+    relaunch() {},
+    recent() {},
+    zoomGet: () => 1,
+    zoomSet() {},
+    fullscreen() {},
+    loginGet: () => ({}),
+    loginSet() {},
+    updateInfo: () => ({}),
+    updateNow() {},
+    openApp() {},
   });
   return { api, dir, core, D: require('../src/data'), B: require('../src/backup') };
 }
@@ -47,7 +64,8 @@ const EDITS = {
   'a credit title': async (t) => t.api.creditSet(t.D.projectGet(t.projectId).lines[0].id, { creditTitle: 'Chief Lighting Technician' }),
   'a billing order': async (t) => t.api.creditSet(t.D.projectGet(t.projectId).lines[0].id, { billing: 7 }),
   'someone dropped from the credits': async (t) => t.api.creditSet(t.D.projectGet(t.projectId).lines[0].id, { include: false }),
-  'hours on a shoot day': async (t) => t.D.run('UPDATE history_days SET hours=11 WHERE id=?', t.D.q('SELECT id FROM history_days LIMIT 1')[0].id),
+  'hours on a shoot day': async (t) =>
+    t.D.run('UPDATE history_days SET hours=11 WHERE id=?', t.D.q('SELECT id FROM history_days LIMIT 1')[0].id),
   'a location contact label': async (t) => t.api.contactUpdate(t.D.q('SELECT id FROM location_contacts LIMIT 1')[0].id, 'Site manager', ''),
   'days booked at a location': async (t) => t.api.projectPlaceDays(t.D.q('SELECT id FROM prod_locations LIMIT 1')[0].id, 4),
   'a job remapped to an IMDb category': async (t) => t.api.jobMapSet('Electric', 'Gaffer', 'Camera and Electrical Department'),

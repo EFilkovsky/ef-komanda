@@ -12,11 +12,13 @@ test('an entry past its deadline is gone, not merely stale', () => {
   const c = makeCache({ ttl: 20 });
   c.put('x', { lat: 1, lon: 2 });
   assert.deepEqual(c.get('x'), { lat: 1, lon: 2 });
-  return new Promise((done) => setTimeout(() => {
-    assert.equal(c.get('x'), undefined, 'reading it back after the deadline gives nothing');
-    assert.equal(c.size(), 0, 'and it is actually deleted, not just hidden');
-    done();
-  }, 40));
+  return new Promise((done) =>
+    setTimeout(() => {
+      assert.equal(c.get('x'), undefined, 'reading it back after the deadline gives nothing');
+      assert.equal(c.size(), 0, 'and it is actually deleted, not just hidden');
+      done();
+    }, 40)
+  );
 });
 
 test('a miss is remembered too, so a bad address is not asked twice', () => {

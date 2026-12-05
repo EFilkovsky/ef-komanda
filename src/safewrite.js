@@ -13,12 +13,23 @@ function writeAtomic(file, data) {
   try {
     fd = fs.openSync(tmp, 'w');
     fs.writeFileSync(fd, data);
-    fs.fsyncSync(fd);            // on the disk itself before it takes the final name
-    fs.closeSync(fd); fd = null;
+    fs.fsyncSync(fd); // on the disk itself before it takes the final name
+    fs.closeSync(fd);
+    fd = null;
     fs.renameSync(tmp, file);
   } catch (e) {
-    if (fd !== null) { try { fs.closeSync(fd); } catch { /* already closed */ } }
-    try { fs.unlinkSync(tmp); } catch { /* it may never have been created */ }
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* already closed */
+      }
+    }
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      /* it may never have been created */
+    }
     throw e;
   }
   return file;

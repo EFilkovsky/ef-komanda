@@ -29,8 +29,7 @@ test('the roll cards follow the cast-and-crew order', async () => {
   assert.strictEqual(cards[0].type, 'title', 'the title card comes first');
 
   // Every group card, in the order the cards give them, against the list's own order.
-  const fromCards = cards.filter((c) => c.type === 'group' || c.type === 'cast')
-    .map((c) => (c.type === 'cast' ? 'Cast' : c.group));
+  const fromCards = cards.filter((c) => c.type === 'group' || c.type === 'cast').map((c) => (c.type === 'cast' ? 'Cast' : c.group));
   assert.deepStrictEqual(fromCards, groups, 'the cards and the list must agree');
 
   // And that order is the house order, not alphabetical or whatever came back from the database.
@@ -62,7 +61,7 @@ test('jobs with "director" in the name land in the right group', async () => {
     ['Camera', 'Director of Photography', 'Cinematographers'],
     ['Music', 'Music Director', 'Music Department'],
     ['Stunts', 'Stunt Coordinator', 'Stunts'],
-    ['Production', 'Line Producer', 'Producers'],              // credited under Produced by, as IMDb has it
+    ['Production', 'Line Producer', 'Producers'], // credited under Produced by, as IMDb has it
     ['Production', 'Unit Production Manager', 'Production Managers'],
     ['Art', 'Production Designer', 'Production Designers'],
     ['Electric', 'Gaffer', 'Camera and Electrical Department'],
@@ -75,8 +74,7 @@ test('jobs with "director" in the name land in the right group', async () => {
 test('the roll follows the list: dragged department order reaches the cards', async () => {
   const t = await book();
   const C = require('../src/credits');
-  const names = (cards) => cards.filter((c) => c.type === 'group' || c.type === 'cast')
-    .map((c) => (c.type === 'cast' ? 'Cast' : c.group));
+  const names = (cards) => cards.filter((c) => c.type === 'group' || c.type === 'cast').map((c) => (c.type === 'cast' ? 'Cast' : c.group));
 
   // Save the roll as it stands, so there is a stored card list to disagree with us later.
   const first = C.rollGet(t.projectId);
@@ -110,10 +108,15 @@ test('a department that gains its first person gains a card', async () => {
 test('a manual order inside a department survives, and reaches the roll', async () => {
   const t = await book();
   const C = require('../src/credits');
-  const cast = () => C.imdbList(t.projectId).groups.find((g) => g.name === 'Cast').items.map((i) => i.name);
+  const cast = () =>
+    C.imdbList(t.projectId)
+      .groups.find((g) => g.name === 'Cast')
+      .items.map((i) => i.name);
   const start = cast();
   assert.ok(start.length >= 1);
-  const ids = C.imdbList(t.projectId).groups.find((g) => g.name === 'Cast').items.map((i) => i.historyId);
+  const ids = C.imdbList(t.projectId)
+    .groups.find((g) => g.name === 'Cast')
+    .items.map((i) => i.historyId);
   C.creditsReorder(t.projectId, [...ids].reverse());
   assert.deepStrictEqual(cast(), [...start].reverse(), 'the order the user set must stick');
   assert.strictEqual(C.imdbList(t.projectId).groups.find((g) => g.name === 'Cast').manual, true);

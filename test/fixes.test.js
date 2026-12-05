@@ -11,24 +11,44 @@ const H = require('./helpers');
 
 // Runs a snippet in a fresh Node process with its own time zone. A time zone cannot be
 // changed reliably once a process has started.
-const inZone = (tz, body) => execFileSync(process.execPath, ['-e', body], {
-  cwd: path.join(__dirname, '..'), env: { ...process.env, TZ: tz }, encoding: 'utf8',
-}).trim();
+const inZone = (tz, body) =>
+  execFileSync(process.execPath, ['-e', body], {
+    cwd: path.join(__dirname, '..'),
+    env: { ...process.env, TZ: tz },
+    encoding: 'utf8',
+  }).trim();
 
 test('A01 the call handler refuses what it does not know, and tells a slip from a breakage', async () => {
   const { makeDispatch } = require('../src/dispatch');
   const log = [];
-  const call = makeDispatch({
-    add: (a, b) => ({ ok: true, sum: a + b }),
-    taken: () => { throw new Error('That name is taken.'); },
-    locked: () => { throw Object.assign(new Error('locked'), { code: 'LOCKED' }); },
-    bug: () => undefined.x,
-    disk: () => { throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); },
-    notAFunction: 5,
-  }, (line) => log.push(line));
+  const call = makeDispatch(
+    {
+      add: (a, b) => ({ ok: true, sum: a + b }),
+      taken: () => {
+        throw new Error('That name is taken.');
+      },
+      locked: () => {
+        throw Object.assign(new Error('locked'), { code: 'LOCKED' });
+      },
+      bug: () => undefined.x,
+      disk: () => {
+        throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+      },
+      notAFunction: 5,
+    },
+    (line) => log.push(line)
+  );
 
   assert.deepEqual(await call('add', [2, 3]), { ok: true, sum: 5 });
-  for (const [name, args] of [['nope', []], ['constructor', []], ['toString', []], ['notAFunction', []], [5, []], ['add', 'ab'], ['add', undefined]]) {
+  for (const [name, args] of [
+    ['nope', []],
+    ['constructor', []],
+    ['toString', []],
+    ['notAFunction', []],
+    [5, []],
+    ['add', 'ab'],
+    ['add', undefined],
+  ]) {
     const r = await call(name, args);
     assert.equal(r.ok, false, String(name));
     assert.equal(r.code, 'UNKNOWN_ACTION', String(name));
@@ -54,7 +74,10 @@ test('A01 the call handler refuses what it does not know, and tells a slip from 
 test('A04 openApp starts only an app Komanda itself found', async () => {
   const t = await H.seeded();
   let started = 0;
-  t.ui.openApp = () => { started++; return { ok: true }; };
+  t.ui.openApp = () => {
+    started++;
+    return { ok: true };
+  };
   const r = await t.api.openApp('C:\\Windows\\System32\\calc.exe');
   assert.deepEqual(r, { ok: false, error: 'That app is not on this PC.' });
   assert.equal(started, 0);
@@ -72,10 +95,12 @@ test('A05 a file path is used only if Komanda handed it out', async () => {
   const b = await t.api.restorePreview(f, H.PW);
   assert.equal(b.ok, false);
   assert.match(b.error, lost);
-  await assert.rejects(() => t.api.mailSend({ me: 'me@example.com', to: ['x@example.com'], subject: 's', html: '<p>h</p>', files: [f] }), { code: 'NOT_GRANTED' });
+  await assert.rejects(() => t.api.mailSend({ me: 'me@example.com', to: ['x@example.com'], subject: 's', html: '<p>h</p>', files: [f] }), {
+    code: 'NOT_GRANTED',
+  });
   await assert.rejects(() => t.api.csvPick('locations', f), { code: 'NOT_GRANTED' });
 
-  t.ui.grantPath(f);   // what a file dialog, a drop on the window or the Recent list does
+  t.ui.grantPath(f); // what a file dialog, a drop on the window or the Recent list does
   const ok = await t.api.importPath(f);
   assert.equal(ok.ok, true);
   assert.equal(ok.total, 1);
@@ -108,7 +133,13 @@ test('A08 the map service address must be https, or this PC', async () => {
   const MP = require('../src/mapsproxy');
   MP.init(path.join(t.dir, 'maps'));
   const builtIn = MP.status().effective;
-  for (const bad of ['http://example.com', 'http://localhost.evil.example', 'https://user:pw@example.com', 'javascript:alert(1)', 'ftp://example.com']) {
+  for (const bad of [
+    'http://example.com',
+    'http://localhost.evil.example',
+    'https://user:pw@example.com',
+    'javascript:alert(1)',
+    'ftp://example.com',
+  ]) {
     assert.equal(MP.setProxy(bad).ok, false, bad);
     assert.equal(MP.status().effective, builtIn, bad);
   }
@@ -125,7 +156,10 @@ test('A10 the saved mail password stays with its own server, and encryption is r
   const nm = require('nodemailer');
   const made = [];
   const real = nm.createTransport;
-  nm.createTransport = (o) => { made.push(o); return { sendMail: async () => ({ accepted: ['x'] }), verify: async () => true, close() {} }; };
+  nm.createTransport = (o) => {
+    made.push(o);
+    return { sendMail: async () => ({ accepted: ['x'] }), verify: async () => true, close() {} };
+  };
   try {
     t.core.state.platform.safe = { encrypt: (s) => Buffer.from('enc:' + s), decrypt: (b) => String(b).slice(4) };
     await t.api.profileSave({ email: 'me@gmail.com', smtp: { provider: 'gmail', user: 'me@gmail.com', pass: 'gmail-app-password' } });
@@ -135,16 +169,24 @@ test('A10 the saved mail password stays with its own server, and encryption is r
     assert.match(other.error, /Add your email app password/);
     assert.equal(made.length, 0, 'nothing was sent anywhere');
 
-    const typed = await t.api.mailTest({ provider: 'custom', host: 'smtp.somewhere-else.example', port: 587, pass: 'typed-for-this-server' }, 'me@gmail.com');
+    const typed = await t.api.mailTest(
+      { provider: 'custom', host: 'smtp.somewhere-else.example', port: 587, pass: 'typed-for-this-server' },
+      'me@gmail.com'
+    );
     assert.equal(typed.ok, true);
     const own = await t.api.mailSend({ me: 'me@gmail.com', to: ['x@example.com'], subject: 's', html: '<p>h</p>' });
     assert.equal(own.ok, true);
 
-    assert.ok(!made.some((o) => o.host !== 'smtp.gmail.com' && o.auth.pass === 'gmail-app-password'), 'the Gmail password never goes to another server');
+    assert.ok(
+      !made.some((o) => o.host !== 'smtp.gmail.com' && o.auth.pass === 'gmail-app-password'),
+      'the Gmail password never goes to another server'
+    );
     const elsewhere = made.find((o) => o.host === 'smtp.somewhere-else.example');
     assert.equal(elsewhere.requireTLS, true);
     assert.equal(elsewhere.tls.minVersion, 'TLSv1.2');
-  } finally { nm.createTransport = real; }
+  } finally {
+    nm.createTransport = real;
+  }
 });
 
 test('A11 call sheet values are escaped', async () => {
@@ -199,10 +241,17 @@ test('B02 imports are all-or-nothing, and nameless rows are refused', async () =
   const names = (table) => t.D.q(`SELECT name FROM ${table} ORDER BY name`).map((x) => x.name);
 
   // The second row cannot be stored (notes is not text), so the first must not stay either.
-  await assert.rejects(async () => t.api.csvApply('locations', [{ name: 'Nay Aug Park' }, { name: 'Steamtown National Historic Site', notes: { not: 'text' } }]));
+  await assert.rejects(async () =>
+    t.api.csvApply('locations', [{ name: 'Nay Aug Park' }, { name: 'Steamtown National Historic Site', notes: { not: 'text' } }])
+  );
   assert.deepEqual(names('locations'), ["Rosie's Diner"]);
   const projBefore = names('productions');
-  await assert.rejects(async () => t.api.csvApply('projects', [{ name: 'Second Film', days: ['2026-11-01'], locations: [] }, { name: 'Third Film', days: [{ not: 'a date' }], locations: [] }]));
+  await assert.rejects(async () =>
+    t.api.csvApply('projects', [
+      { name: 'Second Film', days: ['2026-11-01'], locations: [] },
+      { name: 'Third Film', days: [{ not: 'a date' }], locations: [] },
+    ])
+  );
   assert.deepEqual(names('productions'), projBefore, 'the first project did not stay behind');
   const fine = await t.api.csvApply('projects', [{ name: 'Second Film', days: ['2026-11-01'], locations: ['Nay Aug Park'] }]);
   assert.equal(fine.added, 1);
@@ -221,11 +270,23 @@ test('B03 the import preview picks the same person the slow scan picked', async 
   const t = await H.seeded();
   const N = require('../src/names');
   let seed = 7;
-  const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
-  const F = ['Ava', 'Luis', 'Mira', 'Jon', 'Sam', 'Dee', 'Ana Maria', 'J.'], L = ['Stone', 'Ortega', 'Kowalski', 'Lee', "O'Brien", 'van Dyk'], MI = ['', '', 'M', 'J'];
-  const person = (i) => ({ first: F[rnd(F.length)], mi: MI[rnd(MI.length)], last: L[rnd(L.length)],
-    phone: rnd(3) ? `570-55${rnd(10)}-0${rnd(10)}${rnd(10)}${rnd(10)}` : '', email: rnd(3) ? `p${rnd(150)}@example.com` : '', i });
-  const csv = (list) => ['First Name,MI,Last Name,Phone,Email', ...list.map((p) => [p.first, p.mi, p.last, p.phone, p.email].join(','))].join('\r\n');
+  const rnd = (n) => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed % n;
+  };
+  const F = ['Ava', 'Luis', 'Mira', 'Jon', 'Sam', 'Dee', 'Ana Maria', 'J.'],
+    L = ['Stone', 'Ortega', 'Kowalski', 'Lee', "O'Brien", 'van Dyk'],
+    MI = ['', '', 'M', 'J'];
+  const person = (i) => ({
+    first: F[rnd(F.length)],
+    mi: MI[rnd(MI.length)],
+    last: L[rnd(L.length)],
+    phone: rnd(3) ? `570-55${rnd(10)}-0${rnd(10)}${rnd(10)}${rnd(10)}` : '',
+    email: rnd(3) ? `p${rnd(150)}@example.com` : '',
+    i,
+  });
+  const csv = (list) =>
+    ['First Name,MI,Last Name,Phone,Email', ...list.map((p) => [p.first, p.mi, p.last, p.phone, p.email].join(','))].join('\r\n');
 
   // 400 people into the book, duplicates and all.
   const first = path.join(t.dir, 'first.csv');
@@ -234,15 +295,29 @@ test('B03 the import preview picks the same person the slow scan picked', async 
 
   // 400 more rows, some of them the same people again.
   const second = path.join(t.dir, 'second.csv');
-  fs.writeFileSync(second, csv(Array.from({ length: 400 }, (_, i) => (rnd(3) === 0 ? { first: 'Uniq' + i, mi: '', last: 'Person', phone: '', email: '' } : person(i)))));
+  fs.writeFileSync(
+    second,
+    csv(
+      Array.from({ length: 400 }, (_, i) =>
+        rnd(3) === 0 ? { first: 'Uniq' + i, mi: '', last: 'Person', phone: '', email: '' } : person(i)
+      )
+    )
+  );
   const got = t.IO.importPreview(second).rows;
 
   // The old rule, word for word: the first person in book order with the same email or phone,
   // otherwise the first with the same name.
-  const digits = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length === 11 && d[0] === '1' ? d.slice(1) : d; };
+  const digits = (s) => {
+    const d = String(s || '').replace(/\D/g, '');
+    return d.length === 11 && d[0] === '1' ? d.slice(1) : d;
+  };
   const people = t.D.q('SELECT id,name,first,mi,last,phone,email FROM people');
-  const slow = (r) => people.find((p) => (r.email && p.email && p.email.toLowerCase() === r.email.toLowerCase()) || (digits(r.phone).length >= 10 && digits(p.phone) === digits(r.phone)))
-    || people.find((p) => N.sameName(p, r));
+  const slow = (r) =>
+    people.find(
+      (p) =>
+        (r.email && p.email && p.email.toLowerCase() === r.email.toLowerCase()) ||
+        (digits(r.phone).length >= 10 && digits(p.phone) === digits(r.phone))
+    ) || people.find((p) => N.sameName(p, r));
   assert.equal(got.length, 400);
   let matched = 0;
   for (const r of got) {
@@ -258,11 +333,28 @@ test('B04 a failed backup clears up after itself, and old mail folders are swept
   const bdir = H.withBackupDir(t);
   const real = fs.renameSync;
   let failed = 0;
-  fs.renameSync = (a, b) => { if (String(a).endsWith('.part') && !failed) { failed++; throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }); } return real(a, b); };
-  const putBack = () => { fs.renameSync = real; };
-  try { await t.B.runNow({ force: true }); } catch { /* the failure itself is not the point */ } finally { putBack(); }
+  fs.renameSync = (a, b) => {
+    if (String(a).endsWith('.part') && !failed) {
+      failed++;
+      throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+    }
+    return real(a, b);
+  };
+  const putBack = () => {
+    fs.renameSync = real;
+  };
+  try {
+    await t.B.runNow({ force: true });
+  } catch {
+    /* the failure itself is not the point */
+  } finally {
+    putBack();
+  }
   assert.equal(failed, 1, 'the failure was really injected');
-  assert.deepEqual(fs.readdirSync(bdir).filter((f) => f.endsWith('.part')), []);
+  assert.deepEqual(
+    fs.readdirSync(bdir).filter((f) => f.endsWith('.part')),
+    []
+  );
   const again = await t.B.runNow({ force: true });
   assert.equal(again.ok, true);
   assert.equal(H.komandaFiles(bdir).length, 1);
@@ -308,7 +400,9 @@ test('B05 a file is looked at before the book is swapped for it', async () => {
 
 test('B06 "today" is the day on the wall, not the day in Greenwich', () => {
   // 5:30 pm in Los Angeles on 3 December is already 4 December in UTC.
-  const out = inZone('America/Los_Angeles', `
+  const out = inZone(
+    'America/Los_Angeles',
+    `
     const RealDate = Date; const at = new RealDate('2026-12-04T01:30:00Z').getTime();
     global.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } };
     const H = require('./test/helpers');
@@ -317,7 +411,8 @@ test('B06 "today" is the day on the wall, not the day in Greenwich', () => {
       await t.api.dayAdd(t.projectId, '2026-12-03', 'Typed');
       const h = await t.api.home();
       console.log(JSON.stringify({ today: h.today, next: h.next && h.next.date, inDays: h.next && h.next.inDays }));
-    })();`);
+    })();`
+  );
   assert.deepEqual(JSON.parse(out.split('\n').pop()), { today: '2026-12-03', next: '2026-12-03', inDays: 0 });
 });
 
@@ -362,7 +457,20 @@ test('B09 one query where there were hundreds, with the same answers', async () 
   const t = await H.seeded();
   await t.api.personSave({ ...(await t.api.personGet(t.personId)), phone: '5705550142' });
   const p = await t.api.projectGet(t.projectId);
-  assert.deepEqual(Object.keys(p.lines[0]).sort(), ['billing', 'character', 'credit_title', 'days', 'dept', 'id', 'include_credit', 'name', 'person_id', 'phone', 'position', 'source']);
+  assert.deepEqual(Object.keys(p.lines[0]).sort(), [
+    'billing',
+    'character',
+    'credit_title',
+    'days',
+    'dept',
+    'id',
+    'include_credit',
+    'name',
+    'person_id',
+    'phone',
+    'position',
+    'source',
+  ]);
   assert.equal(p.lines[0].days, 1);
   assert.match(p.lines[0].phone, /570/);
   const l = await t.api.listsGet();
@@ -373,7 +481,9 @@ test('B09 one query where there were hundreds, with the same answers', async () 
 });
 
 test('B10 the calendar file is the same in every time zone', () => {
-  const out = inZone('Pacific/Auckland', `
+  const out = inZone(
+    'Pacific/Auckland',
+    `
     const fs = require('fs'); const path = require('path');
     const H = require('./test/helpers');
     (async () => {
@@ -384,23 +494,60 @@ test('B10 the calendar file is the same in every time zone', () => {
       const r = await t.api.projectIcs(t.projectId);
       const text = fs.readFileSync(f, 'utf8');
       console.log(JSON.stringify({ events: r.events, start: (text.match(/DTSTART;VALUE=DATE:(\\d+)/) || [])[1], end: (text.match(/DTEND;VALUE=DATE:(\\d+)/) || [])[1] }));
-    })();`);
+    })();`
+  );
   assert.deepEqual(JSON.parse(out.split('\n').pop()), { events: 1, start: '20261009', end: '20261011' });
 });
 
 // A zip with nothing compressed, enough to hand the spreadsheet reader a sheet written by hand.
 function storedZip(files) {
-  const table = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; table[n] = c >>> 0; }
-  const crc = (b) => { let c = 0xFFFFFFFF; for (const x of b) c = table[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
-  const parts = [], central = []; let off = 0, n = 0;
-  for (const [name, text] of Object.entries(files)) {
-    const nm = Buffer.from(name), data = Buffer.from(text), sum = crc(data);
-    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt32LE(sum, 14); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nm.length, 26);
-    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt32LE(sum, 16); ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42);
-    parts.push(lh, nm, data); central.push(ch, nm); off += 30 + nm.length + data.length; n++;
+  const table = [];
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
   }
-  const cd = Buffer.concat(central); const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(n, 8); end.writeUInt16LE(n, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  const crc = (b) => {
+    let c = 0xffffffff;
+    for (const x of b) c = table[(c ^ x) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const parts = [],
+    central = [];
+  let off = 0,
+    n = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const nm = Buffer.from(name),
+      data = Buffer.from(text),
+      sum = crc(data);
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(20, 4);
+    lh.writeUInt32LE(sum, 14);
+    lh.writeUInt32LE(data.length, 18);
+    lh.writeUInt32LE(data.length, 22);
+    lh.writeUInt16LE(nm.length, 26);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0);
+    ch.writeUInt16LE(20, 4);
+    ch.writeUInt16LE(20, 6);
+    ch.writeUInt32LE(sum, 16);
+    ch.writeUInt32LE(data.length, 20);
+    ch.writeUInt32LE(data.length, 24);
+    ch.writeUInt16LE(nm.length, 28);
+    ch.writeUInt32LE(off, 42);
+    parts.push(lh, nm, data);
+    central.push(ch, nm);
+    off += 30 + nm.length + data.length;
+    n++;
+  }
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(n, 8);
+  end.writeUInt16LE(n, 10);
+  end.writeUInt32LE(cd.length, 12);
+  end.writeUInt32LE(off, 16);
   return Buffer.concat([...parts, cd, end]);
 }
 
@@ -451,7 +598,10 @@ test('B12 dates and postcodes in a list import', async () => {
   assert.deepEqual(p.rows[0].days, ['2026-10-09', '2026-10-10', '2026-10-11']);
 
   const lf = path.join(t.dir, 'locations.csv');
-  fs.writeFileSync(lf, 'Name,Address,City,ZIP\r\nBuckingham Palace,Buckingham Palace,London,SW1A 1AA\r\nScranton City Hall,340 N Washington Ave,Scranton,18503-1234\r\n');
+  fs.writeFileSync(
+    lf,
+    'Name,Address,City,ZIP\r\nBuckingham Palace,Buckingham Palace,London,SW1A 1AA\r\nScranton City Hall,340 N Washington Ave,Scranton,18503-1234\r\n'
+  );
   t.ui.grantPath(lf);
   const l = await t.api.csvPick('locations', lf);
   assert.equal(l.rows[0].zip, 'SW1A 1AA', 'a postcode that is not a US ZIP is kept as typed');
@@ -462,7 +612,10 @@ test('B13 a contact card survives commas and semicolons', async () => {
   const t = await H.seeded();
   const id = (await t.api.personSave({ first: 'Dana', last: 'Smith, Jr.', email: 'dana@example.com' })).id;
   const cur = await t.api.personGet(id);
-  await t.api.personSave({ ...cur, profile: { ...(cur.profile || {}), extra: { street: '2800 E Observatory Rd; Gate 2', city: 'Los Angeles', state: 'CA', zip: '90027' } } });
+  await t.api.personSave({
+    ...cur,
+    profile: { ...(cur.profile || {}), extra: { street: '2800 E Observatory Rd; Gate 2', city: 'Los Angeles', state: 'CA', zip: '90027' } },
+  });
   const out = path.join(t.dir, 'cards.vcf');
   t.ui.saveFile = async () => out;
   await t.api.exportFile('people', 'vcard', [id]);
@@ -495,7 +648,7 @@ test('B14 credit groups are matched on whole words', () => {
 });
 
 test('B16 a bulk delete says whether its safety backup was made', async () => {
-  const t = H.freshBook();   // no password: a book that cannot be backed up at all
+  const t = H.freshBook(); // no password: a book that cannot be backed up at all
   const id = (await t.api.personSave({ first: 'Ava', last: 'Stone' })).id;
   const r = await t.api.peopleBulk([id], 'delete');
   assert.equal(r.backup, false);
@@ -506,8 +659,8 @@ test('B16 a bulk delete says whether its safety backup was made', async () => {
 test('B18 a refused save and an impossible merge say so', async () => {
   const t = await H.seeded();
   const cur = await t.api.personGet(t.personId);
-  t.D.personSave({ ...cur, credit: 'A. Stone' });                              // another window saves first
-  const stale = t.D.personSave({ ...cur, credit: 'Ava S.' }, cur.change_no);   // then the copy that started from the old version
+  t.D.personSave({ ...cur, credit: 'A. Stone' }); // another window saves first
+  const stale = t.D.personSave({ ...cur, credit: 'Ava S.' }, cur.change_no); // then the copy that started from the old version
   // ok: false is what stops the Undo wrapper in src/api.js offering to undo a save that never happened.
   assert.equal(stale.ok, false);
   assert.equal(stale.conflict, true);
@@ -541,7 +694,10 @@ test('B19 a map point from Google is kept for 29 days; one from OpenStreetMap ha
   assert.equal(t.DB.getJSON(t.core.state.db, 'geo_cache', {})[hall.toLowerCase()], undefined, 'and the next save removes it from the book');
 
   // A point saved by an older version has no source: a place id marks it as Google's.
-  t.DB.setJSON(t.core.state.db, 'geo_cache', { old: { lat: 1, lon: 2, exact: true, placeId: 'PID-x', at: new Date().toISOString() }, older: { lat: 1, lon: 2, exact: true, placeId: '' } });
+  t.DB.setJSON(t.core.state.db, 'geo_cache', {
+    old: { lat: 1, lon: 2, exact: true, placeId: 'PID-x', at: new Date().toISOString() },
+    older: { lat: 1, lon: 2, exact: true, placeId: '' },
+  });
   all = await t.api.geoAll();
   assert.equal(all.old.src, 'google');
   assert.equal(all.older.src, 'osm');

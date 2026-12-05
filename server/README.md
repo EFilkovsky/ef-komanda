@@ -8,12 +8,12 @@ people install, because anything shipped inside a `.exe` can be read out of it.
 
 Create a project, attach a billing account, then **APIs & Services → Enable APIs**:
 
-| API | What uses it |
-|---|---|
-| **Places API (New)** | the address box in the location editor, and place details |
-| **Geocoding API** | turning a saved address into a pin |
-| **Maps JavaScript API** | the map itself, drawn in the app |
-| **Routes API** | distance and driving time (only if you use Directions) |
+| API                     | What uses it                                              |
+| ----------------------- | --------------------------------------------------------- |
+| **Places API (New)**    | the address box in the location editor, and place details |
+| **Geocoding API**       | turning a saved address into a pin                        |
+| **Maps JavaScript API** | the map itself, drawn in the app                          |
+| **Routes API**          | distance and driving time (only if you use Directions)    |
 
 Do **not** enable the legacy Places API or Directions API. They are the old endpoints and
 this server does not call them.
@@ -25,18 +25,18 @@ They do different jobs and must be restricted differently. Make both under
 
 **1. Server key** — `GOOGLE_MAPS_SERVER_KEY`
 
-* Application restriction: **IP addresses**. Enter this server's public IPv4 (and IPv6 if
+- Application restriction: **IP addresses**. Enter this server's public IPv4 (and IPv6 if
   it has one). If you host somewhere with changing IPs, put the server behind a static IP
   or a NAT gateway first.
-* API restriction: Places API (New), Geocoding API, Routes API.
-* Never appears in the app, in the browser, or in this repository.
+- API restriction: Places API (New), Geocoding API, Routes API.
+- Never appears in the app, in the browser, or in this repository.
 
 **2. Browser key** — `GOOGLE_MAPS_BROWSER_KEY`
 
-* Application restriction: **HTTP referrers**. Add exactly your domain:
+- Application restriction: **HTTP referrers**. Add exactly your domain:
   `https://maps.example.com/*`
-* API restriction: Maps JavaScript API **only**.
-* This one is written into `/map.html` and is visible to anyone who opens that page.
+- API restriction: Maps JavaScript API **only**.
+- This one is written into `/map.html` and is visible to anyone who opens that page.
   That is expected and fine — the referrer restriction is what makes it safe, so the
   restriction is not optional.
 
@@ -61,12 +61,12 @@ set the quotas above.
 
 Three things in this server exist to keep you inside that allowance:
 
-* **Session tokens on autocomplete.** Keystrokes and the Place Details that follows are
+- **Session tokens on autocomplete.** Keystrokes and the Place Details that follows are
   billed as one session instead of one request per letter. This is the single biggest
   saving.
-* **Field masks.** Places (New) prices a request by the dearest field you ask for. The
+- **Field masks.** Places (New) prices a request by the dearest field you ask for. The
   masks here are the smallest that answer the question.
-* **A shared cache.** The same location is in many people's books; only the first lookup
+- **A shared cache.** The same location is in many people's books; only the first lookup
   is paid for. Coordinates are dropped after 29 days because Google's terms allow caching
   them for at most 30.
 
@@ -88,13 +88,13 @@ All take `POST` with JSON, and an `X-Komanda-Install` header the app generates o
 That header is a random string, not an account, and says nothing about who the person is;
 it is only so one copy of the app cannot use up everyone else's allowance.
 
-| Path | Body | Cost |
-|---|---|---|
-| `/v1/autocomplete` | `{ input, sessionToken }` | 1 |
-| `/v1/place` | `{ placeId, sessionToken }` | 2 |
-| `/v1/geocode` | `{ address }` | 2 |
-| `/v1/route` | `{ from, to, mode }` | 4 |
-| `/map.html` | — | the map page the app displays |
+| Path               | Body                        | Cost                          |
+| ------------------ | --------------------------- | ----------------------------- |
+| `/v1/autocomplete` | `{ input, sessionToken }`   | 1                             |
+| `/v1/place`        | `{ placeId, sessionToken }` | 2                             |
+| `/v1/geocode`      | `{ address }`               | 2                             |
+| `/v1/route`        | `{ from, to, mode }`        | 4                             |
+| `/map.html`        | —                           | the map page the app displays |
 
 "Cost" is how much of a user's daily allowance the call uses, set so a route does not
 count the same as a keystroke.

@@ -27,10 +27,10 @@ app are not EF Komanda's code and are not represented as such.
 
 ## Who does what
 
-| Role | Who | What they may do |
-| --- | --- | --- |
-| Author | anyone | Open a pull request. |
-| Reviewer | Eyal Filkovsky ([@EFilkovsky](https://github.com/EFilkovsky)) | Review and merge changes. |
+| Role     | Who                                                           | What they may do           |
+| -------- | ------------------------------------------------------------- | -------------------------- |
+| Author   | anyone                                                        | Open a pull request.       |
+| Reviewer | Eyal Filkovsky ([@EFilkovsky](https://github.com/EFilkovsky)) | Review and merge changes.  |
 | Approver | Eyal Filkovsky ([@EFilkovsky](https://github.com/EFilkovsky)) | Approve a signing request. |
 
 The project has one maintainer. Multi-factor authentication is required on both

@@ -15,19 +15,46 @@ global.fetch = async (url, opt = {}) => {
   if (u.includes('127.0.0.1') || u.includes('localhost')) return realFetch(url, opt);
   googleCalls++;
   const ok = (j) => new Response(JSON.stringify(j), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  if (u.includes('places:autocomplete')) return ok({ suggestions: [{ placePrediction: { placeId: 'PID-court',
-    structuredFormat: { mainText: { text: 'Lackawanna County Courthouse' }, secondaryText: { text: '200 N Washington Ave, Scranton, PA, USA' } } } }] });
-  if (u.includes('/v1/places/')) return ok({ id: 'PID-court', displayName: { text: 'Lackawanna County Courthouse' },
-    formattedAddress: '200 N Washington Ave, Scranton, PA 18503, USA', location: { latitude: 41.4081, longitude: -75.66234 },
-    addressComponents: [
-      { longText: '200', shortText: '200', types: ['street_number'] },
-      { longText: 'North Washington Avenue', shortText: 'N Washington Ave', types: ['route'] },
-      { longText: 'Scranton', shortText: 'Scranton', types: ['locality'] },
-      { longText: 'Pennsylvania', shortText: 'PA', types: ['administrative_area_level_1'] },
-      { longText: '18503', shortText: '18503', types: ['postal_code'] }] });
-  if (u.includes('geocode/json')) return ok({ status: 'OK', results: [{ place_id: 'PID-park',
-    formatted_address: '500 Arthur Ave, Scranton, PA 18510, USA',
-    geometry: { location: { lat: 41.40218, lng: -75.63965 }, location_type: 'ROOFTOP' }, address_components: [] }] });
+  if (u.includes('places:autocomplete'))
+    return ok({
+      suggestions: [
+        {
+          placePrediction: {
+            placeId: 'PID-court',
+            structuredFormat: {
+              mainText: { text: 'Lackawanna County Courthouse' },
+              secondaryText: { text: '200 N Washington Ave, Scranton, PA, USA' },
+            },
+          },
+        },
+      ],
+    });
+  if (u.includes('/v1/places/'))
+    return ok({
+      id: 'PID-court',
+      displayName: { text: 'Lackawanna County Courthouse' },
+      formattedAddress: '200 N Washington Ave, Scranton, PA 18503, USA',
+      location: { latitude: 41.4081, longitude: -75.66234 },
+      addressComponents: [
+        { longText: '200', shortText: '200', types: ['street_number'] },
+        { longText: 'North Washington Avenue', shortText: 'N Washington Ave', types: ['route'] },
+        { longText: 'Scranton', shortText: 'Scranton', types: ['locality'] },
+        { longText: 'Pennsylvania', shortText: 'PA', types: ['administrative_area_level_1'] },
+        { longText: '18503', shortText: '18503', types: ['postal_code'] },
+      ],
+    });
+  if (u.includes('geocode/json'))
+    return ok({
+      status: 'OK',
+      results: [
+        {
+          place_id: 'PID-park',
+          formatted_address: '500 Arthur Ave, Scranton, PA 18510, USA',
+          geometry: { location: { lat: 41.40218, lng: -75.63965 }, location_type: 'ROOFTOP' },
+          address_components: [],
+        },
+      ],
+    });
   return new Response('{}', { status: 404 });
 };
 
@@ -45,7 +72,10 @@ test.before(async () => {
   MP.init(dir);
   MP.setProxy(base);
 });
-test.after(() => { server.close(); global.fetch = realFetch; });
+test.after(() => {
+  server.close();
+  global.fetch = realFetch;
+});
 
 test('the app sends an install id and no key of any kind', async () => {
   const r = await MP.suggest('200 N Washington Ave');
@@ -58,7 +88,7 @@ test('the app sends an install id and no key of any kind', async () => {
   assert.equal(MP.installId(), id, 'the same id every time, so one copy has one allowance');
 });
 
-test('picking a suggestion returns Google\'s own parts, not the line of text', async () => {
+test("picking a suggestion returns Google's own parts, not the line of text", async () => {
   const p = await MP.pick('PID-court');
   assert.equal(p.street, '200 North Washington Avenue');
   assert.equal(p.city, 'Scranton');
@@ -80,7 +110,10 @@ test('geocoding says how precise it was', async () => {
 test('with no map service set, it quietly uses OpenStreetMap instead of failing', async () => {
   MP.setProxy('');
   let asked = null;
-  const out = await MP.suggest('somewhere', async (t) => { asked = t; return [{ name: 'from openstreetmap', street: 'a road' }]; });
+  const out = await MP.suggest('somewhere', async (t) => {
+    asked = t;
+    return [{ name: 'from openstreetmap', street: 'a road' }];
+  });
   assert.equal(asked, 'somewhere', 'the fallback was handed the same text');
   assert.equal(out[0].name, 'from openstreetmap');
   assert.equal(MP.status().usingFallback, true);
@@ -89,10 +122,13 @@ test('with no map service set, it quietly uses OpenStreetMap instead of failing'
 });
 
 test('a map service that is down falls back, and is not hammered while it is down', async () => {
-  MP.setProxy('http://127.0.0.1:9');      // nothing listens here
+  MP.setProxy('http://127.0.0.1:9'); // nothing listens here
   googleCalls = 0;
   let fallbacks = 0;
-  const fb = async () => { fallbacks++; return []; };
+  const fb = async () => {
+    fallbacks++;
+    return [];
+  };
   await MP.suggest('first try, which fails', fb);
   await MP.suggest('second try', fb);
   await MP.suggest('third try', fb);

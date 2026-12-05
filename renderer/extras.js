@@ -23,22 +23,70 @@ const VERSION_NOTES = [
   'Quick add, starred people, saved views, Ctrl+K search for anything, and a keyboard shortcuts list (press ?).',
   'Zoom, full screen, a real menu bar, and Komanda remembers where you left its window.',
 ];
-const SHORTCUTS = [['Ctrl+S', 'On Create Call Sheet: save PDF. On Create Credits: save picture'], ['Ctrl+E', 'On Create Call Sheet: send by email'], ['Ctrl+P', 'On Create Call Sheet: save PDF'], ['Ctrl+N', 'Add a person'], ['Ctrl+F or /', 'Search this list'], ['Ctrl+K', 'Find anything'], ['Ctrl+S', 'Save the person you are editing'], ['Ctrl+Z', 'Undo the last archive'], ['Ctrl+B', 'Show or hide the side bar'],
-  ['Ctrl + and Ctrl -', 'Zoom in and out'], ['Ctrl+0', 'Reset zoom'], ['F11', 'Full screen'], ['Ctrl+Shift+V', 'Paste without formatting'], ['Esc', 'Close a box'], ['?', 'Show this list'], ['Alt+F, E, V, W, H', 'Open a menu']];
-function shortcutsSheet() { modal('Keyboard shortcuts', h('div', {}, h('div', { class: 'keys' }, SHORTCUTS.map(([k, t]) => h('div', { class: 'krow' }, h('kbd', {}, k), h('span', {}, t)))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => closeTopModal() }, 'Close')))); }
+const SHORTCUTS = [
+  ['Ctrl+S', 'On Create Call Sheet: save PDF. On Create Credits: save picture'],
+  ['Ctrl+E', 'On Create Call Sheet: send by email'],
+  ['Ctrl+P', 'On Create Call Sheet: save PDF'],
+  ['Ctrl+N', 'Add a person'],
+  ['Ctrl+F or /', 'Search this list'],
+  ['Ctrl+K', 'Find anything'],
+  ['Ctrl+S', 'Save the person you are editing'],
+  ['Ctrl+Z', 'Undo the last archive'],
+  ['Ctrl+B', 'Show or hide the side bar'],
+  ['Ctrl + and Ctrl -', 'Zoom in and out'],
+  ['Ctrl+0', 'Reset zoom'],
+  ['F11', 'Full screen'],
+  ['Ctrl+Shift+V', 'Paste without formatting'],
+  ['Esc', 'Close a box'],
+  ['?', 'Show this list'],
+  ['Alt+F, E, V, W, H', 'Open a menu'],
+];
+function shortcutsSheet() {
+  modal(
+    'Keyboard shortcuts',
+    h(
+      'div',
+      {},
+      h(
+        'div',
+        { class: 'keys' },
+        SHORTCUTS.map(([k, t]) => h('div', { class: 'krow' }, h('kbd', {}, k), h('span', {}, t)))
+      ),
+      h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => closeTopModal() }, 'Close'))
+    )
+  );
+}
 // Three ways to give, each with the QR code from eyalf.com so a phone can take over.
 // The codes are fixed at $5, which is what they encode; the buttons carry whatever amount
 // is picked, so the chips change the buttons and not the codes.
 const DONATE_WAYS = [
-  { id: 'paypal', name: 'PayPal', handle: '@filkove', sub: 'Card or PayPal balance',
-    note: 'Works from any country.', qr: 'img/qr-paypal.png',
-    url: (a) => `https://paypal.me/filkove/${a}USD` },
-  { id: 'venmo', name: 'Venmo', handle: '@EyalF', sub: 'US accounts only',
-    note: 'No fee taken out.', qr: 'img/qr-venmo.png',
-    url: (a) => `https://venmo.com/?txn=pay&recipients=EyalF&amount=${a}&note=${encodeURIComponent('EF Komanda')}` },
-  { id: 'cashapp', name: 'Cash App', handle: '$EyalF', sub: 'US accounts only',
-    note: 'One tap if you already have it.', qr: 'img/qr-cashapp.png',
-    url: (a) => `https://cash.app/$EyalF/${a}` },
+  {
+    id: 'paypal',
+    name: 'PayPal',
+    handle: '@filkove',
+    sub: 'Card or PayPal balance',
+    note: 'Works from any country.',
+    qr: 'img/qr-paypal.png',
+    url: (a) => `https://paypal.me/filkove/${a}USD`,
+  },
+  {
+    id: 'venmo',
+    name: 'Venmo',
+    handle: '@EyalF',
+    sub: 'US accounts only',
+    note: 'No fee taken out.',
+    qr: 'img/qr-venmo.png',
+    url: (a) => `https://venmo.com/?txn=pay&recipients=EyalF&amount=${a}&note=${encodeURIComponent('EF Komanda')}`,
+  },
+  {
+    id: 'cashapp',
+    name: 'Cash App',
+    handle: '$EyalF',
+    sub: 'US accounts only',
+    note: 'One tap if you already have it.',
+    qr: 'img/qr-cashapp.png',
+    url: (a) => `https://cash.app/$EyalF/${a}`,
+  },
 ];
 
 function donateBox() {
@@ -48,138 +96,490 @@ function donateBox() {
   const qrNote = h('div', { class: 'hint' });
 
   const draw = () => {
-    amt.replaceChildren(...[5, 10, 25, 50].map((v) => h('button', { class: 'c' + (pick === v ? ' on' : ''), onClick: () => { pick = v; draw(); } }, '$' + v)));
-    qrNote.textContent = pick === 5
-      ? 'Scan a code with your phone, or press a button to open it here.'
-      : `Scan a code with your phone to give $5, or press a button to give $${pick}.`;
-    cards.replaceChildren(...DONATE_WAYS.map((w) => h('div', { class: 'dway' },
-      h('b', {}, w.name),
-      h('div', { class: 'hint' }, w.sub),
-      h('img', { src: w.qr, alt: `QR code for ${w.name}`, width: 128, height: 128 }),
-      h('div', { class: 'hnd' }, w.handle),
-      h('div', { class: 'hint' }, w.note),
-      h('button', { class: 'ob2', onClick: () => api('openUrl', w.url(pick)) }, `Open ${w.name}`))));
+    amt.replaceChildren(
+      ...[5, 10, 25, 50].map((v) =>
+        h(
+          'button',
+          {
+            class: 'c' + (pick === v ? ' on' : ''),
+            onClick: () => {
+              pick = v;
+              draw();
+            },
+          },
+          '$' + v
+        )
+      )
+    );
+    qrNote.textContent =
+      pick === 5
+        ? 'Scan a code with your phone, or press a button to open it here.'
+        : `Scan a code with your phone to give $5, or press a button to give $${pick}.`;
+    cards.replaceChildren(
+      ...DONATE_WAYS.map((w) =>
+        h(
+          'div',
+          { class: 'dway' },
+          h('b', {}, w.name),
+          h('div', { class: 'hint' }, w.sub),
+          h('img', { src: w.qr, alt: `QR code for ${w.name}`, width: 128, height: 128 }),
+          h('div', { class: 'hnd' }, w.handle),
+          h('div', { class: 'hint' }, w.note),
+          h('button', { class: 'ob2', onClick: () => api('openUrl', w.url(pick)) }, `Open ${w.name}`)
+        )
+      )
+    );
   };
   draw();
 
   let close;
-  close = modal('Chip in for EF Komanda', h('div', {},
-    h('p', { class: 'sub' }, 'EF Komanda is free and it stays free. No paid tier, no advert, no account, nothing counting what you do. If it has saved you an afternoon on a shoot, here are three ways to put something back.'),
-    h('label', {}, 'Amount'), amt, qrNote, cards,
-    h('div', { class: 'btns' },
-      h('span', { class: 'hint', style: { flex: '1' } }, 'Whichever you pick handles the payment itself, so your card details never touch this app. Nothing about you is recorded here either way.'),
-      h('a', { class: 'lnk', onClick: () => close() }, 'Maybe later'))), { wide: true });
+  close = modal(
+    'Chip in for EF Komanda',
+    h(
+      'div',
+      {},
+      h(
+        'p',
+        { class: 'sub' },
+        'EF Komanda is free and it stays free. No paid tier, no advert, no account, nothing counting what you do. If it has saved you an afternoon on a shoot, here are three ways to put something back.'
+      ),
+      h('label', {}, 'Amount'),
+      amt,
+      qrNote,
+      cards,
+      h(
+        'div',
+        { class: 'btns' },
+        h(
+          'span',
+          { class: 'hint', style: { flex: '1' } },
+          'Whichever you pick handles the payment itself, so your card details never touch this app. Nothing about you is recorded here either way.'
+        ),
+        h('a', { class: 'lnk', onClick: () => close() }, 'Maybe later')
+      )
+    ),
+    { wide: true }
+  );
 }
 
 // Restart into the new version, after the usual question about changes that are not saved yet.
-async function restartForUpdate() { if (K.guard && K.guard.dirty() && !(await leaveOk())) return; api('updateNow'); }
+async function restartForUpdate() {
+  if (K.guard && K.guard.dirty() && !(await leaveOk())) return;
+  api('updateNow');
+}
 async function checkUpdatesBox() {
   const msg = h('div', { class: 'hint' }, 'Checking...');
   modal('Check for updates', h('div', {}, msg));
   const r = await api('updateCheck');
-  if (!r || r.ok === false) { msg.textContent = (r && r.error) || 'Could not check.'; return; }
-  if (r.ready) { msg.replaceChildren(h('div', {}, `Version ${r.version} is downloaded and ready.`), h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => restartForUpdate() }, 'Restart and update'))); return; }
-  if (r.found) { msg.textContent = `Version ${r.version} is available. It downloads in the background, and Komanda will ask before restarting.`; return; }
+  if (!r || r.ok === false) {
+    msg.textContent = (r && r.error) || 'Could not check.';
+    return;
+  }
+  if (r.ready) {
+    msg.replaceChildren(
+      h('div', {}, `Version ${r.version} is downloaded and ready.`),
+      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => restartForUpdate() }, 'Restart and update'))
+    );
+    return;
+  }
+  if (r.found) {
+    msg.textContent = `Version ${r.version} is available. It downloads in the background, and Komanda will ask before restarting.`;
+    return;
+  }
   msg.textContent = `You are on the newest version (${r.version}).`;
 }
 
-function whatsNew() { modal('What is new', h('div', {}, h('ul', { class: 'wn' }, VERSION_NOTES.map((x) => h('li', {}, x))), h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => closeTopModal() }, 'Close')))); }
+function whatsNew() {
+  modal(
+    'What is new',
+    h(
+      'div',
+      {},
+      h(
+        'ul',
+        { class: 'wn' },
+        VERSION_NOTES.map((x) => h('li', {}, x))
+      ),
+      h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => closeTopModal() }, 'Close'))
+    )
+  );
+}
 async function reportProblem() {
-  const about = await api('about'); const box = h('textarea', { placeholder: 'What happened? What did you expect?' }); let close;
-  const text = () => `EF Komanda ${about.version}\n${navigator.userAgent.replace(/\s+Electron\/\S+/, '')}\nPage: ${K.page}\n\n${box.value.trim()}\n\n(No names, phones, emails, pay or notes are in this report.)`;
-  close = modal('Report a problem', h('div', {}, h('p', { class: 'sub' }, 'Tell me what went wrong. The report has your version and Windows version, and what you type here. It never has names, phones, emails, pay or notes.'), box,
-    h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => { copyText(text()); api('openUrl', 'https://www.eyalf.com/#contact'); close(); } }, 'Copy report and open contact page'), h('button', { class: 'ob2', onClick: () => copyText(text()) }, 'Copy only'), h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')))); setTimeout(() => box.focus(), 30);
+  const about = await api('about');
+  const box = h('textarea', { placeholder: 'What happened? What did you expect?' });
+  let close;
+  const text = () =>
+    `EF Komanda ${about.version}\n${navigator.userAgent.replace(/\s+Electron\/\S+/, '')}\nPage: ${K.page}\n\n${box.value.trim()}\n\n(No names, phones, emails, pay or notes are in this report.)`;
+  close = modal(
+    'Report a problem',
+    h(
+      'div',
+      {},
+      h(
+        'p',
+        { class: 'sub' },
+        'Tell me what went wrong. The report has your version and Windows version, and what you type here. It never has names, phones, emails, pay or notes.'
+      ),
+      box,
+      h(
+        'div',
+        { class: 'btns' },
+        h(
+          'button',
+          {
+            class: 'go',
+            onClick: () => {
+              copyText(text());
+              api('openUrl', 'https://www.eyalf.com/#contact');
+              close();
+            },
+          },
+          'Copy report and open contact page'
+        ),
+        h('button', { class: 'ob2', onClick: () => copyText(text()) }, 'Copy only'),
+        h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')
+      )
+    )
+  );
+  setTimeout(() => box.focus(), 30);
 }
 // ---- side bar ----
 let slimUser = localStorage.getItem('side_slim');
-function applySide() { const s = $('.side'); if (!s) return; const slim = slimUser != null ? slimUser === '1' : innerWidth < 1100; s.classList.toggle('slim', slim); const b = $('.colb', s); if (b) { b.replaceChildren(SV(slim ? '<polyline points="9 6 15 12 9 18"/>' : '<polyline points="15 6 9 12 15 18"/>', 15), slim ? '' : ' Collapse menu'); b.title = slim ? 'Show the full menu (Ctrl+B)' : 'Make the menu narrow (Ctrl+B)'; } }
-function toggleSide() { const s = $('.side'); if (!s) return; slimUser = s.classList.contains('slim') ? '0' : '1'; localStorage.setItem('side_slim', slimUser); applySide(); }
+function applySide() {
+  const s = $('.side');
+  if (!s) return;
+  const slim = slimUser != null ? slimUser === '1' : innerWidth < 1100;
+  s.classList.toggle('slim', slim);
+  const b = $('.colb', s);
+  if (b) {
+    b.replaceChildren(
+      SV(slim ? '<polyline points="9 6 15 12 9 18"/>' : '<polyline points="15 6 9 12 15 18"/>', 15),
+      slim ? '' : ' Collapse menu'
+    );
+    b.title = slim ? 'Show the full menu (Ctrl+B)' : 'Make the menu narrow (Ctrl+B)';
+  }
+}
+function toggleSide() {
+  const s = $('.side');
+  if (!s) return;
+  slimUser = s.classList.contains('slim') ? '0' : '1';
+  localStorage.setItem('side_slim', slimUser);
+  applySide();
+}
 window.addEventListener('resize', debounce(applySide, 100));
 // ---- look: density and calm motion ----
-function applyLook() { const d = localStorage.getItem('density') || 'comfortable'; document.body.classList.remove('d-snug', 'd-comfortable', 'd-roomy'); document.body.classList.add('d-' + d); document.body.classList.toggle('calm', localStorage.getItem('calm') !== '0'); }
+function applyLook() {
+  const d = localStorage.getItem('density') || 'comfortable';
+  document.body.classList.remove('d-snug', 'd-comfortable', 'd-roomy');
+  document.body.classList.add('d-' + d);
+  document.body.classList.toggle('calm', localStorage.getItem('calm') !== '0');
+}
 document.addEventListener('DOMContentLoaded', applyLook);
 // ---- undo the last archive (Ctrl+Z) ----
 const _toast = toast; // Only a toast that offers Undo makes Ctrl+Z do something. A "Redo", "Back up" or "Show" button is not an undo.
-window.toast = function (msg, ms, action) { if (action && action.label === 'Undo') K.undo = { run: action.run, at: Date.now() }; return _toast(msg, ms, action); };
+window.toast = function (msg, ms, action) {
+  if (action && action.label === 'Undo') K.undo = { run: action.run, at: Date.now() };
+  return _toast(msg, ms, action);
+};
 // ---- command palette ----
 async function palette() {
-  if ($('.palette')) return; const people = await api('peopleSimple'); let close; const inp = h('input', { placeholder: 'Type to find a person, a page or a setting' }); const list = h('div', { class: 'pml', style: { maxHeight: '340px' } }); let items = [], idx = 0;
-  const cmds = [['Go to People', () => go('people')], ['Go to Projects', () => go('projects')], ['Go to Locations', () => go('places')], ['Go to Backups', () => go('backups')], ['Go to Settings', () => go('settings')], ['Create a call sheet', () => go('mkcs')], ['Create credits', () => go('mkcr')], ['Save the call sheet as PDF', () => pressOn('mkcs', 'Save PDF')], ['Send the call sheet by email', () => pressOn('mkcs', 'Send')], ['Save the credits picture', () => pressOn('mkcr', 'Save picture')], ['Settings: My profile', () => { K.stab = 'me'; go('settings'); }], ['Add a person', () => go('person', 'new')], ['Quick add a person', () => { go('people').then(() => quickAdd(() => go('people'))); }],
-    ['Find doubles', () => go('dupes')], ['Open a backup file', () => restoreFlow()], ['Lock now', () => lockNow(false)], ['Zoom in', () => api('zoomSet', 1.1)], ['Reset zoom', () => api('zoomSet', 1)], ['Show or hide the side bar', toggleSide], ['Keyboard shortcuts', shortcutsSheet], ['What is new', whatsNew], ['Report a problem', reportProblem],
-    ['Settings: Look', () => { K.stab = 'look'; go('settings'); }], ['Settings: This computer', () => { K.stab = 'pc'; go('settings'); }], ['Settings: Password', () => { K.stab = 'pass'; go('settings'); }], ['Settings: My lists', () => { K.stab = 'lists'; go('settings'); }]];
-  const draw = () => { const t = inp.value.trim().toLowerCase(); const pe = people.filter((p) => !t || (p.name + ' ' + p.email + ' ' + p.phone).toLowerCase().includes(t)).slice(0, t ? 8 : 0).map((p) => ({ text: p.name, sub: 'Person', run: () => go('person', p.id) }));
-    const cm = cmds.filter(([n]) => !t || n.toLowerCase().includes(t)).slice(0, 9).map(([n, r]) => ({ text: n, sub: '', run: r })); items = [...pe, ...cm]; idx = Math.min(idx, Math.max(0, items.length - 1));
-    list.replaceChildren(...(items.length ? items.map((x, i) => h('div', { class: 'di' + (i === idx ? ' on' : ''), onClick: () => { close(); x.run(); } }, x.text, x.sub ? h('span', { class: 'hint' }, '  ' + x.sub) : null)) : [h('div', { class: 'hint', style: { padding: '8px' } }, 'Nothing found.')])); };
-  inp.addEventListener('input', () => { idx = 0; draw(); });
-  inp.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { idx = (idx + 1) % items.length; draw(); e.preventDefault(); } else if (e.key === 'ArrowUp') { idx = (idx - 1 + items.length) % items.length; draw(); e.preventDefault(); } else if (e.key === 'Enter' && items[idx]) { const x = items[idx]; close(); x.run(); } });
-  close = modal('Find anything', h('div', { class: 'palette' }, inp, list)); draw(); setTimeout(() => inp.focus(), 20);
+  if ($('.palette')) return;
+  const people = await api('peopleSimple');
+  let close;
+  const inp = h('input', { placeholder: 'Type to find a person, a page or a setting' });
+  const list = h('div', { class: 'pml', style: { maxHeight: '340px' } });
+  let items = [],
+    idx = 0;
+  const cmds = [
+    ['Go to People', () => go('people')],
+    ['Go to Projects', () => go('projects')],
+    ['Go to Locations', () => go('places')],
+    ['Go to Backups', () => go('backups')],
+    ['Go to Settings', () => go('settings')],
+    ['Create a call sheet', () => go('mkcs')],
+    ['Create credits', () => go('mkcr')],
+    ['Save the call sheet as PDF', () => pressOn('mkcs', 'Save PDF')],
+    ['Send the call sheet by email', () => pressOn('mkcs', 'Send')],
+    ['Save the credits picture', () => pressOn('mkcr', 'Save picture')],
+    [
+      'Settings: My profile',
+      () => {
+        K.stab = 'me';
+        go('settings');
+      },
+    ],
+    ['Add a person', () => go('person', 'new')],
+    [
+      'Quick add a person',
+      () => {
+        go('people').then(() => quickAdd(() => go('people')));
+      },
+    ],
+    ['Find doubles', () => go('dupes')],
+    ['Open a backup file', () => restoreFlow()],
+    ['Lock now', () => lockNow(false)],
+    ['Zoom in', () => api('zoomSet', 1.1)],
+    ['Reset zoom', () => api('zoomSet', 1)],
+    ['Show or hide the side bar', toggleSide],
+    ['Keyboard shortcuts', shortcutsSheet],
+    ['What is new', whatsNew],
+    ['Report a problem', reportProblem],
+    [
+      'Settings: Look',
+      () => {
+        K.stab = 'look';
+        go('settings');
+      },
+    ],
+    [
+      'Settings: This computer',
+      () => {
+        K.stab = 'pc';
+        go('settings');
+      },
+    ],
+    [
+      'Settings: Password',
+      () => {
+        K.stab = 'pass';
+        go('settings');
+      },
+    ],
+    [
+      'Settings: My lists',
+      () => {
+        K.stab = 'lists';
+        go('settings');
+      },
+    ],
+  ];
+  const draw = () => {
+    const t = inp.value.trim().toLowerCase();
+    const pe = people
+      .filter((p) => !t || (p.name + ' ' + p.email + ' ' + p.phone).toLowerCase().includes(t))
+      .slice(0, t ? 8 : 0)
+      .map((p) => ({ text: p.name, sub: 'Person', run: () => go('person', p.id) }));
+    const cm = cmds
+      .filter(([n]) => !t || n.toLowerCase().includes(t))
+      .slice(0, 9)
+      .map(([n, r]) => ({ text: n, sub: '', run: r }));
+    items = [...pe, ...cm];
+    idx = Math.min(idx, Math.max(0, items.length - 1));
+    list.replaceChildren(
+      ...(items.length
+        ? items.map((x, i) =>
+            h(
+              'div',
+              {
+                class: 'di' + (i === idx ? ' on' : ''),
+                onClick: () => {
+                  close();
+                  x.run();
+                },
+              },
+              x.text,
+              x.sub ? h('span', { class: 'hint' }, '  ' + x.sub) : null
+            )
+          )
+        : [h('div', { class: 'hint', style: { padding: '8px' } }, 'Nothing found.')])
+    );
+  };
+  inp.addEventListener('input', () => {
+    idx = 0;
+    draw();
+  });
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      idx = (idx + 1) % items.length;
+      draw();
+      e.preventDefault();
+    } else if (e.key === 'ArrowUp') {
+      idx = (idx - 1 + items.length) % items.length;
+      draw();
+      e.preventDefault();
+    } else if (e.key === 'Enter' && items[idx]) {
+      const x = items[idx];
+      close();
+      x.run();
+    }
+  });
+  close = modal('Find anything', h('div', { class: 'palette' }, inp, list));
+  draw();
+  setTimeout(() => inp.focus(), 20);
 }
 // ---- Create screens: press a button by its words, shortcuts, and screen-reader labels ----
-async function pressOn(page, label) { if (K.page !== page) await go(page); setTimeout(() => { const b = [...document.querySelectorAll('.page button')].find((x) => x.textContent.trim() === label); if (b) b.click(); else toast('Pick a project first.'); }, 400); }
-document.addEventListener('keydown', (e) => {
-  const c = e.ctrlKey || e.metaKey; if (!c || !$('.side') || $('.shade')) return; const k = e.key.toLowerCase();
-  if (K.page === 'mkcs' && (k === 'p' || k === 's')) { e.preventDefault(); pressOn('mkcs', 'Save PDF'); }
-  else if (K.page === 'mkcs' && k === 'e') { e.preventDefault(); pressOn('mkcs', 'Send'); }
-  else if (K.page === 'mkcr' && k === 's') { e.preventDefault(); pressOn('mkcr', 'Save picture'); }
-}, true);
+async function pressOn(page, label) {
+  if (K.page !== page) await go(page);
+  setTimeout(() => {
+    const b = [...document.querySelectorAll('.page button')].find((x) => x.textContent.trim() === label);
+    if (b) b.click();
+    else toast('Pick a project first.');
+  }, 400);
+}
+document.addEventListener(
+  'keydown',
+  (e) => {
+    const c = e.ctrlKey || e.metaKey;
+    if (!c || !$('.side') || $('.shade')) return;
+    const k = e.key.toLowerCase();
+    if (K.page === 'mkcs' && (k === 'p' || k === 's')) {
+      e.preventDefault();
+      pressOn('mkcs', 'Save PDF');
+    } else if (K.page === 'mkcs' && k === 'e') {
+      e.preventDefault();
+      pressOn('mkcs', 'Send');
+    } else if (K.page === 'mkcr' && k === 's') {
+      e.preventDefault();
+      pressOn('mkcr', 'Save picture');
+    }
+  },
+  true
+);
 // Label anything new that has no accessible name. This used to re-query the whole document on
 // every frame in which anything changed; during a big table render that is a full-document
 // sweep per frame. Walk only what was actually added.
-const SEL = 'button:not([aria-label]),input:not([aria-label]):not([type=checkbox]):not([type=radio]),select:not([aria-label]),textarea:not([aria-label])';
+const SEL =
+  'button:not([aria-label]),input:not([aria-label]):not([type=checkbox]):not([type=radio]),select:not([aria-label]),textarea:not([aria-label])';
 const label = (el) => {
-  const t = el.title || el.placeholder || (el.tagName === 'BUTTON' ? el.textContent.trim() : '')
-    || (el.closest('label') && el.closest('label').textContent.trim().slice(0, 60));
+  const t =
+    el.title ||
+    el.placeholder ||
+    (el.tagName === 'BUTTON' ? el.textContent.trim() : '') ||
+    (el.closest('label') && el.closest('label').textContent.trim().slice(0, 60));
   if (!t) return;
   el.setAttribute('aria-label', t);
   if (el.tagName === 'BUTTON' && !el.title && el.textContent.trim().length <= 2) el.title = t;
 };
 new MutationObserver((muts) => {
-  for (const m of muts) for (const n of m.addedNodes) {
-    if (n.nodeType !== 1) continue;
-    if (n.matches && n.matches(SEL)) label(n);
-    if (n.querySelectorAll) n.querySelectorAll(SEL).forEach(label);
-  }
+  for (const m of muts)
+    for (const n of m.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.matches && n.matches(SEL)) label(n);
+      if (n.querySelectorAll) n.querySelectorAll(SEL).forEach(label);
+    }
 }).observe(document.body, { childList: true, subtree: true });
 // ---- keyboard ----
 document.addEventListener('keydown', (e) => {
-  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName) || (e.target && e.target.isContentEditable); const c = e.ctrlKey || e.metaKey;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName) || (e.target && e.target.isContentEditable);
+  const c = e.ctrlKey || e.metaKey;
   if (!$('.side')) return;
-  if ($('.shade')) return;   // with a dialog open the keys belong to the dialog
-  if (c && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!$('.shade')) palette(); }
-  else if (c && e.key.toLowerCase() === 'n') { e.preventDefault(); go('person', 'new'); }
-  else if (c && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSide(); }
-  else if (c && e.key.toLowerCase() === 'f') { const s = $('.page .top input'); if (s) { e.preventDefault(); s.focus(); s.select(); } }
-  else if (c && e.shiftKey && e.key.toLowerCase() === 'z' && !typing && K.redo && Date.now() - K.redo.at < 60000) { e.preventDefault(); const r = K.redo; K.redo = null; r.run(); }
-  else if (c && e.key.toLowerCase() === 'y' && !typing && K.redo && Date.now() - K.redo.at < 60000) { e.preventDefault(); const r = K.redo; K.redo = null; r.run(); }
-  else if (c && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing && K.undo && Date.now() - K.undo.at < 60000) { e.preventDefault(); const u = K.undo; K.undo = null; u.run(); }
-  else if (!typing && !c && e.key === '/') { const s = $('.page .top input'); if (s) { e.preventDefault(); s.focus(); } }
-  else if (!typing && !c && e.key === '?') { e.preventDefault(); shortcutsSheet(); }
+  if ($('.shade')) return; // with a dialog open the keys belong to the dialog
+  if (c && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (!$('.shade')) palette();
+  } else if (c && e.key.toLowerCase() === 'n') {
+    e.preventDefault();
+    go('person', 'new');
+  } else if (c && e.key.toLowerCase() === 'b') {
+    e.preventDefault();
+    toggleSide();
+  } else if (c && e.key.toLowerCase() === 'f') {
+    const s = $('.page .top input');
+    if (s) {
+      e.preventDefault();
+      s.focus();
+      s.select();
+    }
+  } else if (c && e.shiftKey && e.key.toLowerCase() === 'z' && !typing && K.redo && Date.now() - K.redo.at < 60000) {
+    e.preventDefault();
+    const r = K.redo;
+    K.redo = null;
+    r.run();
+  } else if (c && e.key.toLowerCase() === 'y' && !typing && K.redo && Date.now() - K.redo.at < 60000) {
+    e.preventDefault();
+    const r = K.redo;
+    K.redo = null;
+    r.run();
+  } else if (c && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing && K.undo && Date.now() - K.undo.at < 60000) {
+    e.preventDefault();
+    const u = K.undo;
+    K.undo = null;
+    u.run();
+  } else if (!typing && !c && e.key === '/') {
+    const s = $('.page .top input');
+    if (s) {
+      e.preventDefault();
+      s.focus();
+    }
+  } else if (!typing && !c && e.key === '?') {
+    e.preventDefault();
+    shortcutsSheet();
+  }
 });
 // ---- messages from the menu bar and from Windows ----
 function updateBanner(v) {
-  if ($('.updbar')) return; const m = $('.main'); if (!m) return;
-  const bar = h('div', { class: 'updbar' }, h('span', {}, `Version ${v} is ready.`), h('button', { class: 'go sm', onClick: () => restartForUpdate() }, 'Restart and update'), h('a', { onClick: () => bar.remove() }, 'Later'));
+  if ($('.updbar')) return;
+  const m = $('.main');
+  if (!m) return;
+  const bar = h(
+    'div',
+    { class: 'updbar' },
+    h('span', {}, `Version ${v} is ready.`),
+    h('button', { class: 'go sm', onClick: () => restartForUpdate() }, 'Restart and update'),
+    h('a', { onClick: () => bar.remove() }, 'Later')
+  );
   m.prepend(bar);
 }
 async function afterStart() {
-  const about = await api('about'); if (localStorage.getItem('seen_ver') !== about.version) { if (localStorage.getItem('seen_ver')) whatsNew(); localStorage.setItem('seen_ver', about.version); }
-  const u = await api('updateInfo'); if (u && u.ready) updateBanner(u.version);
+  const about = await api('about');
+  if (localStorage.getItem('seen_ver') !== about.version) {
+    if (localStorage.getItem('seen_ver')) whatsNew();
+    localStorage.setItem('seen_ver', about.version);
+  }
+  const u = await api('updateInfo');
+  if (u && u.ready) updateBanner(u.version);
   gentleNotes();
 }
-if (window.komanda && window.komanda.on) window.komanda.on(async (ch, a) => {
-  if (ch === 'new-person') go('person', 'new'); else if (ch === 'goto') { if (a === 'myprofile') { K.stab = 'me'; go('settings'); } else go(a); } else if (ch === 'find') { const s = $('.page .top input'); if (s) { s.focus(); s.select(); } }
-  else if (ch === 'toggle-side') toggleSide(); else if (ch === 'palette') { if (!$('.shade')) palette(); } else if (ch === 'shortcuts') shortcutsSheet(); else if (ch === 'whatsnew') whatsNew(); else if (ch === 'report') reportProblem(); else if (ch === 'check-updates') checkUpdatesBox(); else if (ch === 'about') go('settings', 'about'); else if (ch === 'donate') donateBox();
-  else if (ch === 'open-backup') restoreFlow(typeof a === 'string' ? a : undefined);
-  else if (ch === 'update-ready') updateBanner(a);
-  else if (ch === 'wake') { if (['people', 'projects', 'places'].includes(K.page) && !(K.guard && K.guard.dirty()) && !$('.shade')) go(K.page); }
-});
+if (window.komanda && window.komanda.on)
+  window.komanda.on(async (ch, a) => {
+    if (ch === 'new-person') go('person', 'new');
+    else if (ch === 'goto') {
+      if (a === 'myprofile') {
+        K.stab = 'me';
+        go('settings');
+      } else go(a);
+    } else if (ch === 'find') {
+      const s = $('.page .top input');
+      if (s) {
+        s.focus();
+        s.select();
+      }
+    } else if (ch === 'toggle-side') toggleSide();
+    else if (ch === 'palette') {
+      if (!$('.shade')) palette();
+    } else if (ch === 'shortcuts') shortcutsSheet();
+    else if (ch === 'whatsnew') whatsNew();
+    else if (ch === 'report') reportProblem();
+    else if (ch === 'check-updates') checkUpdatesBox();
+    else if (ch === 'about') go('settings', 'about');
+    else if (ch === 'donate') donateBox();
+    else if (ch === 'open-backup') restoreFlow(typeof a === 'string' ? a : undefined);
+    else if (ch === 'update-ready') updateBanner(a);
+    else if (ch === 'wake') {
+      if (['people', 'projects', 'places'].includes(K.page) && !(K.guard && K.guard.dirty()) && !$('.shade')) go(K.page);
+    }
+  });
 // ---- drag a file in ----
 const IN_EXT = /\.(csv|xlsx|vcf|efcontacts|json|komanda)$/i;
-window.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); document.body.classList.add('dropping'); } });
-window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
-window.addEventListener('drop', async (e) => { document.body.classList.remove('dropping'); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (!f) return; e.preventDefault();
-  if (!IN_EXT.test(f.name)) return toast('Komanda can read CSV, Excel, vCard, contacts files and backups. That file is a different kind.', 5000);
-  const path = window.komanda.pathFor ? window.komanda.pathFor(f) : ''; if (!path) return toast('Could not read that file. Try Import / Export instead.');
-  if (/\.komanda$/i.test(f.name)) return restoreFlow(path); await importFlow(() => go('people'), path); });
+window.addEventListener('dragover', (e) => {
+  if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) {
+    e.preventDefault();
+    document.body.classList.add('dropping');
+  }
+});
+window.addEventListener('dragleave', (e) => {
+  if (!e.relatedTarget) document.body.classList.remove('dropping');
+});
+window.addEventListener('drop', async (e) => {
+  document.body.classList.remove('dropping');
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!f) return;
+  e.preventDefault();
+  if (!IN_EXT.test(f.name))
+    return toast('Komanda can read CSV, Excel, vCard, contacts files and backups. That file is a different kind.', 5000);
+  const path = window.komanda.pathFor ? window.komanda.pathFor(f) : '';
+  if (!path) return toast('Could not read that file. Try Import / Export instead.');
+  if (/\.komanda$/i.test(f.name)) return restoreFlow(path);
+  await importFlow(() => go('people'), path);
+});
 // ---- tooltips are real titles; this just keeps the cursor honest on clickable things ----
-

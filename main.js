@@ -1,4 +1,16 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, Menu, screen, powerMonitor, nativeImage, Notification } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  shell,
+  safeStorage,
+  Menu,
+  screen,
+  powerMonitor,
+  nativeImage,
+  Notification,
+} = require('electron');
 const path = require('path');
 const { execFile } = require('child_process');
 const fs = require('fs');
@@ -14,61 +26,167 @@ const SYS32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 const POWERSHELL = path.join(SYS32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const UA = 'EFKomanda/' + app.getVersion() + ' (+https://www.eyalf.com)';
 // The book lives under APPDATA. If Windows did not hand that over, ask Electron rather than guess.
-if (!process.env.APPDATA) { try { process.env.APPDATA = app.getPath('appData'); } catch { /* db.js falls back to the home folder */ } }
+if (!process.env.APPDATA) {
+  try {
+    process.env.APPDATA = app.getPath('appData');
+  } catch {
+    /* db.js falls back to the home folder */
+  }
+}
 // Microsoft Store (MSIX) installs live in a locked WindowsApps folder whose path changes with each
 // update, so Task Scheduler and the jump list start the app through its command name instead.
-const storeExe = process.windowsStore && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'ef-komanda.exe') : null;
-const platform = { exePath: storeExe || process.execPath, safe: null, documentsDir: () => { try { return app.getPath('documents'); } catch { return null; } } };
-let win = null, api = null, quitting = false;
-let startAction = null;   // set when start-up itself decides what the page should do first
+const storeExe =
+  process.windowsStore && process.env.LOCALAPPDATA
+    ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'ef-komanda.exe')
+    : null;
+const platform = {
+  exePath: storeExe || process.execPath,
+  safe: null,
+  documentsDir: () => {
+    try {
+      return app.getPath('documents');
+    } catch {
+      return null;
+    }
+  },
+};
+let win = null,
+  api = null,
+  quitting = false;
+let startAction = null; // set when start-up itself decides what the page should do first
 
 // If the book is not where it was (a drive was unplugged, a folder was renamed), ask. Never start an empty book on our own.
 function locateBook(e) {
   for (;;) {
-    const r = dialog.showMessageBoxSync({ type: 'warning', title: 'EF Komanda', message: 'We cannot find your EF book.',
+    const r = dialog.showMessageBoxSync({
+      type: 'warning',
+      title: 'EF Komanda',
+      message: 'We cannot find your EF book.',
       detail: 'It was last here:\n' + e.path + '\n\nIf a drive is unplugged, plug it in and choose Try again. Or find the book yourself.',
-      buttons: ['Try again', 'Find my book', 'Start a new book', 'Quit'], defaultId: 0, cancelId: 3, noLink: true });
-    if (r === 3) { app.exit(0); return; }
-    if (r === 1) { const f = dialog.showOpenDialogSync({ title: 'Find ef-tools.db', properties: ['openFile'], filters: [{ name: 'EF Tools book', extensions: ['db'] }] }); if (f && f[0]) { if (path.basename(f[0]).toLowerCase() !== 'ef-tools.db') { dialog.showMessageBoxSync({ message: 'That file is not called ef-tools.db. Pick the file called ef-tools.db.' }); continue; } require('./src/db').pointerWrite(path.dirname(f[0])); return core.init(null, platform); } }
-    if (r === 2) { if (dialog.showMessageBoxSync({ type: 'question', message: 'Start a new, empty book?', detail: 'Your old book is not deleted. If you find it later, use Settings, This computer, Use a book from a folder.', buttons: ['Start a new book', 'Go back'], defaultId: 1, cancelId: 1, noLink: true }) === 0) { require('./src/db').pointerWrite(''); return core.init(null, platform); } }
-    try { core.init(null, platform); return; } catch (x) { if (x.code !== 'BOOK_MISSING') throw x; e = x; }
+      buttons: ['Try again', 'Find my book', 'Start a new book', 'Quit'],
+      defaultId: 0,
+      cancelId: 3,
+      noLink: true,
+    });
+    if (r === 3) {
+      app.exit(0);
+      return;
+    }
+    if (r === 1) {
+      const f = dialog.showOpenDialogSync({
+        title: 'Find ef-tools.db',
+        properties: ['openFile'],
+        filters: [{ name: 'EF Tools book', extensions: ['db'] }],
+      });
+      if (f && f[0]) {
+        if (path.basename(f[0]).toLowerCase() !== 'ef-tools.db') {
+          dialog.showMessageBoxSync({ message: 'That file is not called ef-tools.db. Pick the file called ef-tools.db.' });
+          continue;
+        }
+        require('./src/db').pointerWrite(path.dirname(f[0]));
+        return core.init(null, platform);
+      }
+    }
+    if (r === 2) {
+      if (
+        dialog.showMessageBoxSync({
+          type: 'question',
+          message: 'Start a new, empty book?',
+          detail: 'Your old book is not deleted. If you find it later, use Settings, This computer, Use a book from a folder.',
+          buttons: ['Start a new book', 'Go back'],
+          defaultId: 1,
+          cancelId: 1,
+          noLink: true,
+        }) === 0
+      ) {
+        require('./src/db').pointerWrite('');
+        return core.init(null, platform);
+      }
+    }
+    try {
+      core.init(null, platform);
+      return;
+    } catch (x) {
+      if (x.code !== 'BOOK_MISSING') throw x;
+      e = x;
+    }
   }
 }
 // A damaged book must not lock people out of their own backups: Restore lives inside the app.
 // Offer to move the file aside (renamed, never deleted), start an empty book and go straight to
 // "Open a backup file".
 function setDamagedBookAside(err) {
-  const damaged = /^SQLITE_(NOTADB|CORRUPT)/.test(String((err && err.code) || '')) || /not a database|malformed|corrupt/i.test(String((err && err.message) || ''));
+  const damaged =
+    /^SQLITE_(NOTADB|CORRUPT)/.test(String((err && err.code) || '')) ||
+    /not a database|malformed|corrupt/i.test(String((err && err.message) || ''));
   if (!damaged) return false;
   let dir;
-  try { dir = require('./src/db').dataDir(process.env.EF_TOOLS_DIR || null); } catch { return false; }
+  try {
+    dir = require('./src/db').dataDir(process.env.EF_TOOLS_DIR || null);
+  } catch {
+    return false;
+  }
   const file = path.join(dir, 'ef-tools.db');
   if (!fs.existsSync(file)) return false;
-  const r = dialog.showMessageBoxSync({ type: 'error', title: 'EF Komanda', message: 'Your EF book could not be opened.',
-    detail: 'The file looks damaged:\n' + file + '\n\nKomanda can set this file aside (it is renamed, never deleted), start an empty book, and take you straight to "Open a backup file" so you can bring your book back.',
-    buttons: ['Set it aside and open a backup', 'Quit'], defaultId: 0, cancelId: 1, noLink: true });
+  const r = dialog.showMessageBoxSync({
+    type: 'error',
+    title: 'EF Komanda',
+    message: 'Your EF book could not be opened.',
+    detail:
+      'The file looks damaged:\n' +
+      file +
+      '\n\nKomanda can set this file aside (it is renamed, never deleted), start an empty book, and take you straight to "Open a backup file" so you can bring your book back.',
+    buttons: ['Set it aside and open a backup', 'Quit'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  });
   if (r !== 0) return false;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   try {
-    for (const x of ['', '-wal', '-shm']) { if (fs.existsSync(file + x)) fs.renameSync(file + x, path.join(dir, 'ef-tools.damaged-' + stamp + '.db' + x)); }
+    for (const x of ['', '-wal', '-shm']) {
+      if (fs.existsSync(file + x)) fs.renameSync(file + x, path.join(dir, 'ef-tools.damaged-' + stamp + '.db' + x));
+    }
     initCore();
     startAction = ['open-backup'];
     logLine('start-up: damaged book set aside as ef-tools.damaged-' + stamp + '.db');
     return true;
-  } catch (e) { logLine('set aside: ' + (e.stack || e.message)); return false; }
+  } catch (e) {
+    logLine('set aside: ' + (e.stack || e.message));
+    return false;
+  }
 }
 function initCore() {
-  platform.safe = safeStorage.isEncryptionAvailable() ? { encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) } : null;
-  try { core.init(process.env.EF_TOOLS_DIR || null, platform); }
-  catch (e) { if (e.code !== 'BOOK_MISSING' || headless) throw e; locateBook(e); }
+  platform.safe = safeStorage.isEncryptionAvailable()
+    ? { encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) }
+    : null;
+  try {
+    core.init(process.env.EF_TOOLS_DIR || null, platform);
+  } catch (e) {
+    if (e.code !== 'BOOK_MISSING' || headless) throw e;
+    locateBook(e);
+  }
 }
 
 const MP = require('./src/mapsproxy');
 
 const ui = {
-  pickFile: async (o) => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], ...o }); return r.canceled ? null : r.filePaths[0]; },
-  pickFolder: async (def) => { const r = await dialog.showOpenDialog(win, { defaultPath: def && fs.existsSync(def) ? def : app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; },
-  saveFile: async (o) => { if (!app.isPackaged && process.env.EF_TEST_SAVEDIR) return path.join(process.env.EF_TEST_SAVEDIR, path.basename(o.defaultPath)); const r = await dialog.showSaveDialog(win, o); return r.canceled ? null : r.filePath; },
+  pickFile: async (o) => {
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], ...o });
+    return r.canceled ? null : r.filePaths[0];
+  },
+  pickFolder: async (def) => {
+    const r = await dialog.showOpenDialog(win, {
+      defaultPath: def && fs.existsSync(def) ? def : app.getPath('documents'),
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    return r.canceled ? null : r.filePaths[0];
+  },
+  saveFile: async (o) => {
+    if (!app.isPackaged && process.env.EF_TEST_SAVEDIR) return path.join(process.env.EF_TEST_SAVEDIR, path.basename(o.defaultPath));
+    const r = await dialog.showSaveDialog(win, o);
+    return r.canceled ? null : r.filePath;
+  },
   // https pages, one plain email address, one plain phone number. Nothing else leaves the app.
   openUrl: (u) => {
     u = String(u || '');
@@ -82,41 +200,94 @@ const ui = {
   // at a browser profile picker wondering what happened.
   openMail: async (u) => {
     if (!/^mailto:/.test(u)) return { ok: false, error: 'Not an email address.' };
-    try { await shell.openExternal(u); return { ok: true }; }
-    catch (e) { return { ok: false, error: 'Windows could not open an email app. ' + (e.message || '') }; }
+    try {
+      await shell.openExternal(u);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: 'Windows could not open an email app. ' + (e.message || '') };
+    }
   },
-  showItem: (f) => { shell.showItemInFolder(f); return { ok: true }; },
+  showItem: (f) => {
+    shell.showItemInFolder(f);
+    return { ok: true };
+  },
   // A data: URL caps out around 2 MB in Chromium and encodeURIComponent inflates the HTML up to
   // threefold, so a long crew list or a big cast quietly produced a truncated PDF. Load it from
   // a temp file instead. The window renders the user's own data and never needs scripts.
   pdf: async (html, file, opts = {}) => {
     const tmp = path.join(os.tmpdir(), `komanda-pdf-${process.pid}-${Date.now()}.html`);
     fs.writeFileSync(tmp, html, 'utf8');
-    const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true, javascript: false } });
+    const w = new BrowserWindow({
+      show: false,
+      webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true, javascript: false },
+    });
     try {
       await w.loadFile(tmp);
-      const buf = await w.webContents.printToPDF({ printBackground: true, landscape: !!opts.landscape });   // the caller says so; a crew member called "Landscape photographer" does not
+      const buf = await w.webContents.printToPDF({ printBackground: true, landscape: !!opts.landscape }); // the caller says so; a crew member called "Landscape photographer" does not
       fs.writeFileSync(file, buf);
-    } finally { if (!w.isDestroyed()) w.destroy(); try { fs.unlinkSync(tmp); } catch { /* gone */ } }
+    } finally {
+      if (!w.isDestroyed()) w.destroy();
+      try {
+        fs.unlinkSync(tmp);
+      } catch {
+        /* gone */
+      }
+    }
   },
   quit: () => app.quit(),
-  relaunch: () => { quitting = true; closeBook(); app.relaunch(); app.exit(0); },
+  relaunch: () => {
+    quitting = true;
+    closeBook();
+    app.relaunch();
+    app.exit(0);
+  },
   zoomGet: () => (win ? win.webContents.getZoomFactor() : 1),
-  zoomSet: (f) => { f = Math.min(2, Math.max(0.6, Number(f) || 1)); if (win) win.webContents.setZoomFactor(f); saveState(); return { ok: true, zoom: f }; },
-  fullscreen: (on) => { if (win) win.setFullScreen(on == null ? !win.isFullScreen() : !!on); return { ok: true }; },
+  zoomSet: (f) => {
+    f = Math.min(2, Math.max(0.6, Number(f) || 1));
+    if (win) win.webContents.setZoomFactor(f);
+    saveState();
+    return { ok: true, zoom: f };
+  },
+  fullscreen: (on) => {
+    if (win) win.setFullScreen(on == null ? !win.isFullScreen() : !!on);
+    return { ok: true };
+  },
   // Electron only reports the entry when asked with the same args it was saved with. A Store
   // install cannot use this switch at all: its registry writes go to a private copy.
-  loginGet: () => ({ on: process.platform === 'win32' && !process.windowsStore ? app.getLoginItemSettings({ args: ['--hidden-start'] }).openAtLogin : false, store: !!process.windowsStore }),
-  loginSet: (on) => { if (process.windowsStore) return { ok: false, error: 'The Microsoft Store version cannot start with Windows yet.' }; app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden-start'] }); return { ok: true }; },
-  recent: (f) => { try { app.addRecentDocument(f); } catch { /* not on this system */ } },
-  documentsDir: () => { try { return app.getPath('documents'); } catch { return null; } },
+  loginGet: () => ({
+    on: process.platform === 'win32' && !process.windowsStore ? app.getLoginItemSettings({ args: ['--hidden-start'] }).openAtLogin : false,
+    store: !!process.windowsStore,
+  }),
+  loginSet: (on) => {
+    if (process.windowsStore) return { ok: false, error: 'The Microsoft Store version cannot start with Windows yet.' };
+    app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden-start'] });
+    return { ok: true };
+  },
+  recent: (f) => {
+    try {
+      app.addRecentDocument(f);
+    } catch {
+      /* not on this system */
+    }
+  },
+  documentsDir: () => {
+    try {
+      return app.getPath('documents');
+    } catch {
+      return null;
+    }
+  },
   // Photon, the same service the address box already uses, so a location that autocompletes
   // can also be put on a map. Returns coordinates only.
   // Kept as the fallback, used when the proxy is not set or cannot be reached.
   geocodeOSM: async (text) => {
     try {
-      const t = String(text || '').trim(); if (t.length < 3) return null;
-      const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams({ q: t, limit: '1', lang: 'en' }), { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
+      const t = String(text || '').trim();
+      if (t.length < 3) return null;
+      const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams({ q: t, limit: '1', lang: 'en' }), {
+        headers: { 'User-Agent': UA },
+        signal: AbortSignal.timeout(8000),
+      });
       if (!r.ok) return null;
       const j = await r.json();
       const f = j && j.features && j.features[0];
@@ -125,7 +296,9 @@ const ui = {
       // A hit with no house number is the street, not the door. Say which, so a pin that is
       // a hundred yards out is not presented as the front of the building.
       return { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], label: pr.name || t, exact: !!pr.housenumber };
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   },
   updateInfo: () => updateState,
   updateCheck: async () => {
@@ -139,50 +312,103 @@ const ui = {
       if (updateState.ready) return { ok: true, ready: true, version: updateState.version };
       if (v && v !== app.getVersion()) return { ok: true, found: true, version: v };
       return { ok: true, found: false, version: app.getVersion() };
-    } catch (e) { return { ok: false, error: 'Could not check. ' + (e.message || 'No connection.') }; }
-    finally { updateState.checking = false; }
+    } catch (e) {
+      return { ok: false, error: 'Could not check. ' + (e.message || 'No connection.') };
+    } finally {
+      updateState.checking = false;
+    }
   },
   updateNow: async () => {
     if (!(updater && updateState.ready)) return { ok: true };
     quitting = true;
     // The same backup a normal close takes, then let go of the book before the installer runs.
-    try { const sch = B.schedule(); if (sch.onClose && B.places().length) await Promise.race([B.runNow({ force: false, reason: 'close' }), new Promise((r) => setTimeout(r, CLOSE_BACKUP_MS))]); }
-    catch (e) { logLine('backup before update: ' + e.message); }
+    try {
+      const sch = B.schedule();
+      if (sch.onClose && B.places().length)
+        await Promise.race([B.runNow({ force: false, reason: 'close' }), new Promise((r) => setTimeout(r, CLOSE_BACKUP_MS))]);
+    } catch (e) {
+      logLine('backup before update: ' + e.message);
+    }
     closeBook();
     updater.quitAndInstall(false, true);
     return { ok: true };
   },
   // If the other app is already running, bring its window to the front. Otherwise start it.
-  openApp: (p) => new Promise((resolve) => {
-    const start = () => shell.openPath(p).then((e) => resolve({ ok: !e, error: e }));
-    if (process.platform !== 'win32') return start();
-    const ps = `$n=[IO.Path]::GetFileNameWithoutExtension($env:EF_APP_EXE);$p=Get-Process -Name $n -ErrorAction SilentlyContinue|Where-Object{$_.MainWindowHandle -ne 0}|Select-Object -First 1;
+  openApp: (p) =>
+    new Promise((resolve) => {
+      const start = () => shell.openPath(p).then((e) => resolve({ ok: !e, error: e }));
+      if (process.platform !== 'win32') return start();
+      const ps = `$n=[IO.Path]::GetFileNameWithoutExtension($env:EF_APP_EXE);$p=Get-Process -Name $n -ErrorAction SilentlyContinue|Where-Object{$_.MainWindowHandle -ne 0}|Select-Object -First 1;
 if(-not $p){'none';exit};Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")]public static extern bool ShowWindowAsync(IntPtr h,int c);[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h);';
 $h=$p.MainWindowHandle;if([W.U]::IsIconic($h)){[W.U]::ShowWindowAsync($h,9)|Out-Null}else{[W.U]::ShowWindowAsync($h,5)|Out-Null};[W.U]::SetForegroundWindow($h)|Out-Null;'front'`;
-    execFile(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', ps], { env: { ...process.env, EF_APP_EXE: p }, timeout: 8000, windowsHide: true }, (err, out) => {
-      if (!err && String(out).trim() === 'front') resolve({ ok: true, brought: true }); else start(); });
-  }),
+      execFile(
+        POWERSHELL,
+        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', ps],
+        { env: { ...process.env, EF_APP_EXE: p }, timeout: 8000, windowsHide: true },
+        (err, out) => {
+          if (!err && String(out).trim() === 'front') resolve({ ok: true, brought: true });
+          else start();
+        }
+      );
+    }),
   // Address suggestions while typing, from OpenStreetMap's free search.
   suggestOSM: async (text) => {
     try {
-      const t = String(text || '').trim(); if (t.length < 3) return [];
-      const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams({ q: t, limit: '8', lang: 'en' }), { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(6000) });
+      const t = String(text || '').trim();
+      if (t.length < 3) return [];
+      const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams({ q: t, limit: '8', lang: 'en' }), {
+        headers: { 'User-Agent': UA },
+        signal: AbortSignal.timeout(6000),
+      });
       const j = await r.json();
-      return (j.features || []).map((f) => { const p = f.properties || {}; const street = [p.housenumber, p.street].filter(Boolean).join(' ');
-        return { name: p.name && p.name !== p.street ? p.name : '', street, city: p.city || p.town || p.village || p.locality || '', state: p.state || '', zip: p.postcode || '', country: p.countrycode || '' }; })
-        .filter((x) => x.street || x.name).sort((a, b) => (b.country === 'US') - (a.country === 'US'));
-    } catch { return null; }
+      return (j.features || [])
+        .map((f) => {
+          const p = f.properties || {};
+          const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+          return {
+            name: p.name && p.name !== p.street ? p.name : '',
+            street,
+            city: p.city || p.town || p.village || p.locality || '',
+            state: p.state || '',
+            zip: p.postcode || '',
+            country: p.countrycode || '',
+          };
+        })
+        .filter((x) => x.street || x.name)
+        .sort((a, b) => (b.country === 'US') - (a.country === 'US'));
+    } catch {
+      return null;
+    }
   },
   printHtml: async (html, title) => {
-    const page = html.replace('</body>', '<div class="np" style="margin-top:20px"><button onclick="window.print()" style="font:15px sans-serif;padding:8px 18px">Print</button> <button onclick="window.close()" style="font:15px sans-serif;padding:8px 18px">Close</button></div><style>@media print{.np{display:none}}</style></body>');
+    const page = html.replace(
+      '</body>',
+      '<div class="np" style="margin-top:20px"><button onclick="window.print()" style="font:15px sans-serif;padding:8px 18px">Print</button> <button onclick="window.close()" style="font:15px sans-serif;padding:8px 18px">Close</button></div><style>@media print{.np{display:none}}</style></body>'
+    );
     const tmp = path.join(os.tmpdir(), `komanda-print-${process.pid}-${Date.now()}.html`);
     fs.writeFileSync(tmp, page, 'utf8');
     // Scripts stay on here: the Print and Close buttons added above are inline handlers.
-    const w = new BrowserWindow({ width: 760, height: 560, parent: win, modal: true, autoHideMenuBar: true, title: title || 'Print', backgroundColor: '#ffffff', webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    const w = new BrowserWindow({
+      width: 760,
+      height: 560,
+      parent: win,
+      modal: true,
+      autoHideMenuBar: true,
+      title: title || 'Print',
+      backgroundColor: '#ffffff',
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.webContents.on('will-navigate', (e) => e.preventDefault());
-    w.on('closed', () => { try { fs.unlinkSync(tmp); } catch { /* gone */ } });
-    await w.loadFile(tmp); return { ok: true };
+    w.on('closed', () => {
+      try {
+        fs.unlinkSync(tmp);
+      } catch {
+        /* gone */
+      }
+    });
+    await w.loadFile(tmp);
+    return { ok: true };
   },
   // Addresses go through the proxy, which holds the Google key. If it is not set up, or
   // is unreachable, these fall back to the free OpenStreetMap services so the app keeps
@@ -194,9 +420,7 @@ $h=$p.MainWindowHandle;if([W.U]::IsIconic($h)){[W.U]::ShowWindowAsync($h,9)|Out-
   mapStatus: () => MP.status(),
   mapSetProxy: (url) => MP.setProxy(url),
   mapTestProxy: (url) => MP.testProxy(url),
-
 };
-
 
 // ---- window position, size and zoom are remembered between runs ----
 MP.init(app.getPath('userData'));
@@ -209,58 +433,182 @@ const logFile = () => path.join(app.getPath('userData'), 'komanda.log');
 function logLine(text) {
   try {
     const f = logFile();
-    try { if (fs.statSync(f).size > LOG_MAX) fs.renameSync(f, f + '.1'); } catch { /* no log yet */ }
+    try {
+      if (fs.statSync(f).size > LOG_MAX) fs.renameSync(f, f + '.1');
+    } catch {
+      /* no log yet */
+    }
     fs.appendFileSync(f, new Date().toISOString() + ' ' + text + '\n');
-  } catch { /* a machine that cannot write its own log is past helping here */ }
+  } catch {
+    /* a machine that cannot write its own log is past helping here */
+  }
 }
-function loadState() { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; } }
+function loadState() {
+  try {
+    return JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
+  } catch {
+    return {};
+  }
+}
 // Fold the journal back into the one file and let go of it, so a copy of ef-tools.db alone is always complete.
-function closeBook() { try { const db = core.state.db; if (db) { db.pragma('wal_checkpoint(TRUNCATE)'); db.close(); core.state.db = null; } } catch (e) { logLine('close: ' + e.message); } }
-const CLOSE_BACKUP_MS = 20000;   // how long a backup on the way out may take before we leave anyway
+function closeBook() {
+  try {
+    const db = core.state.db;
+    if (db) {
+      db.pragma('wal_checkpoint(TRUNCATE)');
+      db.close();
+      core.state.db = null;
+    }
+  } catch (e) {
+    logLine('close: ' + e.message);
+  }
+}
+const CLOSE_BACKUP_MS = 20000; // how long a backup on the way out may take before we leave anyway
 // Where the window is, for next time. While maximised or full screen, keep the last ordinary size.
-const stateNow = () => ({ bounds: win.isMaximized() || win.isFullScreen() ? (loadState().bounds || win.getNormalBounds()) : win.getBounds(), max: win.isMaximized(), zoom: win.webContents.getZoomFactor() });
+const stateNow = () => ({
+  bounds: win.isMaximized() || win.isFullScreen() ? loadState().bounds || win.getNormalBounds() : win.getBounds(),
+  max: win.isMaximized(),
+  zoom: win.webContents.getZoomFactor(),
+});
 let saveTimer = null;
 function saveState() {
-  clearTimeout(saveTimer); saveTimer = setTimeout(() => {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
     if (!win || win.isDestroyed()) return;
-    try { fs.writeFileSync(stateFile(), JSON.stringify(stateNow())); } catch { /* ignore */ }
+    try {
+      fs.writeFileSync(stateFile(), JSON.stringify(stateNow()));
+    } catch {
+      /* ignore */
+    }
   }, 400);
 }
 // Use the saved place only if it is still on a screen. Otherwise open on the main screen.
 function placeFor(st) {
-  const def = { width: 1240, height: 800 }; const b = st && st.bounds; if (!b || !b.width) return def;
-  const ok = screen.getAllDisplays().some((d) => { const a = d.workArea; return b.x < a.x + a.width - 60 && b.x + b.width > a.x + 60 && b.y >= a.y - 10 && b.y < a.y + a.height - 60; });
+  const def = { width: 1240, height: 800 };
+  const b = st && st.bounds;
+  if (!b || !b.width) return def;
+  const ok = screen.getAllDisplays().some((d) => {
+    const a = d.workArea;
+    return b.x < a.x + a.width - 60 && b.x + b.width > a.x + 60 && b.y >= a.y - 10 && b.y < a.y + a.height - 60;
+  });
   return ok ? { x: b.x, y: b.y, width: b.width, height: b.height } : def;
 }
-function send(ch, ...a) { if (win && !win.isDestroyed()) win.webContents.send('ev', ch, ...a); }
+function send(ch, ...a) {
+  if (win && !win.isDestroyed()) win.webContents.send('ev', ch, ...a);
+}
 // An action that arrived from Windows (a double-clicked backup file, the jump list). A backup
 // file named on the command line is one the person chose, so the page may open it.
-function act(a) { if (!a) return; if (a[0] === 'open-backup' && a[1] && ui.grantPath) ui.grantPath(a[1]); send(...a); }
+function act(a) {
+  if (!a) return;
+  if (a[0] === 'open-backup' && a[1] && ui.grantPath) ui.grantPath(a[1]);
+  send(...a);
+}
 function buildMenu() {
   const t = [
-    { label: '&File', submenu: [{ label: 'Create &call sheet', click: () => send('goto', 'mkcs') }, { label: 'Create c&redits', click: () => send('goto', 'mkcr') }, { label: 'My &profile and signature', click: () => send('goto', 'myprofile') }, { type: 'separator' }, { label: '&New person', accelerator: 'CmdOrCtrl+N', click: () => send('new-person') }, { label: '&Import / Export', submenu: [{ label: '&Import and export people, projects and locations...', accelerator: 'CmdOrCtrl+Shift+I', click: () => send('goto', 'backups') }] }, { label: '&Open a backup file...', click: () => send('open-backup') }, { type: 'separator' }, { label: '&Check for updates...', click: () => send('check-updates') }, { label: '&About EF Komanda', click: () => send('about') }, { type: 'separator' }, { label: 'E&xit', role: 'quit' }] },
-    { label: '&Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { label: 'Paste without formatting', accelerator: 'CmdOrCtrl+Shift+V', role: 'pasteAndMatchStyle' }, { role: 'selectAll' }, { type: 'separator' }, { label: '&Find', accelerator: 'CmdOrCtrl+F', click: () => send('find') }] },
-    { label: '&View', submenu: [{ label: 'Zoom &in', accelerator: 'CmdOrCtrl+=', click: () => ui.zoomSet(ui.zoomGet() + 0.1) }, { label: 'Zoom &out', accelerator: 'CmdOrCtrl+-', click: () => ui.zoomSet(ui.zoomGet() - 0.1) }, { label: '&Reset zoom', accelerator: 'CmdOrCtrl+0', click: () => ui.zoomSet(1) }, { type: 'separator' },
-      { label: '&Full screen', accelerator: 'F11', click: () => ui.fullscreen() }, { label: 'Show or hide the &side bar', accelerator: 'CmdOrCtrl+B', click: () => send('toggle-side') }, { label: '&Command palette', accelerator: 'CmdOrCtrl+K', click: () => send('palette') }] },
+    {
+      label: '&File',
+      submenu: [
+        { label: 'Create &call sheet', click: () => send('goto', 'mkcs') },
+        { label: 'Create c&redits', click: () => send('goto', 'mkcr') },
+        { label: 'My &profile and signature', click: () => send('goto', 'myprofile') },
+        { type: 'separator' },
+        { label: '&New person', accelerator: 'CmdOrCtrl+N', click: () => send('new-person') },
+        {
+          label: '&Import / Export',
+          submenu: [
+            {
+              label: '&Import and export people, projects and locations...',
+              accelerator: 'CmdOrCtrl+Shift+I',
+              click: () => send('goto', 'backups'),
+            },
+          ],
+        },
+        { label: '&Open a backup file...', click: () => send('open-backup') },
+        { type: 'separator' },
+        { label: '&Check for updates...', click: () => send('check-updates') },
+        { label: '&About EF Komanda', click: () => send('about') },
+        { type: 'separator' },
+        { label: 'E&xit', role: 'quit' },
+      ],
+    },
+    {
+      label: '&Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { label: 'Paste without formatting', accelerator: 'CmdOrCtrl+Shift+V', role: 'pasteAndMatchStyle' },
+        { role: 'selectAll' },
+        { type: 'separator' },
+        { label: '&Find', accelerator: 'CmdOrCtrl+F', click: () => send('find') },
+      ],
+    },
+    {
+      label: '&View',
+      submenu: [
+        { label: 'Zoom &in', accelerator: 'CmdOrCtrl+=', click: () => ui.zoomSet(ui.zoomGet() + 0.1) },
+        { label: 'Zoom &out', accelerator: 'CmdOrCtrl+-', click: () => ui.zoomSet(ui.zoomGet() - 0.1) },
+        { label: '&Reset zoom', accelerator: 'CmdOrCtrl+0', click: () => ui.zoomSet(1) },
+        { type: 'separator' },
+        { label: '&Full screen', accelerator: 'F11', click: () => ui.fullscreen() },
+        { label: 'Show or hide the &side bar', accelerator: 'CmdOrCtrl+B', click: () => send('toggle-side') },
+        { label: '&Command palette', accelerator: 'CmdOrCtrl+K', click: () => send('palette') },
+      ],
+    },
     { label: '&Window', submenu: [{ role: 'minimize' }, { role: 'close', label: '&Close' }] },
-    { label: '&Help', submenu: [{ label: '&Keyboard shortcuts', accelerator: 'Shift+/', registerAccelerator: false, click: () => send('shortcuts') }, { label: '&What is new', click: () => send('whatsnew') }, { label: '&Check for updates...', click: () => send('check-updates') }, { label: '&Report a problem...', click: () => send('report') }, { type: 'separator' }, { label: '&About EF Komanda', click: () => send('about') }, { label: 'eyalf.com', click: () => ui.openUrl('https://www.eyalf.com') }] },
+    {
+      label: '&Help',
+      submenu: [
+        { label: '&Keyboard shortcuts', accelerator: 'Shift+/', registerAccelerator: false, click: () => send('shortcuts') },
+        { label: '&What is new', click: () => send('whatsnew') },
+        { label: '&Check for updates...', click: () => send('check-updates') },
+        { label: '&Report a problem...', click: () => send('report') },
+        { type: 'separator' },
+        { label: '&About EF Komanda', click: () => send('about') },
+        { label: 'eyalf.com', click: () => ui.openUrl('https://www.eyalf.com') },
+      ],
+    },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(t));
 }
 // ---- quiet updates. Downloads in the background and asks before restarting. Never restarts on its own. ----
-let updater = null; const updateState = { ready: false, version: '', checking: false };
+let updater = null;
+const updateState = { ready: false, version: '', checking: false };
 function startUpdates() {
   // The Microsoft Store updates Store installs itself; apps from the Store may not update themselves.
   if (!app.isPackaged || process.windowsStore || process.env.EF_NO_UPDATE) return;
   try {
-    updater = require('electron-updater').autoUpdater; updater.autoDownload = true; updater.autoInstallOnAppQuit = false; updater.allowPrerelease = false; updater.logger = null;
-    updater.on('update-downloaded', (i) => { updateState.ready = true; updateState.version = i.version; send('update-ready', i.version);
-      notify('EF Komanda ' + i.version + ' is ready', 'It installs the next time you restart Komanda. Nothing restarts on its own.',
-        () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } }); });
-    updater.on('error', (e) => logLine('update: ' + ((e && e.message) || e)));   // quiet on screen, but written down
-    const check = () => { if (!core.state.db || (api && api.prefGet('update_off'))) return; updater.checkForUpdates().catch(() => {}); };
-    setTimeout(check, 20000); setInterval(check, 6 * 3600 * 1000); powerMonitor.on('resume', () => setTimeout(check, 15000));
-  } catch { /* updater not available */ }
+    updater = require('electron-updater').autoUpdater;
+    updater.autoDownload = true;
+    updater.autoInstallOnAppQuit = false;
+    updater.allowPrerelease = false;
+    updater.logger = null;
+    updater.on('update-downloaded', (i) => {
+      updateState.ready = true;
+      updateState.version = i.version;
+      send('update-ready', i.version);
+      notify('EF Komanda ' + i.version + ' is ready', 'It installs the next time you restart Komanda. Nothing restarts on its own.', () => {
+        if (win) {
+          if (win.isMinimized()) win.restore();
+          win.show();
+          win.focus();
+        }
+      });
+    });
+    updater.on('error', (e) => logLine('update: ' + ((e && e.message) || e))); // quiet on screen, but written down
+    const check = () => {
+      if (!core.state.db || (api && api.prefGet('update_off'))) return;
+      updater.checkForUpdates().catch(() => {});
+    };
+    setTimeout(check, 20000);
+    setInterval(check, 6 * 3600 * 1000);
+    powerMonitor.on('resume', () => setTimeout(check, 15000));
+  } catch {
+    /* updater not available */
+  }
 }
 // Windows puts these in the Action Center, so they still arrive when the window is behind
 // something, minimised, or not there at all during a scheduled backup. Used sparingly: only
@@ -272,67 +620,145 @@ function notify(title, body, onClick) {
     if (onClick) n.on('click', onClick);
     n.show();
     return n;
-  } catch { return null; }   // no notification service on this machine
+  } catch {
+    return null;
+  } // no notification service on this machine
 }
 function argAction(argv) {
-  const a = argv.slice(1); if (a.includes('--new-person')) return ['new-person']; const f = a.find((x) => /\.komanda$/i.test(x) && fs.existsSync(x)); if (f) return ['open-backup', f]; return null;
+  const a = argv.slice(1);
+  if (a.includes('--new-person')) return ['new-person'];
+  const f = a.find((x) => /\.komanda$/i.test(x) && fs.existsSync(x));
+  if (f) return ['open-backup', f];
+  return null;
 }
 
 // Launching Electron, opening the book and reading it takes a moment, and until the main
 // window can paint there is nothing on screen at all, so a double-click looks ignored.
 // This only appears if that wait actually runs long: on a quick machine the main window
 // is up before the timer fires and nobody ever sees it, which is better than a flash.
-let splash = null, splashTimer = null;
+let splash = null,
+  splashTimer = null;
 function openSplash() {
-  if (process.argv.includes('--hidden-start')) return;   // started with Windows: stay out of the way
+  if (process.argv.includes('--hidden-start')) return; // started with Windows: stay out of the way
   splashTimer = setTimeout(() => {
     splashTimer = null;
     if (!win || win.isDestroyed() || win.isVisible()) return;
     try {
-      splash = new BrowserWindow({ width: 300, height: 190, frame: false, resizable: false, movable: false,
-        center: true, show: true, skipTaskbar: true, alwaysOnTop: true, backgroundColor: '#09090a',
-        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } });
+      splash = new BrowserWindow({
+        width: 300,
+        height: 190,
+        frame: false,
+        resizable: false,
+        movable: false,
+        center: true,
+        show: true,
+        skipTaskbar: true,
+        alwaysOnTop: true,
+        backgroundColor: '#09090a',
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
+      });
       splash.loadFile(path.join(__dirname, 'renderer', 'splash.html'));
       // If the main window never arrives, this must not be left on screen on its own.
       setTimeout(closeSplash, 30000);
-    } catch { splash = null; }
+    } catch {
+      splash = null;
+    }
   }, 600);
 }
 function closeSplash() {
-  if (splashTimer) { clearTimeout(splashTimer); splashTimer = null; }
-  if (splash && !splash.isDestroyed()) { try { splash.close(); } catch { /* already gone */ } }
+  if (splashTimer) {
+    clearTimeout(splashTimer);
+    splashTimer = null;
+  }
+  if (splash && !splash.isDestroyed()) {
+    try {
+      splash.close();
+    } catch {
+      /* already gone */
+    }
+  }
   splash = null;
 }
 
 async function createWindow() {
-  const st = loadState(); const pl = placeFor(st);
-  win = new BrowserWindow({ ...pl, show: false, minWidth: 980, minHeight: 640, backgroundColor: '#09090a', title: 'EF Komanda',
-    icon: path.join(__dirname, 'assets', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true } });
-  buildMenu(); if (st.max) win.maximize();
+  const st = loadState();
+  const pl = placeFor(st);
+  win = new BrowserWindow({
+    ...pl,
+    show: false,
+    minWidth: 980,
+    minHeight: 640,
+    backgroundColor: '#09090a',
+    title: 'EF Komanda',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: true,
+    },
+  });
+  buildMenu();
+  if (st.max) win.maximize();
   openSplash();
-  win.once('ready-to-show', () => { closeSplash(); if (!process.argv.includes('--hidden-start')) win.show(); else win.showInactive(); });
+  win.once('ready-to-show', () => {
+    closeSplash();
+    if (!process.argv.includes('--hidden-start')) win.show();
+    else win.showInactive();
+  });
   // Whatever goes wrong, the splash does not outlive the thing it was waiting for.
   win.once('closed', closeSplash);
   win.webContents.once('did-fail-load', closeSplash);
   for (const e of ['resize', 'move', 'maximize', 'unmaximize']) win.on(e, saveState);
-  win.on('close', () => { clearTimeout(saveTimer); try { if (!win.isDestroyed()) fs.writeFileSync(stateFile(), JSON.stringify(stateNow())); } catch { /* ignore */ } });
+  win.on('close', () => {
+    clearTimeout(saveTimer);
+    try {
+      if (!win.isDestroyed()) fs.writeFileSync(stateFile(), JSON.stringify(stateNow()));
+    } catch {
+      /* ignore */
+    }
+  });
   powerMonitor.on('resume', () => send('wake'));
-  try { win.webContents.session.setSpellCheckerLanguages(['en-US']); } catch { /* uses the system list */ }
+  try {
+    win.webContents.session.setSpellCheckerLanguages(['en-US']);
+  } catch {
+    /* uses the system list */
+  }
   win.webContents.on('context-menu', (_e, p) => {
     const t = [];
     if (p.misspelledWord) {
       for (const s of (p.dictionarySuggestions || []).slice(0, 5)) t.push({ label: s, click: () => win.webContents.replaceMisspelling(s) });
       if (!t.length) t.push({ label: 'No spelling suggestions', enabled: false });
-      t.push({ label: 'Add to dictionary', click: () => win.webContents.session.addWordToSpellCheckerDictionary(p.misspelledWord) }, { type: 'separator' });
+      t.push(
+        { label: 'Add to dictionary', click: () => win.webContents.session.addWordToSpellCheckerDictionary(p.misspelledWord) },
+        { type: 'separator' }
+      );
     }
-    if (p.isEditable) t.push({ role: 'undo', enabled: p.editFlags.canUndo }, { type: 'separator' }, { role: 'cut', enabled: p.editFlags.canCut }, { role: 'copy', enabled: p.editFlags.canCopy }, { role: 'paste', enabled: p.editFlags.canPaste }, { role: 'selectAll' });
+    if (p.isEditable)
+      t.push(
+        { role: 'undo', enabled: p.editFlags.canUndo },
+        { type: 'separator' },
+        { role: 'cut', enabled: p.editFlags.canCut },
+        { role: 'copy', enabled: p.editFlags.canCopy },
+        { role: 'paste', enabled: p.editFlags.canPaste },
+        { role: 'selectAll' }
+      );
     else if (p.selectionText) t.push({ role: 'copy' }, { role: 'selectAll' });
     if (t.length) Menu.buildFromTemplate(t).popup({ window: win });
   });
-  win.webContents.setWindowOpenHandler(({ url }) => { ui.openUrl(url); return { action: 'deny' }; });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    ui.openUrl(url);
+    return { action: 'deny' };
+  });
   // The app is one page and never navigates. Refuse every navigation; web links go to the browser.
-  win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); if (!String(url).startsWith('file:')) ui.openUrl(url); });
-  win.on('closed', () => { win = null; });
+  win.webContents.on('will-navigate', (e, url) => {
+    e.preventDefault();
+    if (!String(url).startsWith('file:')) ui.openUrl(url);
+  });
+  win.on('closed', () => {
+    win = null;
+  });
   // Electron grants every permission request unless told otherwise. The app's own page keeps
   // what it uses (the clipboard); the remote map frame, and anything else, gets nothing.
   const ownPage = (url) => String(url || '').startsWith('file://');
@@ -341,34 +767,51 @@ async function createWindow() {
   await win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   if (st.zoom) win.webContents.setZoomFactor(st.zoom);
   // loadFile has already waited for the page, so there is no later 'did-finish-load' to hook.
-  const first = startAction || argAction(process.argv); if (first) setTimeout(() => act(first), 1500);
+  const first = startAction || argAction(process.argv);
+  if (first) setTimeout(() => act(first), 1500);
 }
 
 // Windows matches a notification to an app by this id. A normal install has none set, so
 // notifications would go nowhere without this. A Store install is the opposite case: Windows
 // assigns the id from the package manifest, and overriding it would break notifications,
 // taskbar pinning and the Start tile all at once. So set it only when we are not in a package.
-if (!process.windowsStore) { try { app.setAppUserModelId('com.eyalf.komanda'); } catch { /* not Windows */ } }
+if (!process.windowsStore) {
+  try {
+    app.setAppUserModelId('com.eyalf.komanda');
+  } catch {
+    /* not Windows */
+  }
+}
 const logCrash = (what, err) => logLine(what + ' ' + ((err && (err.stack || err.message)) || String(err)));
 process.on('unhandledRejection', (reason) => logCrash('unhandledRejection', reason));
 if (headless) {
   // No window and nobody watching: write it down and leave with a failure code.
-  process.on('uncaughtException', (err) => { logCrash('uncaughtException', err); app.exit(1); });
+  process.on('uncaughtException', (err) => {
+    logCrash('uncaughtException', err);
+    app.exit(1);
+  });
   app.whenReady().then(async () => {
     let failed = null;
     try {
       initCore();
       const r = await B.runNow({ force: false, reason: 'schedule' });
       // runNow reports a failed place without throwing; that is still a failed backup.
-      if (r && r.ok === false && B.places().length) throw new Error(r.error || ((r.results || []).find((x) => x.error) || {}).error || 'The backup did not finish.');
-    } catch (e) { failed = e; logLine('scheduled backup failed: ' + e.message); }
+      if (r && r.ok === false && B.places().length)
+        throw new Error(r.error || ((r.results || []).find((x) => x.error) || {}).error || 'The backup did not finish.');
+    } catch (e) {
+      failed = e;
+      logLine('scheduled backup failed: ' + e.message);
+    }
     // A scheduled backup runs with no window, so a failure used to reach nobody but a log file.
     if (failed) {
-      notify('EF Komanda could not back up', (failed.message || 'The backup did not finish.') + ' Open Komanda and check your backup location.');
-      await new Promise((r) => setTimeout(r, 4000));   // let Windows collect it before we go
+      notify(
+        'EF Komanda could not back up',
+        (failed.message || 'The backup did not finish.') + ' Open Komanda and check your backup location.'
+      );
+      await new Promise((r) => setTimeout(r, 4000)); // let Windows collect it before we go
     }
     closeBook();
-    app.exit(failed ? 1 : 0);   // Task Scheduler shows this as the task's last result
+    app.exit(failed ? 1 : 0); // Task Scheduler shows this as the task's last result
   });
 } else {
   // app.quit() does not stop the rest of this file running. Without the exit, a second instance
@@ -382,25 +825,48 @@ if (headless) {
   let toldAboutCrash = false;
   process.on('uncaughtException', (err) => {
     logCrash('uncaughtException', err);
-    if (toldAboutCrash) return;                 // one dialog, not one per repeat
+    if (toldAboutCrash) return; // one dialog, not one per repeat
     toldAboutCrash = true;
     try {
-      dialog.showErrorBox('EF Komanda',
-        'Something went wrong inside Komanda. Your book has not been changed by it.\n\n'
-        + 'Save anything you are in the middle of, then restart Komanda. If it keeps happening, '
-        + 'send the file komanda.log from Settings, This computer.');
-    } catch { /* no window yet */ }
+      dialog.showErrorBox(
+        'EF Komanda',
+        'Something went wrong inside Komanda. Your book has not been changed by it.\n\n' +
+          'Save anything you are in the middle of, then restart Komanda. If it keeps happening, ' +
+          'send the file komanda.log from Settings, This computer.'
+      );
+    } catch {
+      /* no window yet */
+    }
   });
   if (!app.requestSingleInstanceLock()) app.exit(0);
-  app.on('second-instance', (_e, argv) => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); act(argAction(argv)); } });
+  app.on('second-instance', (_e, argv) => {
+    if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      act(argAction(argv));
+    }
+  });
   app.whenReady().then(async () => {
     let opened = false;
-    try { initCore(); opened = true; } catch (e) {
+    try {
+      initCore();
+      opened = true;
+    } catch (e) {
       logLine('start-up: ' + (e.stack || e.message));
       if (!headless && setDamagedBookAside(e)) opened = true;
-      else dialog.showErrorBox('EF Komanda', e.code === 'APP_TOO_OLD' ? 'The shared data is newer than this app. Please update EF Komanda.' : 'EF Komanda could not open its data. ' + e.message);
+      else
+        dialog.showErrorBox(
+          'EF Komanda',
+          e.code === 'APP_TOO_OLD'
+            ? 'The shared data is newer than this app. Please update EF Komanda.'
+            : 'EF Komanda could not open its data. ' + e.message
+        );
     }
-    if (!opened) { app.quit(); return; }
+    if (!opened) {
+      app.quit();
+      return;
+    }
     api = build(ui);
     // Dragging a finished file out to the desktop, or into an email. This has to be a
     // one-way send rather than the usual invoke: startDrag must run while the mouse is
@@ -416,25 +882,43 @@ if (headless) {
           dragIcon = i.isEmpty() ? i : i.resize({ width: 32, height: 32 });
         }
         e.sender.startDrag({ file, icon: dragIcon });
-      } catch { /* the drag simply does not start */ }
+      } catch {
+        /* the drag simply does not start */
+      }
     });
     // What a call may be, and what comes back when it fails, is decided in src/dispatch.js,
     // where it can be tested without Electron. Here only the caller is checked.
     // A file dropped on the window. Only a real File object has a path, and preload.js sends
     // that path here; this is what lets that one file be opened (ui.grantPath, src/api.js).
-    ipcMain.on('dropped', (e, file) => { if (fromApp(e) && typeof file === 'string' && file.length < 4096) ui.grantPath(file); });
+    ipcMain.on('dropped', (e, file) => {
+      if (fromApp(e) && typeof file === 'string' && file.length < 4096) ui.grantPath(file);
+    });
     const dispatch = makeDispatch(api, logLine);
-    ipcMain.handle('api', (ev, name, args) => (fromApp(ev) ? dispatch(name, args) : { ok: false, error: 'Not allowed.', code: 'NOT_ALLOWED' }));
+    ipcMain.handle('api', (ev, name, args) =>
+      fromApp(ev) ? dispatch(name, args) : { ok: false, error: 'Not allowed.', code: 'NOT_ALLOWED' }
+    );
     createWindow().catch((e) => {
       logLine('window: ' + (e.stack || e.message));
       dialog.showErrorBox('EF Komanda', 'Komanda could not open its window. Reinstalling usually fixes this.');
       app.exit(1);
     });
-    startUpdates(); B.sweepTemp();
-    if (process.platform === 'win32') app.setUserTasks([{ program: platform.exePath, arguments: '--new-person', iconPath: process.execPath, iconIndex: 0, title: 'Add a person', description: 'Open EF Komanda and add a person' }]);
+    startUpdates();
+    B.sweepTemp();
+    if (process.platform === 'win32')
+      app.setUserTasks([
+        {
+          program: platform.exePath,
+          arguments: '--new-person',
+          iconPath: process.execPath,
+          iconIndex: 0,
+          title: 'Add a person',
+          description: 'Open EF Komanda and add a person',
+        },
+      ]);
   });
   app.on('before-quit', (e) => {
-    if (quitting || !core.state.db) return; quitting = true;
+    if (quitting || !core.state.db) return;
+    quitting = true;
     const sch = B.schedule();
     if (sch.onClose && B.places().length) {
       e.preventDefault();
@@ -442,7 +926,9 @@ if (headless) {
       // impossible to close from its own UI.
       const stop = new Promise((r) => setTimeout(r, CLOSE_BACKUP_MS));
       const run = B.runNow({ force: false, reason: 'close' })
-        .then((r) => { if (r && r.ok === false) logLine('backup on close failed: ' + (r.error || JSON.stringify(r.results || []))); })
+        .then((r) => {
+          if (r && r.ok === false) logLine('backup on close failed: ' + (r.error || JSON.stringify(r.results || [])));
+        })
         .catch((e) => logLine('backup on close failed: ' + e.message));
       Promise.race([run, stop]).finally(() => app.quit());
     }

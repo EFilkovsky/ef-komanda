@@ -10,14 +10,14 @@ key that never leaves Cloudflare, and the answer comes back. Anything shipped in
 .exe can be read back out of it, so this is the only arrangement that actually hides a
 key from the people running the app.
 
-| Endpoint | What it is for |
-| --- | --- |
-| `GET /health` | Is it alive |
-| `POST /v1/autocomplete` | Address suggestions as you type |
-| `POST /v1/place` | The full address behind a suggestion |
-| `POST /v1/geocode` | An address typed in full, turned into a point |
-| `POST /v1/route` | Distance and driving time between two places |
-| `GET /map.html` | The map itself, shown in a window inside the app |
+| Endpoint                | What it is for                                   |
+| ----------------------- | ------------------------------------------------ |
+| `GET /health`           | Is it alive                                      |
+| `POST /v1/autocomplete` | Address suggestions as you type                  |
+| `POST /v1/place`        | The full address behind a suggestion             |
+| `POST /v1/geocode`      | An address typed in full, turned into a point    |
+| `POST /v1/route`        | Distance and driving time between two places     |
+| `GET /map.html`         | The map itself, shown in a window inside the app |
 
 ## Three secrets
 
@@ -40,8 +40,8 @@ Not here. The limits in this file are per isolate, and Cloudflare runs many, so 
 a speed bump that stops one copy of the app looping — not a wall.
 
 The wall goes in the Google Cloud console, under **Quotas**, as requests per day on each
-API. Google enforces that one and nothing gets past it. A billing *budget* only sends an
-email; a *quota* actually stops the requests.
+API. Google enforces that one and nothing gets past it. A billing _budget_ only sends an
+email; a _quota_ actually stops the requests.
 
 ## What keeps the bill down
 

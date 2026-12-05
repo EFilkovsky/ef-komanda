@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const { makeLimiter } = require('../src/limit');
 
-test('one copy of the app cannot use everyone else\'s allowance', () => {
+test("one copy of the app cannot use everyone else's allowance", () => {
   const L = makeLimiter({ perMinute: 3, perDay: 100, globalPerDay: 1000 });
   for (let i = 0; i < 3; i++) assert.ok(L.check('i:aaa').ok, 'first three go through');
   const blocked = L.check('i:aaa');
@@ -40,7 +40,7 @@ test('a new made-up id with every request is still limited by the address it com
   const L = makeLimiter({ perMinute: 30, perDay: 500, globalPerDay: 50000 });
   let through = 0;
   for (let i = 0; i < 60000; i++) if (L.check('i:made-up-' + i, 1, 'ip:203.0.113.9').ok) through++;
-  assert.equal(through, 120, 'four times one copy\'s allowance per minute, not the whole shared cap');
+  assert.equal(through, 120, "four times one copy's allowance per minute, not the whole shared cap");
   assert.ok(L.check('i:someone-else', 1, 'ip:198.51.100.4').ok, 'another address is unaffected');
 });
 

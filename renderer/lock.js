@@ -1,80 +1,365 @@
 // First-run setup, unlock and forgot-password screens.
-const RK_WORDS = "EF Komanda has no server, so it can't reset a password. If both the password and the key are lost, the backup can't be opened.";
+const RK_WORDS =
+  "EF Komanda has no server, so it can't reset a password. If both the password and the key are lost, the backup can't be opened.";
 function strengthMeter() {
-  const bar = h('i', { style: { width: '0%' } }); const lab = h('div', { class: 'hint' }, ' ');
-  return { el: h('div', {}, h('div', { class: 'meter' }, bar), lab),
-    async set(pw) { const s = await api('strength', pw); const c = ['#c8412b', '#c8412b', '#e0a030', '#4fae6a'][s.score]; bar.style.width = (pw ? 25 + s.score * 25 : 0) + '%'; bar.style.background = c; lab.textContent = s.label || ' '; return s; } };
+  const bar = h('i', { style: { width: '0%' } });
+  const lab = h('div', { class: 'hint' }, ' ');
+  return {
+    el: h('div', {}, h('div', { class: 'meter' }, bar), lab),
+    async set(pw) {
+      const s = await api('strength', pw);
+      const c = ['#c8412b', '#c8412b', '#e0a030', '#4fae6a'][s.score];
+      bar.style.width = (pw ? 25 + s.score * 25 : 0) + '%';
+      bar.style.background = c;
+      lab.textContent = s.label || ' ';
+      return s;
+    },
+  };
 }
 function setupFrame(step, names, pane) {
-  return h('div', { class: 'center' }, h('div', { class: 'setup' },
-    h('div', { class: 'steps' }, h('div', { class: 'brand' }, h('img', { src: 'logo.png' }), h('div', {}, h('b', {}, 'EF Komanda'), h('small', {}, 'Your crew book'))),
-      names.map((n, i) => h('div', { class: 's' + (i === step ? ' on' : i < step ? ' done' : '') }, h('i', {}, i < step ? '✓' : i + 1), n))), pane));
+  return h(
+    'div',
+    { class: 'center' },
+    h(
+      'div',
+      { class: 'setup' },
+      h(
+        'div',
+        { class: 'steps' },
+        h(
+          'div',
+          { class: 'brand' },
+          h('img', { src: 'logo.png' }),
+          h('div', {}, h('b', {}, 'EF Komanda'), h('small', {}, 'Your crew book'))
+        ),
+        names.map((n, i) =>
+          h('div', { class: 's' + (i === step ? ' on' : i < step ? ' done' : '') }, h('i', {}, i < step ? '✓' : i + 1), n)
+        )
+      ),
+      pane
+    )
+  );
 }
 const SETUP_STEPS = ['Password', 'Recovery key', 'Backups', 'Bring people in'];
 function showSetup(step = 0, ctx = {}) {
   let pane;
   if (step === 0) {
-    const p1 = h('input', { type: 'password', placeholder: 'Type a password', autocomplete: 'new-password', autofocus: true }), p2 = h('input', { type: 'password', placeholder: 'Type it again', autocomplete: 'new-password' }); const m = strengthMeter(); const e = h('div', { class: 'err' });
+    const p1 = h('input', { type: 'password', placeholder: 'Type a password', autocomplete: 'new-password', autofocus: true }),
+      p2 = h('input', { type: 'password', placeholder: 'Type it again', autocomplete: 'new-password' });
+    const m = strengthMeter();
+    const e = h('div', { class: 'err' });
     p1.addEventListener('input', () => m.set(p1.value));
-    const go = once(async () => { e.textContent = ''; if (p1.value !== p2.value) { p2.classList.add('bad'); e.textContent = 'The two passwords do not match.'; return; }
-      const r = await api('setupPassword', p1.value); if (!r.ok) { e.textContent = r.error; return; } showSetup(1, { rk: r.recoveryKey }); });
-    pane = h('div', { class: 'pane' }, h('div', { class: 'eye' }, 'Step 1 of 4'), h('h2', {}, 'Make a password'),
+    const go = once(async () => {
+      e.textContent = '';
+      if (p1.value !== p2.value) {
+        p2.classList.add('bad');
+        e.textContent = 'The two passwords do not match.';
+        return;
+      }
+      const r = await api('setupPassword', p1.value);
+      if (!r.ok) {
+        e.textContent = r.error;
+        return;
+      }
+      showSetup(1, { rk: r.recoveryKey });
+    });
+    pane = h(
+      'div',
+      { class: 'pane' },
+      h('div', { class: 'eye' }, 'Step 1 of 4'),
+      h('h2', {}, 'Make a password'),
       h('p', { class: 'sub' }, 'This locks your private notes, pay and backups. Three or four words in a row works well.'),
-      h('div', { class: 'f' }, h('label', {}, 'Password'), pwField(p1)), m.el, h('div', { class: 'f' }, h('label', {}, 'Password again'), pwField(p2)), e,
+      h('div', { class: 'f' }, h('label', {}, 'Password'), pwField(p1)),
+      m.el,
+      h('div', { class: 'f' }, h('label', {}, 'Password again'), pwField(p2)),
+      e,
       h('div', { class: 'note' }, 'There is no server, so nobody can reset this for you. The next step gives you a recovery key.'),
-      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: go }, 'Next'),
-        h('a', { class: 'lnk', onClick: async () => { if (await confirmBox('Skip the password?', 'Names, phones and emails still work. Pay, private notes and locked backups need a password. You can make one later in Settings.', 'Skip for now', 'Go back')) { await api('skipPassword'); start(); } } }, 'Skip for now')),
+      h(
+        'div',
+        { class: 'btns' },
+        h('button', { class: 'go', onClick: go }, 'Next'),
+        h(
+          'a',
+          {
+            class: 'lnk',
+            onClick: async () => {
+              if (
+                await confirmBox(
+                  'Skip the password?',
+                  'Names, phones and emails still work. Pay, private notes and locked backups need a password. You can make one later in Settings.',
+                  'Skip for now',
+                  'Go back'
+                )
+              ) {
+                await api('skipPassword');
+                start();
+              }
+            },
+          },
+          'Skip for now'
+        )
+      ),
       // Someone with a backup and a new or emptied book should not have to set a password first.
-      h('div', { class: 'hint', style: { marginTop: '14px' } }, 'Had a book before? ', h('a', { onClick: () => restoreFlow() }, 'Open a backup file'), ' to bring it back.'));
+      h(
+        'div',
+        { class: 'hint', style: { marginTop: '14px' } },
+        'Had a book before? ',
+        h('a', { onClick: () => restoreFlow() }, 'Open a backup file'),
+        ' to bring it back.'
+      )
+    );
     p2.addEventListener('keydown', (ev) => ev.key === 'Enter' && go());
   } else if (step === 1) {
-    const ck = h('input', { type: 'checkbox' }); const go = h('button', { class: 'go', disabled: true, onClick: () => showSetup(2) }, 'Next'); ck.onchange = () => (go.disabled = !ck.checked);
-    pane = h('div', { class: 'pane' }, h('div', { class: 'eye' }, 'Step 2 of 4'), h('h2', {}, 'Save your recovery key'),
-      h('p', { class: 'sub' }, 'If you forget your password, this key gets you back in. Keep it somewhere safe, like a password manager or a printed page.'),
-      h('div', { class: 'rk' }, ctx.rk), h('div', { class: 'btns', style: { marginTop: 0 } }, h('button', { class: 'ob2', onClick: () => copyText(ctx.rk) }, 'Copy'),
-        h('button', { class: 'ob2', onClick: () => printKey(ctx.rk) }, 'Print')),
-      h('div', { class: 'note', style: { marginTop: '12px' } }, RK_WORDS), h('label', { class: 'cb' }, ck, 'I saved my recovery key.'), h('div', { class: 'btns' }, go));
+    const ck = h('input', { type: 'checkbox' });
+    const go = h('button', { class: 'go', disabled: true, onClick: () => showSetup(2) }, 'Next');
+    ck.onchange = () => (go.disabled = !ck.checked);
+    pane = h(
+      'div',
+      { class: 'pane' },
+      h('div', { class: 'eye' }, 'Step 2 of 4'),
+      h('h2', {}, 'Save your recovery key'),
+      h(
+        'p',
+        { class: 'sub' },
+        'If you forget your password, this key gets you back in. Keep it somewhere safe, like a password manager or a printed page.'
+      ),
+      h('div', { class: 'rk' }, ctx.rk),
+      h(
+        'div',
+        { class: 'btns', style: { marginTop: 0 } },
+        h('button', { class: 'ob2', onClick: () => copyText(ctx.rk) }, 'Copy'),
+        h('button', { class: 'ob2', onClick: () => printKey(ctx.rk) }, 'Print')
+      ),
+      h('div', { class: 'note', style: { marginTop: '12px' } }, RK_WORDS),
+      h('label', { class: 'cb' }, ck, 'I saved my recovery key.'),
+      h('div', { class: 'btns' }, go)
+    );
   } else if (step === 2) {
-    const list = h('div', {}); const draw = async () => { const o = await api('backupOverview'); list.replaceChildren(...(o.places.length ? o.places.map((p) => placeRow(p, draw, { compact: true })) : [h('div', { class: 'hint' }, 'No backup location yet.')])); };
-    pane = h('div', { class: 'pane' }, h('div', { class: 'eye' }, 'Step 3 of 4'), h('h2', {}, 'Pick a backup location'),
-      h('p', { class: 'sub' }, 'Backups are locked files. We picked a folder in your Documents. You can change it, remove it, or add more, like a USB stick or a cloud folder such as OneDrive.'), list,
-      h('button', { class: 'ob2', onClick: async () => { await need(await api('backupPlaceAdd')); draw(); } }, '+ Add a backup location'),
-      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => showSetup(3) }, 'Next'), h('a', { class: 'lnk', onClick: () => showSetup(3) }, 'Do this later')));
-    (async () => { const o = await api('backupOverview'); if (!o.places.length && !ctx.noDefault) await api('backupPlaceDefault'); draw(); })();
+    const list = h('div', {});
+    const draw = async () => {
+      const o = await api('backupOverview');
+      list.replaceChildren(
+        ...(o.places.length
+          ? o.places.map((p) => placeRow(p, draw, { compact: true }))
+          : [h('div', { class: 'hint' }, 'No backup location yet.')])
+      );
+    };
+    pane = h(
+      'div',
+      { class: 'pane' },
+      h('div', { class: 'eye' }, 'Step 3 of 4'),
+      h('h2', {}, 'Pick a backup location'),
+      h(
+        'p',
+        { class: 'sub' },
+        'Backups are locked files. We picked a folder in your Documents. You can change it, remove it, or add more, like a USB stick or a cloud folder such as OneDrive.'
+      ),
+      list,
+      h(
+        'button',
+        {
+          class: 'ob2',
+          onClick: async () => {
+            await need(await api('backupPlaceAdd'));
+            draw();
+          },
+        },
+        '+ Add a backup location'
+      ),
+      h(
+        'div',
+        { class: 'btns' },
+        h('button', { class: 'go', onClick: () => showSetup(3) }, 'Next'),
+        h('a', { class: 'lnk', onClick: () => showSetup(3) }, 'Do this later')
+      )
+    );
+    (async () => {
+      const o = await api('backupOverview');
+      if (!o.places.length && !ctx.noDefault) await api('backupPlaceDefault');
+      draw();
+    })();
   } else {
-    pane = h('div', { class: 'pane' }, h('div', { class: 'eye' }, 'Step 4 of 4'), h('h2', {}, 'Bring your people in'),
-      h('p', { class: 'sub' }, 'Pick a file with your contacts. It can be a CSV file, a vCard file, or a contacts file from another EF app. You can also do this later on the Backups page.'),
-      h('button', { class: 'ob2', onClick: async () => { await importFlow(); } }, 'Choose a file'),
-      h('div', { class: 'hint', style: { marginTop: '8px' } }, 'Komanda cannot find the old data of the other EF apps by itself. Export a contacts file from there, then pick it here.'),
-      h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { await api('skipPassword').catch(() => {}); start(); } }, 'Finish'), h('a', { class: 'lnk', onClick: start }, 'Start with an empty book')));
+    pane = h(
+      'div',
+      { class: 'pane' },
+      h('div', { class: 'eye' }, 'Step 4 of 4'),
+      h('h2', {}, 'Bring your people in'),
+      h(
+        'p',
+        { class: 'sub' },
+        'Pick a file with your contacts. It can be a CSV file, a vCard file, or a contacts file from another EF app. You can also do this later on the Backups page.'
+      ),
+      h(
+        'button',
+        {
+          class: 'ob2',
+          onClick: async () => {
+            await importFlow();
+          },
+        },
+        'Choose a file'
+      ),
+      h(
+        'div',
+        { class: 'hint', style: { marginTop: '8px' } },
+        'Komanda cannot find the old data of the other EF apps by itself. Export a contacts file from there, then pick it here.'
+      ),
+      h(
+        'div',
+        { class: 'btns' },
+        h(
+          'button',
+          {
+            class: 'go',
+            onClick: async () => {
+              await api('skipPassword').catch(() => {});
+              start();
+            },
+          },
+          'Finish'
+        ),
+        h('a', { class: 'lnk', onClick: start }, 'Start with an empty book')
+      )
+    );
   }
   mount(setupFrame(step, SETUP_STEPS, pane));
 }
 function printKey(rk) {
-  api('printHtml', `<html><body style="font:16px Arial,sans-serif;padding:30px"><h2>EF Komanda recovery key</h2><p style="font:22px 'Courier New',monospace;letter-spacing:1px;word-break:break-all">${rk}</p><p>${RK_WORDS}</p><p>Keep this page somewhere safe.</p></body></html>`, 'Print recovery key');
+  api(
+    'printHtml',
+    `<html><body style="font:16px Arial,sans-serif;padding:30px"><h2>EF Komanda recovery key</h2><p style="font:22px 'Courier New',monospace;letter-spacing:1px;word-break:break-all">${rk}</p><p>${RK_WORDS}</p><p>Keep this page somewhere safe.</p></body></html>`,
+    'Print recovery key'
+  );
 }
 function showUnlock() {
-  const pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password', autofocus: true }); const e = h('div', { class: 'err' });
-  const rem = h('select', {}, [['session', 'Until I close Komanda'], ['7', 'For 7 days'], ['30', 'For 30 days'], ['forever', 'Until I lock it myself'], ['none', 'No, ask every time']].map(([v, t]) => h('option', { value: v }, t)));
-  const go = once(async () => { e.textContent = ''; const r = await api('unlock', pw.value, { days: rem.value }); if (!r.ok) { pw.classList.add('bad'); e.textContent = r.error; return; } start(); });
+  const pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password', autofocus: true });
+  const e = h('div', { class: 'err' });
+  const rem = h(
+    'select',
+    {},
+    [
+      ['session', 'Until I close Komanda'],
+      ['7', 'For 7 days'],
+      ['30', 'For 30 days'],
+      ['forever', 'Until I lock it myself'],
+      ['none', 'No, ask every time'],
+    ].map(([v, t]) => h('option', { value: v }, t))
+  );
+  const go = once(async () => {
+    e.textContent = '';
+    const r = await api('unlock', pw.value, { days: rem.value });
+    if (!r.ok) {
+      pw.classList.add('bad');
+      e.textContent = r.error;
+      return;
+    }
+    start();
+  });
   pw.addEventListener('keydown', (ev) => ev.key === 'Enter' && go());
-  mount(h('div', { class: 'center' }, h('div', { class: 'unlock' }, h('img', { src: 'logo.png' }), h('h2', {}, 'Welcome back'), h('p', { class: 'sub' }, 'Type your password to open EF Komanda.'),
-    h('div', { class: 'f' }, pwField(pw)), e, h('div', { class: 'f' }, h('label', {}, 'Stay signed in?'), rem),
-    h('div', { class: 'btns' }, h('button', { class: 'go', onClick: go }, 'Open'), h('a', { class: 'lnk', onClick: showForgot }, 'Forgot my password'),
-      h('span', { class: 'sp' }), h('a', { class: 'lnk', onClick: async () => { await api('skipPassword'); start(); } }, 'Open without it')),
-    h('div', { class: 'hint', style: { marginTop: '10px' } }, 'Without the password you can see names, phones and emails. Pay and private notes stay hidden.'))));
+  mount(
+    h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'unlock' },
+        h('img', { src: 'logo.png' }),
+        h('h2', {}, 'Welcome back'),
+        h('p', { class: 'sub' }, 'Type your password to open EF Komanda.'),
+        h('div', { class: 'f' }, pwField(pw)),
+        e,
+        h('div', { class: 'f' }, h('label', {}, 'Stay signed in?'), rem),
+        h(
+          'div',
+          { class: 'btns' },
+          h('button', { class: 'go', onClick: go }, 'Open'),
+          h('a', { class: 'lnk', onClick: showForgot }, 'Forgot my password'),
+          h('span', { class: 'sp' }),
+          h(
+            'a',
+            {
+              class: 'lnk',
+              onClick: async () => {
+                await api('skipPassword');
+                start();
+              },
+            },
+            'Open without it'
+          )
+        ),
+        h(
+          'div',
+          { class: 'hint', style: { marginTop: '10px' } },
+          'Without the password you can see names, phones and emails. Pay and private notes stay hidden.'
+        )
+      )
+    )
+  );
 }
 function showForgot() {
-  const k = h('input', { placeholder: 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX' }); const p1 = h('input', { type: 'password', placeholder: 'New password', autocomplete: 'new-password' }); const m = strengthMeter(); const e = h('div', { class: 'err' });
+  const k = h('input', { placeholder: 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX' });
+  const p1 = h('input', { type: 'password', placeholder: 'New password', autocomplete: 'new-password' });
+  const m = strengthMeter();
+  const e = h('div', { class: 'err' });
   p1.addEventListener('input', () => m.set(p1.value));
-  mount(h('div', { class: 'center' }, h('div', { class: 'unlock', style: { width: 'min(520px,100%)' } }, h('h2', {}, 'Use your recovery key'), h('p', { class: 'sub' }, 'Type the key you saved, then pick a new password.'),
-    h('div', { class: 'f' }, h('label', {}, 'Recovery key'), k), h('div', { class: 'f' }, h('label', {}, 'New password'), pwField(p1)), m.el, e,
-    h('div', { class: 'note' }, RK_WORDS),
-    h('div', { class: 'btns' }, h('button', { class: 'go', onClick: async () => { const r = await api('recover', k.value, p1.value); if (!r.ok) { e.textContent = r.error; return; }
-      await need(r); showNewKey(r.recoveryKey); } }, 'Open'), h('a', { class: 'lnk', onClick: showUnlock }, 'Back')))));
+  mount(
+    h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'unlock', style: { width: 'min(520px,100%)' } },
+        h('h2', {}, 'Use your recovery key'),
+        h('p', { class: 'sub' }, 'Type the key you saved, then pick a new password.'),
+        h('div', { class: 'f' }, h('label', {}, 'Recovery key'), k),
+        h('div', { class: 'f' }, h('label', {}, 'New password'), pwField(p1)),
+        m.el,
+        e,
+        h('div', { class: 'note' }, RK_WORDS),
+        h(
+          'div',
+          { class: 'btns' },
+          h(
+            'button',
+            {
+              class: 'go',
+              onClick: async () => {
+                const r = await api('recover', k.value, p1.value);
+                if (!r.ok) {
+                  e.textContent = r.error;
+                  return;
+                }
+                await need(r);
+                showNewKey(r.recoveryKey);
+              },
+            },
+            'Open'
+          ),
+          h('a', { class: 'lnk', onClick: showUnlock }, 'Back')
+        )
+      )
+    )
+  );
 }
 function showNewKey(rk) {
-  mount(h('div', { class: 'center' }, h('div', { class: 'unlock', style: { width: 'min(520px,100%)' } }, h('h2', {}, 'Here is your new key'), h('p', { class: 'sub' }, 'Your old key no longer works. Save this one.'),
-    h('div', { class: 'rk' }, rk), h('div', { class: 'btns', style: { marginTop: 0 } }, h('button', { class: 'ob2', onClick: () => copyText(rk) }, 'Copy'), h('button', { class: 'ob2', onClick: () => printKey(rk) }, 'Print')),
-    h('div', { class: 'btns' }, h('button', { class: 'go', onClick: start }, 'I saved it')))));
+  mount(
+    h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'unlock', style: { width: 'min(520px,100%)' } },
+        h('h2', {}, 'Here is your new key'),
+        h('p', { class: 'sub' }, 'Your old key no longer works. Save this one.'),
+        h('div', { class: 'rk' }, rk),
+        h(
+          'div',
+          { class: 'btns', style: { marginTop: 0 } },
+          h('button', { class: 'ob2', onClick: () => copyText(rk) }, 'Copy'),
+          h('button', { class: 'ob2', onClick: () => printKey(rk) }, 'Print')
+        ),
+        h('div', { class: 'btns' }, h('button', { class: 'go', onClick: start }, 'I saved it'))
+      )
+    )
+  );
 }
