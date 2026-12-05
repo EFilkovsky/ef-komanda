@@ -8,6 +8,13 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 3
+    # Electron stays on version 45 for now, and only gets the updates within it. Version 46
+    # takes away three safeStorage calls that main.js uses for "remember me on this PC" and
+    # for the saved mail password, and the app does not start without them. Take this rule
+    # out once main.js uses the calls that replace them.
+    ignore:
+      - dependency-name: electron
+        update-types: ['version-update:semver-major']
     groups:
       app:
         patterns: ['*']
