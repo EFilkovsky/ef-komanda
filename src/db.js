@@ -120,6 +120,11 @@ CREATE TABLE IF NOT EXISTS job_map(dept TEXT, position TEXT, imdb TEXT, PRIMARY 
 CREATE TABLE IF NOT EXISTS not_same(a TEXT, b TEXT, PRIMARY KEY(a,b));
 CREATE TABLE IF NOT EXISTS name_answers(name TEXT PRIMARY KEY, production_id TEXT);
 CREATE TABLE IF NOT EXISTS callsheets(production_id TEXT NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL, updated TEXT, PRIMARY KEY(production_id,date));
+-- Phone numbers and emails a card no longer shows: the one a merge did not keep, or what an
+-- import could not read as a phone number or an email. Kept so that they can be found again.
+CREATE TABLE IF NOT EXISTS contact_archive(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL, kind TEXT NOT NULL, value TEXT NOT NULL, note TEXT DEFAULT '', created TEXT);
+CREATE INDEX IF NOT EXISTS ca_p ON contact_archive(person_id);
 -- Bumped by a trigger whenever anything in the book changes, so backups can tell
 -- "nothing happened" from "something happened" without comparing the whole book.
 CREATE TABLE IF NOT EXISTS book_rev(id INTEGER PRIMARY KEY CHECK(id=1), n INTEGER NOT NULL DEFAULT 0);
@@ -202,6 +207,7 @@ const REV_TABLES = [
   'not_same',
   'name_answers',
   'callsheets',
+  'contact_archive',
   'priv',
 ];
 // meta holds settings AND bookkeeping. These keys are written by the app itself, not by the user,

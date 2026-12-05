@@ -153,7 +153,8 @@ async function importFlow(after, given) {
             onClick: async () => {
               const res = await api(
                 'importApply',
-                rows.map((x, i) => ({ ...x, action: sels[i].value }))
+                rows.map((x, i) => ({ ...x, action: sels[i].value })),
+                { file: r.file }
               );
               if (!(await need(res))) return;
               close();

@@ -146,7 +146,7 @@ function snapshot(label) {
 let lastSmall = 0;
 // A small change gets a copy only if the book is small: one person saved, shoot days taken off,
 // one pay rate. A single person save not when it is part of a rush of saves either.
-const SMALL = new Set(['personSave', 'daysRemoveMany', 'historyUpdate']);
+const SMALL = new Set(['personSave', 'daysRemoveMany', 'historyUpdate', 'contactArchiveUse', 'contactArchiveDrop']);
 function worthCopy(name) {
   if (!SMALL.has(name)) return true;
   let big = false;

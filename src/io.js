@@ -1,5 +1,6 @@
 // Import, export, duplicates and merge.
 const fs = require('fs');
+const path = require('path');
 const D = require('./data');
 const core = require('./core');
 const N = require('./names');
@@ -324,7 +325,9 @@ function tidyCase(r) {
   return out;
 }
 
-function importApply(rows) {
+// o.file: the file the rows came from. It is named beside whatever a merge does not keep.
+function importApply(rows, o = {}) {
+  const src = o.file ? path.basename(String(o.file)) : 'a file';
   let added = 0,
     merged = 0,
     skipped = 0;
@@ -339,7 +342,7 @@ function importApply(rows) {
       const extra = { street: r.street || '', city: r.city || '', state: r.state || '', zip: r.zip || '' };
       const has = extra.street || extra.city || extra.state || extra.zip;
       if (r.action === 'merge' && r.match) {
-        mergeInto(r.match.id, r, jobs, extra);
+        mergeInto(r.match.id, r, jobs, extra, src);
         merged++;
       } else {
         const res = D.personSave({
@@ -358,7 +361,7 @@ function importApply(rows) {
   });
   return { ok: true, added, merged, skipped };
 }
-function mergeInto(id, r, jobs, extra) {
+function mergeInto(id, r, jobs, extra, src) {
   const cur = D.personGet(id);
   const patch = {
     id,
@@ -380,9 +383,25 @@ function mergeInto(id, r, jobs, extra) {
       state: ex.state || extra.state,
       zip: ex.zip || extra.zip,
     };
+    // The card keeps its own address. The file's, when it is another one, goes into the
+    // private notes, so that it is not lost either.
+    const differs = ['street', 'city', 'state', 'zip'].some(
+      (k) => ex[k] && extra[k] && String(ex[k]).trim().toLowerCase() !== String(extra[k]).trim().toLowerCase()
+    );
+    const line = [extra.street, extra.city, [extra.state, extra.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    if (differs) pf.notes = addNoteLine(pf.notes, `Another address, from the import of ${src}: ${line}`);
     patch.profile = pf;
   }
   D.personSave(patch);
+  // The card keeps its own phone and email. The file's, when they are others, go to its archive.
+  D.archiveAdd(id, 'phone', r.phone, 'From the import of ' + src);
+  D.archiveAdd(id, 'email', r.email, 'From the import of ' + src);
+}
+// A line added to the private notes once: the same import twice does not write it twice.
+function addNoteLine(notes, line) {
+  const t = String(notes || '');
+  if (t.split('\n').some((l) => l.trim() === line)) return t;
+  return t.trim() ? t.replace(/\s+$/, '') + '\n' + line : line;
 }
 
 // ---- export ----
@@ -542,6 +561,13 @@ function merge(keepId, dropId, pick = {}) {
       jobs: jobs.map(({ _from, ...j }) => j),
     };
     D.personSave(patch);
+    // The phone and email the card does not keep, of either card, go to its archive, and the
+    // other card's archive comes along.
+    for (const k of ['phone', 'email']) {
+      D.archiveAdd(keepId, k, drop[k], `From ${drop.name}'s other card, merged into this one`);
+      D.archiveAdd(keepId, k, keep[k], `Was this card's ${k} before the merge with ${drop.name}'s other card`);
+    }
+    D.archiveMove(dropId, keepId);
     const after = D.personGet(keepId).jobs;
     for (const j of jobs)
       if (j._from) {

@@ -174,7 +174,75 @@ function personGet(id) {
   p.profile = state.dk ? core.getProfile(id) || {} : null;
   if (!p.credit_name && p.profile && (p.profile.credit || {}).name) p.credit_name = p.profile.credit.name;
   p.history = historyOfPerson(id);
+  p.archive = archiveOf(id);
   return p;
+}
+
+// ---------- the archive: phone numbers and emails a card does not show ----------
+// A card holds one phone number and one email. What a merge does not keep, and what an import
+// could not read as a phone number or an email, is kept here with where it came from, so that it
+// can be found and used again. Nothing goes in twice, and the card's own number never goes in.
+const ARCHIVE_KINDS = ['phone', 'email'];
+const archiveKey = (kind, v) => {
+  const s = String(v == null ? '' : v).trim();
+  if (kind !== 'phone') return s.toLowerCase();
+  const d = s.replace(/\D/g, '');
+  const t = d.length === 11 && d[0] === '1' ? d.slice(1) : d;
+  return t || s.toLowerCase();
+};
+function archiveAdd(personId, kind, value, note, created) {
+  const v = String(value == null ? '' : value).trim();
+  if (!v || !ARCHIVE_KINDS.includes(kind)) return false;
+  const p = one('SELECT phone, email FROM people WHERE id=?', personId);
+  if (!p) return false;
+  const k = archiveKey(kind, v);
+  if (archiveKey(kind, p[kind]) === k) return false;
+  if (q('SELECT value FROM contact_archive WHERE person_id=? AND kind=?', personId, kind).some((r) => archiveKey(kind, r.value) === k))
+    return false;
+  run(
+    'INSERT INTO contact_archive(id,person_id,kind,value,note,created) VALUES(?,?,?,?,?,?)',
+    uid(),
+    personId,
+    kind,
+    v,
+    String(note || ''),
+    created || new Date().toISOString()
+  );
+  return true;
+}
+// What is on the card now is not shown again: a number typed back onto the card stays in the
+// archive and comes back into view if the card changes again.
+function archiveOf(personId) {
+  const p = one('SELECT phone, email FROM people WHERE id=?', personId) || {};
+  const rows = q('SELECT id, kind, value, note, created FROM contact_archive WHERE person_id=? ORDER BY created, rowid', personId);
+  return rows
+    .filter((r) => archiveKey(r.kind, r.value) !== archiveKey(r.kind, p[r.kind]))
+    .map((r) => ({ ...r, shown: r.kind === 'phone' ? fmtPhone(r.value) : r.value }));
+}
+// A card folded into another brings its archive along.
+function archiveMove(fromId, toId) {
+  for (const r of q('SELECT kind, value, note, created FROM contact_archive WHERE person_id=?', fromId))
+    archiveAdd(toId, r.kind, r.value, r.note, r.created);
+  run('DELETE FROM contact_archive WHERE person_id=?', fromId);
+}
+function archiveDrop(id) {
+  run('DELETE FROM contact_archive WHERE id=?', id);
+  return { ok: true };
+}
+// An archived number becomes the card's, and the card's number before it goes into the archive.
+function archiveUse(id) {
+  let out = /** @type {any} */ ({ ok: false, error: 'That number is no longer in the archive.' });
+  tx(() => {
+    const a = one('SELECT * FROM contact_archive WHERE id=?', id);
+    const p = a && one('SELECT phone, email FROM people WHERE id=?', a.person_id);
+    if (!p || !ARCHIVE_KINDS.includes(a.kind)) return;
+    run('DELETE FROM contact_archive WHERE id=?', id);
+    run(`UPDATE people SET ${a.kind === 'phone' ? 'phone' : 'email'}=?, change_no=change_no+1 WHERE id=?`, a.value, a.person_id);
+    const before = String(p[a.kind] || '').trim();
+    archiveAdd(a.person_id, a.kind, before, `Was this card's ${a.kind}`);
+    out = { ok: true, personId: a.person_id, kind: a.kind, value: a.value, before };
+  });
+  return out;
 }
 
 function photoGet(kind, id) {
@@ -390,6 +458,7 @@ function personDelete(id) {
     run('DELETE FROM history WHERE person_id=?', id);
     run('DELETE FROM jobs WHERE person_id=?', id);
     run('DELETE FROM location_contacts WHERE person_id=?', id);
+    run('DELETE FROM contact_archive WHERE person_id=?', id);
     run('DELETE FROM people WHERE id=?', id);
     core.delPriv(id, 'profile');
     run('DELETE FROM not_same WHERE a=? OR b=?', id, id);
@@ -1272,6 +1341,11 @@ module.exports = {
   personSave,
   personArchive,
   personDelete,
+  archiveAdd,
+  archiveOf,
+  archiveMove,
+  archiveDrop,
+  archiveUse,
   personUsage,
   photoGet,
   photoSet,

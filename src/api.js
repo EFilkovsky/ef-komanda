@@ -77,6 +77,8 @@ function build(ui) {
     personSave: (p, c) => D.personSave(p, c),
     personArchive: (id, on) => D.personArchive(id, on),
     personDelete: (id) => D.personDelete(id),
+    contactArchiveUse: (id) => D.archiveUse(id),
+    contactArchiveDrop: (id) => D.archiveDrop(id),
     personUsage: (id) => D.personUsage(id),
     photoGet: (k, id) => D.photoGet(k, id),
     photoSet: (k, id, u) => D.photoSet(k, id, u),
@@ -357,7 +359,7 @@ function build(ui) {
         return { ok: false, error: friendly };
       }
     },
-    importApply: (rows) => IO.importApply(rows),
+    importApply: (rows, o) => IO.importApply(rows, o),
     // For a file dropped on the window: is it people, locations or projects?
     importKind: (f) => ({ ok: true, kind: CSV.tableKind(need(f)) }),
     csvPick: async (kind, given) => {
@@ -631,6 +633,7 @@ function build(ui) {
           'name_answers',
           'job_map',
           'callsheets',
+          'contact_archive',
         ]) {
           try {
             D.run('DELETE FROM ' + t);
@@ -682,6 +685,8 @@ function build(ui) {
     // small changes, undone with Ctrl+Z and no message, as a saved person is
     daysRemoveMany: 'that change',
     historyUpdate: 'that change',
+    contactArchiveUse: 'that change',
+    contactArchiveDrop: 'that change',
   };
   for (const n of Object.keys(api)) {
     const f = api[n];

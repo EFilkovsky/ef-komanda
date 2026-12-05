@@ -1576,6 +1576,46 @@ async function pagePerson(id) {
       ? h('div', { class: 'glance' }, ...rows)
       : h('div', { class: 'hint' }, 'No jobs yet. Add one on the Jobs and pay tab.');
   }
+  // The phone numbers and emails this card does not show: what a merge did not keep, or what an
+  // import could not read as one. They can be copied, made the card's own, or taken out.
+  async function useArchived(a) {
+    if (K.guard && K.guard.dirty()) return toast('Save your changes first, then use the number from the archive.');
+    const r = await api('contactArchiveUse', a.id);
+    if (!(await need(r))) return;
+    K.guard = null;
+    toast(`${a.shown} is now the ${a.kind}.${r.before ? ' The one before it is in the archive.' : ''}`, 6000);
+    go('person', id);
+  }
+  async function dropArchived(a) {
+    const r = await api('contactArchiveDrop', a.id);
+    if (!(await need(r))) return;
+    p.archive = p.archive.filter((x) => x.id !== a.id);
+    draw();
+    toast('Taken out of the archive.', 6000, { label: 'Undo', run: doUndo });
+  }
+  const archiveBox = () =>
+    !isNew && (p.archive || []).length
+      ? h(
+          'div',
+          { class: 'f archive' },
+          h('label', {}, 'Archived phone numbers and emails'),
+          ...p.archive.map((a) =>
+            h(
+              'div',
+              { class: 'pl' },
+              h(
+                'div',
+                { class: 't' },
+                h('b', {}, a.shown),
+                h('span', { class: 'p' }, [a.note, fdate(a.created)].filter(Boolean).join(' · '))
+              ),
+              h('a', { onClick: () => copyText(a.value) }, 'Copy'),
+              h('a', { onClick: () => useArchived(a) }, a.kind === 'phone' ? 'Use as the phone' : 'Use as the email'),
+              iconBtn('trash', 'Take it out of the archive', () => dropArchived(a))
+            )
+          )
+        )
+      : null;
   function contact() {
     const jobChips = jobs
       .filter((j) => j.position || j.dept)
@@ -1612,6 +1652,7 @@ async function pagePerson(id) {
         F('Email', p, 'email', { ph: 'name@site.com', kind: 'email' }),
         F('Name for credits', p, 'credit', { ph: 'Only if different', help: '(not private)', caps: 'name' })
       ),
+      archiveBox(),
       p.unlocked
         ? h(
             'div',
