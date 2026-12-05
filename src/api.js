@@ -14,6 +14,12 @@ const DB = require('./db');
 const BK = require('./book');
 const { safeName } = require('./names');
 const { state } = core;
+// Today, by the clock on this PC. toISOString() gives the date in UTC, which is tomorrow's
+// from early evening onwards in the Americas.
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 function build(ui) {
   // Files the screens may name: only ones this process handed out itself - a dialog answer, a
@@ -298,7 +304,7 @@ function build(ui) {
       }),
     backupSaveCopy: async () => {
       const f = await ui.saveFile({
-        defaultPath: `Komanda_Backup_${new Date().toISOString().slice(0, 10)}.komanda`,
+        defaultPath: `Komanda_Backup_${today()}.komanda`,
         filters: [{ name: 'EF Komanda backup', extensions: ['komanda'] }],
       });
       if (!f) return { ok: false, cancelled: true };
@@ -514,7 +520,7 @@ function build(ui) {
       const base = await ui.pickFolder();
       if (!base) return { ok: false, cancelled: true };
       try {
-        const dir = require('path').join(base, 'EF Komanda ' + new Date().toISOString().slice(0, 10));
+        const dir = require('path').join(base, 'EF Komanda ' + today());
         fs.mkdirSync(dir, { recursive: true });
         const P = (n) => require('path').join(dir, n);
         let files = 0;
