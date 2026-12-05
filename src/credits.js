@@ -427,7 +427,8 @@ function fcpxml(prodId, o) {
     return fps === 23.976 ? `${f * 1001}/24000s` : fps === 29.97 ? `${f * 1001}/30000s` : `${f}/${fps}s`;
   };
   const L = flat(prodId);
-  const secs = Math.max(10, L.length * 0.9);
+  // As long as the roll runs on screen, when the screen says how long that is.
+  const secs = Number(o.secs) > 0 ? Number(o.secs) : Math.max(10, L.length * 0.9);
   const text = L.map((l) => lineText(l)).join('\n');
   const look = o.look || {};
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n<fcpxml version="1.9">\n <resources>\n  <format id="r1" name="FFVideoFormat${h}p${fps}" frameDuration="${fd}" width="${w}" height="${h}"/>\n  <effect id="r2" name="Basic Title" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti"/>\n </resources>\n <library>\n  <event name="${xe(proj.name)}">\n   <project name="${xe(proj.name)} end credits">\n    <sequence format="r1" duration="${dur(secs)}" tcStart="0s" tcFormat="NDF">\n     <spine>\n      <title ref="r2" name="End credits" offset="0s" duration="${dur(secs)}" start="3600s">\n       <text><text-style ref="ts1">${xe(text)}</text-style></text>\n       <text-style-def id="ts1"><text-style font="${xe(look.font || 'Helvetica')}" fontSize="${Math.round((look.names || 30) * 1.4)}" fontColor="1 1 1 1" alignment="center"/></text-style-def>\n      </title>\n     </spine>\n    </sequence>\n   </project>\n  </event>\n </library>\n</fcpxml>\n`;
@@ -436,13 +437,13 @@ function otio(prodId, o) {
   const proj = D.projectGet(prodId);
   const fps = Number(o.fps) || 24;
   const L = flat(prodId).filter((l) => l.k !== 'gap');
-  const per = 1;
+  const per = Number(o.secs) > 0 && L.length ? Number(o.secs) / L.length : 1;
   const clips = L.map((l) => ({
     OTIO_SCHEMA: 'Clip.2',
     name: lineText(l).slice(0, 60),
     source_range: {
       OTIO_SCHEMA: 'TimeRange.1',
-      duration: { OTIO_SCHEMA: 'RationalTime.1', rate: fps, value: Math.round(fps * per) },
+      duration: { OTIO_SCHEMA: 'RationalTime.1', rate: fps, value: Math.max(1, Math.round(fps * per)) },
       start_time: { OTIO_SCHEMA: 'RationalTime.1', rate: fps, value: 0 },
     },
     media_reference: {

@@ -809,6 +809,7 @@ async function pageMakeCredits() {
               class: 'go',
               onClick: async () => {
                 o.look = S.look;
+                o.secs = Math.round(secsTotal());
                 const r = await api('creditsEditor', proj.id, o);
                 if (r.ok) {
                   toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + '.');
