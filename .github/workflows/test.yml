@@ -32,9 +32,6 @@ jobs:
           npm run test:ui
       - name: App start-up test
         if: runner.os == 'Windows'
-        # New on GitHub's Windows machine: a failure here is shown but does not fail the run
-        # until this step has been green once. Then delete the next line.
-        continue-on-error: true
         run: npm run test:app
       - run: npm run typecheck
         continue-on-error: true # advisory while // @ts-check is still being added file by file
@@ -45,9 +42,6 @@ jobs:
   # app needs inside the package, and does the packaged app start?
   package:
     runs-on: windows-latest
-    # New: a failure here is shown but does not fail the run until this job has been green
-    # once. Then delete the next line.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
