@@ -83,11 +83,16 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
             'button',
             {
               class: (a.cls || 'ob2') + ' sm',
-              onClick: () =>
-                a.run(selIds(), () => {
-                  sel.clear();
-                  sync();
-                }),
+              // the button goes along, so that a menu can open under it
+              onClick: (e) =>
+                a.run(
+                  selIds(),
+                  () => {
+                    sel.clear();
+                    sync();
+                  },
+                  e.currentTarget
+                ),
             },
             typeof a.label === 'function' ? a.label() : a.label
           )
@@ -799,14 +804,14 @@ function bulkFor(kind, call, isArch, reload) {
     actions: [
       {
         label: 'Export',
-        run: (ids) => {
+        run: (ids, done, btn) => {
           const it = [
             ['csv', 'CSV'],
             ['xlsx', 'Excel sheet'],
             ['pdf', 'PDF'],
             ['print', 'Print'],
           ].map(([f, t]) => ({ label: `Export ticked as ${t}`, run: () => exportAs(kind, f, ids) }));
-          menu(document.querySelector('.bulkbar'), it);
+          menu(btn || document.querySelector('.bulkbar'), it);
         },
       },
       {
@@ -976,7 +981,7 @@ async function pagePeople(listArg) {
       },
       {
         label: 'Export',
-        run: (ids) => {
+        run: (ids, done, btn) => {
           const it = [
             ['csv', 'CSV'],
             ['xlsx', 'Excel sheet'],
@@ -984,7 +989,7 @@ async function pagePeople(listArg) {
             ['vcard', 'Contact cards (.vcf)'],
             ['print', 'Print'],
           ].map(([f, t]) => ({ label: `Export ticked as ${t}`, run: () => exportAs('people', f, ids) }));
-          menu(document.querySelector('.bulkbar'), it);
+          menu(btn || document.querySelector('.bulkbar'), it);
         },
       },
       {

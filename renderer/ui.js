@@ -456,6 +456,20 @@ function menu(anchor, items) {
       )
     );
   document.body.append(m);
+  // The whole menu stays on screen: one opened low in the window goes above its button.
+  const box = m.getBoundingClientRect();
+  if (box.bottom > innerHeight - 4) m.style.top = Math.max(4, r.top - box.height - 4) + 'px';
+  if (box.right > innerWidth - 4) m.style.left = Math.max(4, innerWidth - box.width - 4) + 'px';
+  // Escape closes it, as it closes every other box.
+  const esc = (e) => {
+    if (!m.isConnected) return document.removeEventListener('keydown', esc, true);
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    e.preventDefault();
+    m.remove();
+    document.removeEventListener('keydown', esc, true);
+  };
+  document.addEventListener('keydown', esc, true);
   setTimeout(
     () =>
       document.addEventListener('mousedown', function f(e) {
