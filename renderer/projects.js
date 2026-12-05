@@ -141,9 +141,11 @@ async function pageProject(id, tab0) {
       return out;
     };
     const apply = async (dates, mode) => {
-      for (const d of dates) {
-        if (mode === 'add') await api('dayAdd', id, d);
-        else if (byDate[d]) await api('dayRemove', byDate[d].id);
+      if (mode === 'add') for (const d of dates) await api('dayAdd', id, d);
+      else {
+        // taken off in one go, so that one Ctrl+Z brings them all back
+        const gone = dates.filter((d) => byDate[d]).map((d) => byDate[d].id);
+        if (gone.length) await api('daysRemoveMany', gone);
       }
       P = await api('projectGet', id);
       draw();
@@ -259,7 +261,7 @@ async function pageProject(id, tab0) {
               class: 'x',
               title: 'Remove day',
               onClick: async () => {
-                await api('dayRemove', d.id);
+                await api('daysRemoveMany', [d.id]);
                 P = await api('projectGet', id);
                 draw();
               },

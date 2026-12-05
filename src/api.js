@@ -478,6 +478,12 @@ function build(ui) {
         for (const d of dates) D.dayAdd(pid, d, 'Typed');
         return { ok: true, count: dates.length };
       }),
+    // Shoot days taken off, one or several, as one change: one Ctrl+Z brings them all back.
+    daysRemoveMany: (ids) =>
+      D.tx(() => {
+        for (const id of ids) D.dayRemove(id);
+        return { ok: true, count: ids.length };
+      }),
     projectIcs: async (id) => {
       const P = D.projectGet(id);
       if (!P.dayRows.length) return { ok: false, error: 'Add shoot days first.' };
@@ -673,6 +679,9 @@ function build(ui) {
     importApply: 'the import',
     csvApply: 'the import',
     listRetag: 'the rename',
+    // small changes, undone with Ctrl+Z and no message, as a saved person is
+    daysRemoveMany: 'that change',
+    historyUpdate: 'that change',
   };
   for (const n of Object.keys(api)) {
     const f = api[n];

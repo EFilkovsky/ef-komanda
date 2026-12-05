@@ -17,7 +17,7 @@ const UNDO_LOUD = new Set([
   'csvApply',
   'listRetag',
 ]);
-const UNDO_QUIET = new Set(['personSave', 'personArchive']);
+const UNDO_QUIET = new Set(['personSave', 'personArchive', 'daysRemoveMany', 'historyUpdate']);
 async function doUndo() {
   const r = await window.komanda.call('undoDo');
   K.undo = null;

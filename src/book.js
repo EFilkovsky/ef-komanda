@@ -144,15 +144,18 @@ function snapshot(label) {
   return f;
 }
 let lastSmall = 0;
-// A single person save only gets a copy if the book is small and it is not part of a rush of saves.
+// A small change gets a copy only if the book is small: one person saved, shoot days taken off,
+// one pay rate. A single person save not when it is part of a rush of saves either.
+const SMALL = new Set(['personSave', 'daysRemoveMany', 'historyUpdate']);
 function worthCopy(name) {
-  if (name !== 'personSave') return true;
+  if (!SMALL.has(name)) return true;
   let big = false;
   try {
     big = fs.statSync(state.file).size > 30 * 1024 * 1024;
   } catch {
     /* ignore */
   }
+  if (name !== 'personSave') return !big;
   const now = Date.now();
   const rush = now - lastSmall < 3000;
   lastSmall = now;
