@@ -296,28 +296,70 @@ async function pageMakeCredits() {
     const out = [];
     let y = 0;
     const two = S.layout === 'two';
+    // Every line stays inside the frame, with a strip at each side kept clear. Lines used to be
+    // drawn at full size whatever their length, so a long title lost its first and last words.
+    const edge = Math.round(W * 0.05);
+    const spaced = (sp) => {
+      try {
+        ctx.letterSpacing = sp ? '4px' : '0px';
+      } catch {
+        /* not supported here */
+      }
+    };
+    // The font for one piece of text: its own size, or smaller when it is wider than its room.
+    const fitted = (weight, size, text, room, sp) => {
+      let px = size;
+      for (let i = 0; i < 3; i++) {
+        ctx.font = `${weight} ${px}px ${ff}`;
+        spaced(sp);
+        const w = ctx.measureText(text).width;
+        if (w <= room) break;
+        px = Math.max(1, Math.floor(((px * room) / w) * 10) / 10);
+      }
+      return `${weight} ${px}px ${ff}`;
+    };
+    // A centred line. One that is too wide goes onto as many lines as it needs, broken between
+    // words; a single word that is still too wide is drawn smaller. Says how many lines it took.
+    const centred = (weight, size, text, more = {}) => {
+      const room = W - 2 * edge;
+      ctx.font = `${weight} ${size}px ${ff}`;
+      spaced(more.sp);
+      const rows = [];
+      let cur = '';
+      for (const word of String(text).split(/\s+/).filter(Boolean)) {
+        const next = cur ? cur + ' ' + word : word;
+        if (cur && ctx.measureText(next).width > room) {
+          rows.push(cur);
+          cur = word;
+        } else cur = next;
+      }
+      rows.push(cur);
+      rows.forEach((t, i) => out.push({ f: fitted(weight, size, t, room, more.sp), c: 'c', t, y: y + size + i * size * 1.15, ...more }));
+      return rows.length;
+    };
     for (const l of lines) {
       if (l.k === 'title') {
-        out.push({ f: `700 ${L.title}px ${ff}`, c: 'c', t: l.t, y: y + L.title });
-        y += L.title * 1.5 + L.gap;
+        const n = centred(700, L.title, l.t);
+        y += (n - 1) * L.title * 1.15 + L.title * 1.5 + L.gap;
       } else if (l.k === 'head') {
-        out.push({ f: `600 ${L.heads}px ${ff}`, c: 'c', t: l.t.toUpperCase(), y: y + L.heads, dim: true, sp: true });
-        y += L.heads * 1.6 + L.gap;
+        const n = centred(600, L.heads, l.t.toUpperCase(), { dim: true, sp: true });
+        y += (n - 1) * L.heads * 1.15 + L.heads * 1.6 + L.gap;
       } else if (l.k === 'gap') y += L.gap * 2.5;
       else if (l.k === 'line') {
-        out.push({ f: `400 ${L.names}px ${ff}`, c: 'c', t: l.t, y: y + L.names });
-        y += L.names * 1.3 + L.gap * 0.4;
+        const n = centred(400, L.names, l.t);
+        y += (n - 1) * L.names * 1.15 + L.names * 1.3 + L.gap * 0.4;
       } else if (two) {
-        out.push({ f: `400 ${L.names * 0.7}px ${ff}`, c: 'r', t: l.role, y: y + L.names, dim: true });
-        out.push({ f: `500 ${L.names}px ${ff}`, c: 'l', t: l.name, y: y + L.names });
+        const half = W / 2 - 20 - edge; // the room on each side of the middle
+        out.push({ f: fitted(400, L.names * 0.7, l.role || '', half), c: 'r', t: l.role, y: y + L.names, dim: true });
+        out.push({ f: fitted(500, L.names, l.name || '', half), c: 'l', t: l.name, y: y + L.names });
         y += L.names * 1.3 + L.gap * 0.4;
       } else {
         if (l.role) {
-          out.push({ f: `400 ${L.names * 0.6}px ${ff}`, c: 'c', t: l.role, y: y + L.names * 0.6, dim: true });
-          y += L.names * 0.75;
+          const n = centred(400, L.names * 0.6, l.role, { dim: true });
+          y += (n - 1) * L.names * 0.6 * 1.15 + L.names * 0.75;
         }
-        out.push({ f: `500 ${L.names}px ${ff}`, c: 'c', t: l.name, y: y + L.names });
-        y += L.names * 1.25 + L.gap * 0.5;
+        const n = centred(500, L.names, l.name);
+        y += (n - 1) * L.names * 1.15 + L.names * 1.25 + L.gap * 0.5;
       }
     }
     return { items: out, h: y };
@@ -399,10 +441,13 @@ async function pageMakeCredits() {
       S.playing = false;
       return;
     }
-    const dt = (now - last) / 1000;
+    // Time never runs backwards: the first frame after Play can carry a time a hair earlier than
+    // the click. And the roll stops only at the end it is heading for. At the very start, that
+    // hair used to count as "ran back past the start", so Play after Restart stopped at once.
+    const dt = Math.max(0, (now - last) / 1000);
     last = now;
     S.t += (S.dir * dt * S.speed * 70) / total;
-    if (S.t >= 1 || S.t <= 0) {
+    if (S.dir > 0 ? S.t >= 1 : S.t <= 0) {
       if (S.loop) {
         S.t = S.dir > 0 ? 0 : 1;
       } else {

@@ -3920,8 +3920,9 @@ label {
   flex-direction: column;
   min-height: 0;
 }
-.crleft .shape,
-.crleft canvas {
+/* The picture is not named here any more. It sits in a frame that centres it and has the size
+   the page works out; told to grow, it was stretched sideways in every shape that is not wide. */
+.crleft .shape {
   flex: 1;
   min-height: 0;
 }
