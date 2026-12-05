@@ -295,7 +295,14 @@ const ui = {
       const pr = f.properties || {};
       // A hit with no house number is the street, not the door. Say which, so a pin that is
       // a hundred yards out is not presented as the front of the building.
-      return { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], label: pr.name || t, exact: !!pr.housenumber };
+      // The state goes along so that an answer in the wrong state can be told apart (src/mapsproxy.js).
+      return {
+        lon: f.geometry.coordinates[0],
+        lat: f.geometry.coordinates[1],
+        label: pr.name || t,
+        exact: !!pr.housenumber,
+        state: pr.state || '',
+      };
     } catch {
       return null;
     }

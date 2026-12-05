@@ -172,9 +172,49 @@ async function pick(placeId) {
   }
 }
 
+// Is an answer in the state the address names? Asked for "US-6, Eynon, PA 18403", the service
+// answered with the middle of the whole highway, which is in Nebraska. Google's answer carries
+// the address it found written out ("..., Omaha, NE 68102, USA"); the OpenStreetMap one names
+// the state. With no state at the end of the address, or nothing to compare it with, the
+// answer is taken as it comes.
+const STATE_NAME = Object.fromEntries(Object.entries(require('../renderer/caps').STATE_CODE).map(([name, code]) => [code, name]));
+const stateOf = (address) => {
+  const m = /,\s*([A-Za-z]{2})(?:\s+\d{5}(?:-\d{4})?)?\s*$/.exec(String(address || ''));
+  const st = m ? m[1].toUpperCase() : '';
+  return STATE_NAME[st] ? st : '';
+};
+function inState(address, r) {
+  const st = stateOf(address);
+  if (!st || !r) return true;
+  if (r.source === 'google') {
+    const f = String(r.formatted || '');
+    return !f.trim() || new RegExp(`(?:^|,)\\s*${st}(?:\\s+\\d{5}(?:-\\d{4})?)?\\s*(?:,|$)`).test(f);
+  }
+  const s = String(r.state || '')
+    .trim()
+    .toLowerCase();
+  return !s || s === STATE_NAME[st] || s === st.toLowerCase();
+}
+// The town, state and ZIP on their own: the last two parts of "US-6, Eynon, PA 18403".
+const townOf = (address) =>
+  String(address || '')
+    .split(',')
+    .slice(-2)
+    .join(',')
+    .trim();
+
 async function geocode(address, osmFallback) {
   const a = String(address || '').trim();
   if (!a) return null;
+  const first = await geocodeOnce(a, osmFallback);
+  if (!first || inState(a, first)) return first;
+  // Not in the state the address names. The town is a better answer than a pin somewhere else,
+  // and it is marked approximate so the screen asks for the pin to be checked.
+  const town = townOf(a);
+  const second = town && town !== a ? await geocodeOnce(town, osmFallback) : null;
+  return second && inState(a, second) ? { ...second, exact: false, placeId: '' } : null;
+}
+async function geocodeOnce(a, osmFallback) {
   if (proxyUsable()) {
     try {
       const j = await ask('/v1/geocode', { address: a });
