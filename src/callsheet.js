@@ -122,7 +122,10 @@ function days(pid, known) {
   return P.dayRows.map((r, i) => ({ date: r.date, n: i + 1, made: made.has(r.date) }));
 }
 function copy(pid, from, to) {
-  return save(pid, to, get(pid, from));
+  // The sun and the weather belong to the day they were looked up for. The hospital belongs to
+  // the place, so it goes along.
+  const d = get(pid, from);
+  return save(pid, to, { ...d, auto: { ...(d.auto || {}), sunrise: '', sunset: '', weather: '' } });
 }
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
