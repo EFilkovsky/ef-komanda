@@ -76,9 +76,10 @@ async function pageHome() {
             h(
               'div',
               { class: 'tboxes' },
-              timeBox('Crew call', n.times.crew_call),
-              timeBox('Shooting call', n.times.shoot_call),
-              timeBox('Sunrise / sunset', [n.auto.sunrise, n.auto.sunset].filter(Boolean).join('  ·  ')),
+              // fmtT (callsheet.js) writes a time in the clock chosen in Settings, as the sheet does
+              timeBox('Crew call', fmtT(n.times.crew_call)),
+              timeBox('Shooting call', fmtT(n.times.shoot_call)),
+              timeBox('Sunrise / sunset', [n.auto.sunrise, n.auto.sunset].filter(Boolean).map(fmtT).join('  ·  ')),
               h('div', { class: 'tbox grow' }, h('div', { class: 'hint' }, 'Weather'), h('div', { class: 'tw' }, n.auto.weather || '—'))
             ),
             h(
@@ -146,7 +147,7 @@ async function pageHome() {
               h(
                 'div',
                 { class: 'cr' },
-                h('div', {}, c.call || ''),
+                h('div', {}, fmtT(c.call)),
                 h('div', { class: 'hint' }, c.hasSheet ? 'sheet ready' : 'no sheet yet')
               )
             )
