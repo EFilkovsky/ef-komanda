@@ -301,11 +301,25 @@ async function pageProject(id, tab0) {
         onClick: async () => {
           if (!want.length) return;
           const todo = want.filter((d) => !byDate[d]);
+          // The box is emptied at once, so the next line can be typed while these days are added.
+          const typed = dIn.value;
+          dIn.value = '';
           const r = await api('daysAddMany', id, todo);
-          if (r && r.ok === false) return toast(r.error);
+          if (r && r.ok === false) {
+            dIn.value = typed + dIn.value;
+            return toast(r.error);
+          }
           toast(todo.length ? `Added ${plural(todo.length, 'day')}.` : 'Those days are already there.');
           P = await api('projectGet', id);
-          draw();
+          await draw();
+          // The tab is drawn again, box and all. The cursor goes into the new box, with anything
+          // typed in the meantime, so one line after another can be typed and added with Enter.
+          const again = /** @type {HTMLInputElement} */ (box.querySelector('.dtype input'));
+          if (again) {
+            again.value = dIn.value;
+            again.focus();
+            if (again.value) again.dispatchEvent(new Event('input', { bubbles: true }));
+          }
         },
       },
       'Add'
