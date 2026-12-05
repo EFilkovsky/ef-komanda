@@ -1527,7 +1527,7 @@ function archiveView({ word, listCall, archiveCall, countKey, lv, setAll }) {
     );
   }
   load();
-  return { chips, banner, archived: () => chip === 'archived', reload: load };
+  return { chips, banner, archived: () => chip === 'archived', count: () => n, reload: load };
 }
 
 // Each page says what belongs in the top bar. go() clears it first, so a page that says

@@ -1058,7 +1058,14 @@ async function pagePeople(listArg) {
       },
     },
     empty: () => {
-      if (!all.length) return 'No people yet. Add one, or bring in a file with Import / Export.';
+      // "No people yet" only when there are none: not in the Archived view with nobody archived, and
+      // not when everyone is archived.
+      if (!all.length)
+        return chip === 'archived'
+          ? 'Press "Everyone" to see your people.'
+          : nArch
+            ? 'Everyone is archived. Press "Archived" to see them.'
+            : 'No people yet. Add one, or bring in a file with Import / Export.';
       const dm = didYouMean(q, all);
       return h(
         'div',
@@ -1308,14 +1315,18 @@ async function pagePeople(listArg) {
   };
   const pubStats = () => {
     const mine = all.filter(inList);
-    const t = [[mine.length, list === 'people' && mine.length === 1 ? 'person' : LIST_TITLE[list].toLowerCase()]];
-    if (list === 'people') t.push([mine.filter((p) => p.isCrew).length, 'crew'], [mine.filter((p) => p.isCast).length, 'cast']);
+    // In the Archived view the count is of the archived, and says so: "0 people" there looked like
+    // an empty book.
+    const arch = chip === 'archived';
+    const t = [[mine.length, arch ? 'archived' : list === 'people' && mine.length === 1 ? 'person' : LIST_TITLE[list].toLowerCase()]];
+    if (list === 'people' && (mine.length || !arch))
+      t.push([mine.filter((p) => p.isCrew).length, 'crew'], [mine.filter((p) => p.isCast).length, 'cast']);
     const starred = mine.filter((p) => stars.has(p.id)).length;
     const nophone = mine.filter((p) => !String(p.phone || '').trim()).length;
     // A zero is not news. Only the headline count is shown whatever it says.
     if (starred) t.push([starred, 'starred']);
     if (nophone) t.push([nophone, 'with no phone']);
-    if (nArch) t.push([nArch, 'archived']);
+    if (nArch && !arch) t.push([nArch, 'archived']);
     topStats(t);
   };
   const page = h(

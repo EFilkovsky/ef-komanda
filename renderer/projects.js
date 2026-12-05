@@ -17,6 +17,18 @@ async function pageProjects() {
     'projects'
   );
   const rows = () => looseSearch(all, q).rows;
+  let av = null; // the Active / Archived switch, made further down
+  // What the list says when it shows nothing, by why: a search that finds nothing, the Archived view
+  // with nothing in it, every project archived, or none at all. It used to say "No projects yet" for
+  // each of them.
+  const noneText = () =>
+    all.length
+      ? 'No project matches.'
+      : av && av.archived()
+        ? 'Press "Active" to see your projects.'
+        : av && av.count()
+          ? 'All your projects are archived. Press "Archived" to see them.'
+          : 'No projects yet. Add your first one.';
   const bf = bulkFor(
     'projects',
     'projectsBulk',
@@ -30,7 +42,7 @@ async function pageProjects() {
     defs: ['name', 'type', 'year', 'days', 'people', 'places'],
     rows,
     bulk: bf,
-    empty: 'No projects yet. Add your first one.',
+    empty: () => noneText(),
     onDetails: (p) => go('project', p.id),
   });
   const clear = clearBtn(
@@ -52,7 +64,7 @@ async function pageProjects() {
       clear.sync();
     })
   );
-  const av = archiveView({
+  av = archiveView({
     word: 'projects',
     listCall: 'projectsAll',
     archiveCall: 'projectArchive',
@@ -69,7 +81,7 @@ async function pageProjects() {
     const today = isoDate(new Date()); // the local date; isoDate is in extras2.js
     const ahead = all.reduce((a, p) => a + (p.dates || []).filter((d) => d >= today).length, 0);
     topStats([
-      [all.length, all.length === 1 ? 'project' : 'projects'],
+      [all.length, av && av.archived() ? 'archived' : all.length === 1 ? 'project' : 'projects'],
       [days, days === 1 ? 'shoot day' : 'shoot days'],
       ...(ahead ? [[ahead, 'still to shoot']] : []),
     ]);

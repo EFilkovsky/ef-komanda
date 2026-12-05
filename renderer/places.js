@@ -19,6 +19,18 @@ async function pagePlaces() {
     'places'
   );
   const rows = () => looseSearch(all, q).rows;
+  let av = null; // the Active / Archived switch, made further down
+  // What the list says when it shows nothing, by why: a search that finds nothing, the Archived view
+  // with nothing in it, every location archived, or none at all. It used to say "No locations yet"
+  // for each of them.
+  const noneText = () =>
+    all.length
+      ? 'No location matches.'
+      : av && av.archived()
+        ? 'Press "Active" to see your locations.'
+        : av && av.count()
+          ? 'All your locations are archived. Press "Archived" to see them.'
+          : 'No locations yet. Add the first one.';
   const addrOf = (l) => [l.address, l.city, [l.state, l.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 
   // The map is part of the page, not something to press a button for. Addresses are looked
@@ -47,7 +59,7 @@ async function pagePlaces() {
   const drawDetail = () => {
     const l = all.find((x) => x.id === cur);
     if (!l) {
-      detail.replaceChildren(h('div', { class: 'hint' }, rows().length ? 'Pick a location to see it on the map.' : 'No locations yet.'));
+      detail.replaceChildren(h('div', { class: 'hint' }, rows().length ? 'Pick a location to see it on the map.' : noneText()));
       return;
     }
     const g = geo[key(l)];
@@ -156,7 +168,8 @@ async function pagePlaces() {
       const g = addrOf(l) ? geo[key(l)] : null;
       return g && g.lat != null;
     }).length;
-    topStats([[all.length, all.length === 1 ? 'location' : 'locations'], ...(pinned ? [[pinned, 'on the map']] : [])]);
+    const word = av && av.archived() ? 'archived' : all.length === 1 ? 'location' : 'locations';
+    topStats([[all.length, word], ...(pinned ? [[pinned, 'on the map']] : [])]);
   };
   const refreshMap = () => {
     pubStats();
@@ -229,7 +242,7 @@ async function pagePlaces() {
     defs: ['type', 'name', 'address', 'city', 'state', 'contact', 'lastUsed'],
     rows,
     bulk: bf,
-    empty: 'No locations yet. Add the first one.',
+    empty: () => noneText(),
     onDetails: (l) => go('place', l.id),
     onRow: (l) => {
       cur = l.id;
@@ -255,7 +268,7 @@ async function pagePlaces() {
       clear.sync();
     })
   );
-  const av = archiveView({
+  av = archiveView({
     word: 'locations',
     listCall: 'locationsAll',
     archiveCall: 'locationArchive',
