@@ -56,6 +56,7 @@ async function pageProjects() {
     setAll: (x) => {
       all = x;
       lv.redraw();
+      pub(); // the top line follows the list: it was worked out once and went stale after Restore
     },
   });
   const pub = () => {

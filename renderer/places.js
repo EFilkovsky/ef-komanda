@@ -146,7 +146,17 @@ async function pagePlaces() {
   // Atlantic - on a book whose addresses had never been looked up, and stayed there while
   // the pins quietly arrived off screen.
   let moved = false;
+  // The top line: how many locations, and how many of them have a pin. It counted every address
+  // ever looked up, which outlives the book: an empty book read "0 locations | 41 on the map".
+  const pubStats = () => {
+    const pinned = all.filter((l) => {
+      const g = addrOf(l) ? geo[key(l)] : null;
+      return g && g.lat != null;
+    }).length;
+    topStats([[all.length, all.length === 1 ? 'location' : 'locations'], ...(pinned ? [[pinned, 'on the map']] : [])]);
+  };
   const refreshMap = () => {
+    pubStats();
     if (!mapEl) return drawDetail();
     mapEl.setPins(pinsFor());
     if (!moved) mapEl.fitAll();
@@ -274,8 +284,7 @@ async function pagePlaces() {
     if (!moved) mapEl.fitAll();
   }, 60);
 
-  const withGeo = () => Object.values(geo).filter(Boolean).length;
-  topStats([[all.length, 'locations'], ...(withGeo() ? [[withGeo(), 'on the map']] : [])]);
+  pubStats();
 
   const page = h(
     'div',

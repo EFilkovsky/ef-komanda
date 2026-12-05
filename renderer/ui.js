@@ -28,6 +28,7 @@ async function doUndo() {
     K.redo = { run: doRedo, at: Date.now() };
     toast('Undone. You can put ' + u.label + ' back.', 9000, { label: 'Redo', run: doRedo });
   } else toast('Undone.');
+  navCountsNow();
   go(K.page, K.param);
 }
 async function doRedo() {
@@ -39,6 +40,7 @@ async function doRedo() {
     K.undo = { run: doUndo, at: Date.now() };
     toast('Put back. You can undo ' + u.label + ' again.', 9000, { label: 'Undo', run: doUndo });
   } else toast('Put back.');
+  navCountsNow();
   go(K.page, K.param);
 }
 const api = async (name, ...a) => {
@@ -53,6 +55,7 @@ const api = async (name, ...a) => {
     }
   }
   if ((UNDO_LOUD.has(name) || UNDO_QUIET.has(name)) && !(r && r.ok === false)) {
+    navCountsNow(); // the People, Crew and Cast counts in the side bar
     const u = await window.komanda.call('undoInfo');
     K.redo = null;
     if (u && u.ok) {
@@ -1244,8 +1247,8 @@ async function csvImport(kind, after, given) {
   if (!r.total) return toast(`That file has no ${word} in it.`);
   if (
     !(await confirmBox(
-      `Bring in ${r.total} ${word}?`,
-      `${r.total - r.same} are new. ${r.same} already ${r.same === 1 ? 'exists' : 'exist'} and will be skipped.` +
+      `Bring in ${r.total} ${r.total === 1 ? word.slice(0, -1) : word}?`,
+      `${r.total - r.same} ${r.total - r.same === 1 ? 'is' : 'are'} new. ${r.same} already ${r.same === 1 ? 'exists' : 'exist'} and will be skipped.` +
         (r.badDates ? ` ${plural(r.badDates, 'date')} could not be read and will be left out. Dates work as 2026-10-09 or 10/9/2026.` : ''),
       'Import',
       'Cancel'
@@ -1258,12 +1261,12 @@ async function csvImport(kind, after, given) {
   after && after();
 }
 async function exportAs(kind, fmt, ids) {
-  const word = { people: 'people', locations: 'locations', projects: 'projects' }[kind];
+  const word = { people: ['person', 'people'], locations: ['location', 'locations'], projects: ['project', 'projects'] }[kind];
   const r = await api('exportFile', kind, fmt, ids && ids.length ? ids : null);
   if (r && r.cancelled) return;
   if (await need(r)) {
     if (fmt === 'print') return;
-    toast(`Saved ${r.count} ${word}.`, 4000);
+    toast(`Saved ${plural(r.count, word[0], word[1])}.`, 4000);
   }
 }
 // ioButton(kind, after, getSelected). Shows one Import / Export button with a menu.

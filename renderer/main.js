@@ -197,6 +197,11 @@ window.addEventListener('DOMContentLoaded', start);
 // without opening anything. One call, cached for a few seconds, since go() runs it often.
 let navCountAt = 0,
   navCounts = null;
+// After a change to the book: ask again now, not in up to five seconds and not only when a page opens.
+function navCountsNow() {
+  navCountAt = 0;
+  return refreshNavCounts();
+}
 async function refreshNavCounts() {
   const show = () => {
     if (!navCounts) return;

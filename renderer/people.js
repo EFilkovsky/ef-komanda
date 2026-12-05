@@ -994,6 +994,7 @@ async function pagePeople(listArg) {
           await api('prefSet', 'stars', [...stars]);
           done();
           upd();
+          pubStats();
         },
       },
       {
@@ -1034,6 +1035,7 @@ async function pagePeople(listArg) {
         stars.has(i) ? stars.delete(i) : stars.add(i);
         await api('prefSet', 'stars', [...stars]);
         if (starOnly) upd();
+        pubStats();
       },
     },
     empty: () => {
@@ -1073,6 +1075,7 @@ async function pagePeople(listArg) {
           stars.has(p.id) ? stars.delete(p.id) : stars.add(p.id);
           await api('prefSet', 'stars', [...stars]);
           lv.redraw();
+          pubStats();
         },
       },
       { label: 'Tick this row', run: x.tick },
@@ -1235,8 +1238,9 @@ async function pagePeople(listArg) {
       starOnly = false;
       askIds = null;
       remember();
-      drawChips();
-      upd();
+      // The list on screen may be the archived one. Load the right one again; marking
+      // "Everyone" as chosen and leaving the archived rows there looked like an empty book.
+      reload();
     }
   );
   const drawChips = () =>
@@ -1285,7 +1289,7 @@ async function pagePeople(listArg) {
   };
   const pubStats = () => {
     const mine = all.filter(inList);
-    const t = [[mine.length, LIST_TITLE[list].toLowerCase()]];
+    const t = [[mine.length, list === 'people' && mine.length === 1 ? 'person' : LIST_TITLE[list].toLowerCase()]];
     if (list === 'people') t.push([mine.filter((p) => p.isCrew).length, 'crew'], [mine.filter((p) => p.isCast).length, 'cast']);
     const starred = mine.filter((p) => stars.has(p.id)).length;
     const nophone = mine.filter((p) => !String(p.phone || '').trim()).length;
