@@ -130,6 +130,18 @@ test('the app starts, every page opens, and files and PDFs are written', { timeo
     });
     t.diagnostic('Electron ' + facts.electron + (facts.packaged ? ', the packaged app' : ', the app in this folder'));
     assert.strictEqual(facts.packaged, !!PACKAGED);
+    // Undo and Redo in the Edit menu are the app's own items, sent to the page, not the built-in
+    // ones that only undo typing.
+    const edit = await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()
+        .items.find((i) => /Edit/.test(i.label))
+        .submenu.items.slice(0, 2)
+        .map((i) => [i.label, i.role || '', i.accelerator || ''])
+    );
+    assert.deepStrictEqual(edit, [
+      ['&Undo', '', 'CmdOrCtrl+Z'],
+      ['&Redo', '', 'CmdOrCtrl+Y'],
+    ]);
     assert.strictEqual(facts.version, require(path.join(ROOT, 'package.json')).version);
     assert.ok(inside(facts.userData, dirs.user), 'the settings folder is not the test one: ' + facts.userData);
     assert.deepStrictEqual(

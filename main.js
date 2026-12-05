@@ -560,8 +560,11 @@ function buildMenu() {
     {
       label: '&Edit',
       submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
+        // Undo and Redo go to the page. It knows whether the cursor is in a text box (then typing
+        // is undone) or not (then the last big change to the book is). As built-in roles they only
+        // ever undid typing, so after a delete the menu did nothing while Ctrl+Z worked.
+        { label: '&Undo', accelerator: 'CmdOrCtrl+Z', click: () => send('undo') },
+        { label: '&Redo', accelerator: 'CmdOrCtrl+Y', click: () => send('redo') },
         { type: 'separator' },
         { role: 'cut' },
         { role: 'copy' },

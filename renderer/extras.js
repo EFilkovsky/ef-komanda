@@ -547,7 +547,9 @@ if (window.komanda && window.komanda.on)
         s.focus();
         s.select();
       }
-    } else if (ch === 'toggle-side') toggleSide();
+    } else if (ch === 'undo') menuUndo(false);
+    else if (ch === 'redo') menuUndo(true);
+    else if (ch === 'toggle-side') toggleSide();
     else if (ch === 'palette') {
       if (!$('.shade')) palette();
     } else if (ch === 'shortcuts') shortcutsSheet();
@@ -562,6 +564,21 @@ if (window.komanda && window.komanda.on)
       if (['people', 'projects', 'places'].includes(K.page) && !(K.guard && K.guard.dirty()) && !$('.shade')) go(K.page);
     }
   });
+// Edit menu, Undo and Redo. With the cursor in a text box it is the typing that is undone.
+// Anywhere else it is the last big change to the book, for as long as the book still has it.
+async function menuUndo(redo) {
+  const el = document.activeElement;
+  if (el && (/^(INPUT|TEXTAREA)$/.test(el.tagName) || el.isContentEditable)) return void document.execCommand(redo ? 'redo' : 'undo');
+  const mine = redo ? K.redo : K.undo;
+  if (mine && Date.now() - mine.at < 60000) {
+    if (redo) K.redo = null;
+    else K.undo = null;
+    return void mine.run();
+  }
+  const info = await window.komanda.call(redo ? 'redoInfo' : 'undoInfo');
+  if (info && info.ok) return void (redo ? doRedo() : doUndo());
+  toast(redo ? 'Nothing to redo.' : 'Nothing to undo.');
+}
 // ---- drag a file in ----
 const IN_EXT = /\.(csv|xlsx|vcf|efcontacts|json|komanda)$/i;
 window.addEventListener('dragover', (e) => {
