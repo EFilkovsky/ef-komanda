@@ -266,7 +266,12 @@ function bindMoney(inp) {
   const digits = () => inp.value.replace(/[^0-9.]/g, '');
   const num = () => { const n = Number(digits()); return Number.isFinite(n) ? n : 0; };
   const tidy = () => { inp.value = '$' + num().toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-  inp.addEventListener('focus', () => { const n = num(); inp.value = '$' + (n ? String(n) : ''); setTimeout(() => { try { inp.setSelectionRange(1, inp.value.length); } catch { /* focus has moved on */ } }, 0); });
+  // Coming into the box selects the number, so typing replaces it. This is done at once, with
+  // no timer: a selection made a moment later can land after the first keys on a busy PC and
+  // then swallow them. A first click is taken over here so that it does not put the caret
+  // down in the middle of the old number; a click in a box already in use works as usual.
+  inp.addEventListener('mousedown', (e) => { if (e.button === 0 && document.activeElement !== inp) { e.preventDefault(); inp.focus(); } });
+  inp.addEventListener('focus', () => { const n = num(); inp.value = '$' + (n ? String(n) : ''); try { inp.setSelectionRange(1, inp.value.length); } catch { /* not a text box any more */ } });
   inp.addEventListener('input', () => {
     let t = digits();
     const i = t.indexOf('.');

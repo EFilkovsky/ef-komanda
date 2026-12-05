@@ -109,6 +109,43 @@ screen('R02b typing in the next pay box is not cut off', async (show) => {
   assert.deepEqual(await rates(t), [500, 75]);
 });
 
+screen('R02c a pay box keeps what is typed when the PC is busy', async (show) => {
+  const t = await screenBook();
+  const hid = t.D.q('SELECT id FROM history')[0].id;
+  await t.api.historyUpdate(hid, { pay: { type: 'daily', amount: 650 } });
+  const id = (await t.api.personSave({ first: 'Ben', last: 'Ortiz', jobs: [{ dept: 'Electric', position: 'Gaffer' }] })).id;
+  await t.api.historyAddMany({ personId: id, productionIds: [t.projectId], jobs: [{ dept: 'Electric', position: 'Gaffer' }] });
+  const s = await show(t);
+  await payTab(s, t);
+  const shown = await s.page.evaluate(() => [...document.querySelectorAll('.payin')].map((e) => e.value));
+  const full = shown.indexOf('$650.00'), empty = shown.indexOf('$0.00');
+  assert.ok(full >= 0 && empty >= 0, 'one box holds a rate and one is empty: ' + shown);
+
+  // A busy PC, imitated: a timer that should run at once runs late, while keys keep arriving
+  // 100 ms apart. The first such timer runs 50 ms late and the rest 300 ms late, which is the
+  // order that once made a late "select the number" land between two keys and swallow one.
+  await s.page.evaluate(() => { const real = window.setTimeout; let n = 0; window.setTimeout = (fn, ms, ...a) => real(fn, ms || (n++ ? 300 : 50), ...a); });
+  await s.page.locator('.payin').nth(empty).click();
+  await s.page.keyboard.type('500', { delay: 100 });
+  assert.equal(await s.page.locator('.payin').nth(empty).inputValue(), '$500', 'every key that was typed is there');
+
+  // Typing straight after the click replaces the old number, late timers or not.
+  await s.page.evaluate(() => { const slow = window.setTimeout; window.setTimeout = (fn, ms, ...a) => slow(fn, ms || 150, ...a); });
+  await s.page.locator('.payin').nth(full).click();
+  await s.page.keyboard.type('42', { delay: 100 });
+  assert.equal(await s.page.locator('.payin').nth(full).inputValue(), '$42', 'the old 650 is replaced, not mixed in');
+
+  // A second click in a box that is already in use puts the caret down as usual.
+  await s.page.locator('.payin').nth(full).click();
+  const sel = await s.page.evaluate((k) => { const e = document.querySelectorAll('.payin')[k]; return [e.selectionStart, e.selectionEnd]; }, full);
+  assert.equal(sel[0], sel[1], 'no selection: the click placed the caret');
+
+  await s.page.locator('.ptitle, h2').first().click();
+  await s.page.waitForFunction(() => !document.activeElement || !document.activeElement.matches('.payin'));
+  await s.page.waitForTimeout(2200);
+  assert.deepEqual(await rates(t), [500, 42]);
+});
+
 screen('R03 Ctrl+Z only ever undoes', async (show) => {
   const t = await screenBook();
   const s = await show(t);
