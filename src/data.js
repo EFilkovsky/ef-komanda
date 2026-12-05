@@ -969,6 +969,55 @@ function projectsAll({ archived = false } = {}) {
     };
   });
 }
+// ---------- the days a location is used on a project: one for each call sheet it is on ----------
+// Every shoot day has a call sheet. A day whose sheet has been made counts for each place on it,
+// found by its name and address, its name, or else its address. A day whose sheet is not made
+// yet counts for the places Komanda puts on a new sheet: the first three of the project, as
+// Create Call Sheet shows them. A sheet that cannot be read opens as a new one, so it counts as
+// one. The number once typed for each place (prod_locations.days) is no longer read.
+// Answers, for each place of the project: { days, dates: [{ date, made }] }.
+const looseKey = (s) =>
+  String(s == null ? '' : s)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+const addressLine = (x) => [x.address, x.city, [x.state, x.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+function sheetDays(productionId) {
+  const places = q(
+    'SELECT pl.id, l.name, l.address, l.city, l.state, l.zip FROM prod_locations pl JOIN locations l ON l.id=pl.location_id WHERE pl.production_id=? ORDER BY pl.rowid',
+    productionId
+  ).map((p) => ({ id: p.id, n: looseKey(p.name), a: looseKey(addressLine(p)) }));
+  const out = new Map(places.map((p) => [p.id, { days: 0, dates: [] }]));
+  const sheets = new Map(q('SELECT date, data FROM callsheets WHERE production_id=?', productionId).map((r) => [r.date, r.data]));
+  for (const { date } of q('SELECT date FROM prod_days WHERE production_id=? ORDER BY date', productionId)) {
+    let rows = null; // null: no sheet made for this day yet
+    if (sheets.has(date)) {
+      try {
+        const d = JSON.parse(sheets.get(date));
+        if (d && typeof d === 'object') rows = Array.isArray(d.locations) ? d.locations : [];
+      } catch {
+        rows = null;
+      }
+    }
+    const on = new Set();
+    if (rows === null) for (const p of places.slice(0, 3)) on.add(p.id);
+    else
+      for (const x of rows) {
+        if (!x || typeof x !== 'object') continue;
+        const n = looseKey(x.name),
+          a = looseKey(x.address);
+        let hit = n && a ? places.filter((p) => p.n === n && p.a === a) : [];
+        if (!hit.length && n) hit = places.filter((p) => p.n === n);
+        if (!hit.length && a) hit = places.filter((p) => p.a === a);
+        for (const p of hit) on.add(p.id);
+      }
+    for (const pid of on) {
+      const o = out.get(pid);
+      o.days++;
+      o.dates.push({ date, made: rows !== null });
+    }
+  }
+  return out;
+}
 function projectGet(id) {
   const p = one('SELECT * FROM productions WHERE id=?', id);
   if (!p) return null;
@@ -981,11 +1030,14 @@ function projectGet(id) {
     FROM history h JOIN people pe ON pe.id=h.person_id WHERE h.production_id=?`,
     id
   ).map(({ phone_raw, ...h }) => ({ ...h, phone: fmtPhone(phone_raw) }));
+  // In the order they were added, which is the order a new call sheet takes the first three in.
+  const sd = sheetDays(id);
   p.places = q(
-    `SELECT pl.id, pl.days, l.id AS lid, l.name, l.address, l.city, l.state, l.zip FROM prod_locations pl JOIN locations l ON l.id=pl.location_id WHERE pl.production_id=?`,
+    `SELECT pl.id, pl.days, l.id AS lid, l.name, l.address, l.city, l.state, l.zip FROM prod_locations pl JOIN locations l ON l.id=pl.location_id WHERE pl.production_id=? ORDER BY pl.rowid`,
     id
   ).map((x) => ({
     ...x,
+    ...sd.get(x.id),
     contacts: q(
       `SELECT pe.name, lc.label FROM location_contacts lc JOIN people pe ON pe.id=lc.person_id WHERE lc.location_id=? ORDER BY lc.sort`,
       x.lid
@@ -1106,10 +1158,11 @@ function projectCosts(id) {
       dayLen: Number(pay.dayLen) || 0,
     });
   }
+  const sd = sheetDays(id);
   const places = q(
-    `SELECT pl.id, pl.days, l.id AS lid, l.name FROM prod_locations pl JOIN locations l ON l.id=pl.location_id WHERE pl.production_id=?`,
+    `SELECT pl.id, pl.days, l.id AS lid, l.name FROM prod_locations pl JOIN locations l ON l.id=pl.location_id WHERE pl.production_id=? ORDER BY pl.rowid`,
     id
-  );
+  ).map((x) => ({ ...x, days: sd.get(x.id).days }));
   let loc = 0;
   const pl = [];
   for (const x of places) {
@@ -1200,10 +1253,14 @@ function locationGet(id) {
     `SELECT lc.id, lc.person_id, pe.name, pe.phone, lc.label, lc.note FROM location_contacts lc JOIN people pe ON pe.id=lc.person_id WHERE lc.location_id=? ORDER BY lc.sort, lc.rowid`,
     id
   ).map((c) => ({ ...c, phone: fmtPhone(c.phone) }));
+  const byProject = new Map();
   l.usedOn = q(
     `SELECT pl.id, pl.days, p.id AS pid, p.name FROM prod_locations pl JOIN productions p ON p.id=pl.production_id WHERE pl.location_id=?`,
     id
-  );
+  ).map((u) => {
+    if (!byProject.has(u.pid)) byProject.set(u.pid, sheetDays(u.pid));
+    return { ...u, ...byProject.get(u.pid).get(u.id) };
+  });
   return l;
 }
 function locationSave(l) {
@@ -1414,6 +1471,7 @@ module.exports = {
   projectPlaceRemove,
   projectPlaceDays,
   projectCosts,
+  sheetDays,
   placeCostSet,
   projectArchive,
   locationArchive,

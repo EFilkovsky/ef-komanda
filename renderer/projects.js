@@ -832,6 +832,20 @@ async function pageProject(id, tab0) {
       { wide: true }
     );
   }
+  // "Days used here" is counted from the call sheets, one day for each call sheet the location
+  // is on, so the days are listed under the number rather than typed.
+  const sheetDaysLine = (x) => {
+    const ds = x.dates || [];
+    if (!ds.length) return 'Not on any call sheet yet.';
+    const made = ds.filter((d) => d.made).map((d) => dayLabel(d.date));
+    const later = ds.filter((d) => !d.made).map((d) => dayLabel(d.date));
+    return [
+      made.length ? 'Call sheets: ' + made.join(' · ') + '.' : '',
+      later.length ? 'Call sheets not made yet: ' + later.join(' · ') + '. A new call sheet starts with the first three locations.' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  };
   async function tPlaces() {
     pubStats();
     const locs = await api('locationsAll');
@@ -892,16 +906,10 @@ async function pageProject(id, tab0) {
                 { class: 'row' },
                 h(
                   'div',
-                  {},
+                  { class: 'sheetdays' },
                   h('label', {}, 'Days used here'),
-                  h('input', {
-                    type: 'number',
-                    min: 1,
-                    value: x.days,
-                    onChange: async (e) => {
-                      await api('projectPlaceDays', x.id, Math.max(1, +e.target.value || 1));
-                    },
-                  })
+                  h('b', {}, String(x.days)),
+                  h('div', { class: 'hint' }, sheetDaysLine(x))
                 ),
                 K.status.unlocked
                   ? [
