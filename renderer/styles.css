@@ -2080,6 +2080,11 @@ body.resizing {
 .fld textarea {
   resize: vertical;
 }
+/* the line under a time box that could not be read */
+.fld .twhy {
+  font-style: normal;
+  color: var(--red);
+}
 .fld input:focus,
 .fld textarea:focus,
 .rrow input:focus {

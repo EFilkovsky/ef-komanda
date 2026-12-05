@@ -34,6 +34,10 @@ const fmtT = (v) => {
   return (hh % 12 || 12) + ':' + m[2] + ' ' + (hh >= 12 ? 'PM' : 'AM');
 };
 const parseT = (t) => {
+  // "noon" and "midnight" are times too
+  const word = `${t || ''}`.trim().toLowerCase();
+  if (word === 'noon' || word === '12 noon') return '12:00';
+  if (word === 'midnight' || word === '12 midnight') return '00:00';
   const m = /^\s*(\d{1,2})(?::?(\d{2}))?\s*([ap])?\.?m?\.?\s*$/i.exec(t || '');
   if (!m) return null;
   let hh = +m[1];
@@ -188,24 +192,35 @@ async function pageMakeSheet(pidArg) {
     fit();
   };
 
-  const timeBox = (obj, k) =>
-    h('input', {
+  // A time box holds a time only while the whole of what is typed reads as one. It used to keep
+  // the last thing it could read: "25:99" left the "2" behind, and the paper printed 2:00 AM.
+  const timeBox = (obj, k) => {
+    const why = h('em', { class: 'twhy' });
+    return h('input', {
       type: 'text',
       value: fmtT(obj[k]),
       placeholder: is24() ? '18:30' : '6:30 PM',
       title: 'Type a time like 6:30 pm or 18:30',
       onInput: (e) => {
-        const v = parseT(e.target.value);
-        e.target.classList.toggle('bad', !!e.target.value && !v);
-        if (v || !e.target.value) {
-          obj[k] = v || '';
+        const v = parseT(e.target.value) || '';
+        const bad = !!e.target.value.trim() && !v;
+        e.target.classList.toggle('bad', bad);
+        if (!bad) why.remove();
+        if (v !== (obj[k] || '')) {
+          obj[k] = v;
           changed();
         }
       },
       onBlur: (e) => {
         if (obj[k]) e.target.value = fmtT(obj[k]);
+        else if (e.target.value.trim()) {
+          // Not a time. The words stay so they can be put right, nothing is printed, and it says why.
+          why.textContent = `Not a time Komanda can read. Type it like ${is24() ? '18:30' : '6:30 pm'}.`;
+          e.target.after(why);
+        }
       },
     });
+  };
   const input = (obj, k, ph, type = 'text', extra = {}) =>
     h('input', {
       type,
