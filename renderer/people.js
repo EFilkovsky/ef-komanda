@@ -1676,6 +1676,9 @@ async function pagePerson(id) {
   function nameChanged() {
     const t = headEl && headEl.querySelector('h2');
     if (t) t.textContent = isNew && !shownName() ? 'Add a person' : shownName();
+    // The letters in the round picture follow the name too, unless it shows a photo.
+    const a = headEl && headEl.querySelector('.avatar');
+    if (a && !isNew && !a.querySelector('img')) a.textContent = initials(shownName());
   }
   function work() {
     const rows = jobs.map((j, i) => {

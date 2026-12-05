@@ -549,6 +549,18 @@ label {
   align-items: center;
   margin-bottom: 6px;
 }
+/* A name of any length stays inside its own part of the heading: it wraps where it must, and
+   what sits to its right (Archive, the bin, the kind of project) stays on screen. */
+.head > div:not(.avatar) {
+  min-width: 0;
+}
+.head > .avatar {
+  flex: none;
+}
+.head h2,
+.head b {
+  overflow-wrap: anywhere;
+}
 .avatar {
   width: 64px;
   height: 64px;

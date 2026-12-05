@@ -493,13 +493,18 @@ async function need(res, ok) {
   ok && ok(res);
   return true;
 }
-const initials = (n) =>
-  String(n || '?')
+// The letters in a round picture: the first letter of the first word and of the last one. Only
+// words with a letter or a digit in them count, and a "Jr" or "III" at the end is passed over.
+// It used to be the first two words, so a middle initial took the surname's place.
+const initials = (n) => {
+  let words = String(n || '')
     .split(/\s+/)
-    .map((x) => x[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
+    .filter((x) => /[\p{L}\p{N}]/u.test(x));
+  while (words.length > 1 && /^(jr|sr|ii|iii|iv)\.?,?$/i.test(words[words.length - 1])) words = words.slice(0, -1);
+  if (!words.length) return '?';
+  const letter = (x) => x.match(/[\p{L}\p{N}]/u)[0];
+  return (letter(words[0]) + (words.length > 1 ? letter(words[words.length - 1]) : '')).toUpperCase();
+};
 function avatar(kind, id, name, onClick) {
   const a = h('div', { class: 'avatar', onClick }, initials(name));
   api('photoGet', kind, id).then((u) => {
