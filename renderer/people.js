@@ -2332,6 +2332,18 @@ async function pageDupes() {
   const desc = (x) =>
     `${x.phoneFmt || ''}  ${x.email || ''}  ·  ${x.jobs.map((j) => j.position || j.dept).join(', ') || 'no job'}  ·  ${plural(x.history.length, 'project')}`;
   const key = (x) => x.a.id + '|' + x.b.id;
+  // What the two "Keep" buttons say. Cards with the same name are told apart by the first thing
+  // that differs, the phone or the email. Both buttons used to read the same.
+  const keepWords = (a, b) => {
+    const low = (v) => `${v || ''}`.trim().toLowerCase();
+    if (low(a.name) !== low(b.name)) return [`Keep ${a.name}`, `Keep ${b.name}`];
+    for (const [k, none] of [
+      ['phoneFmt', 'no phone'],
+      ['email', 'no email'],
+    ])
+      if (low(a[k]) !== low(b[k])) return [`Keep ${a.name} (${a[k] || none})`, `Keep ${b.name} (${b[k] || none})`];
+    return ['Keep the first card', 'Keep the second card'];
+  };
   const drawBar = () => {
     const tickAll = h('input', {
       type: 'checkbox',
@@ -2431,7 +2443,7 @@ async function pageDupes() {
                           go('dupes');
                         },
                       },
-                      `Keep ${x.a.name}`
+                      keepWords(x.a, x.b)[0]
                     ),
                     h(
                       'button',
@@ -2443,7 +2455,7 @@ async function pageDupes() {
                           go('dupes');
                         },
                       },
-                      `Keep ${x.b.name}`
+                      keepWords(x.a, x.b)[1]
                     ),
                     h(
                       'a',
