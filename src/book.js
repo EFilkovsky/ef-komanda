@@ -128,9 +128,15 @@ function safeDir() {
   fs.mkdirSync(d, { recursive: true });
   return d;
 }
+// The time on this PC's own clock, for a file name: 2026-12-05_15-35-27-070. Safety copies were
+// named by world time (UTC), so one made at 3:35 PM was called before-2026-12-05T20-35-27-070Z.
+const localStamp = (d = new Date()) => {
+  const p = (n, w = 2) => String(n).padStart(w, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}-${p(d.getMilliseconds(), 3)}`;
+};
 // Always makes a copy of the whole book first. Needs no backup place.
 function snapshot(label) {
-  const f = path.join(safeDir(), 'before-' + new Date().toISOString().replace(/[:.]/g, '-') + '.db');
+  const f = path.join(safeDir(), 'before-' + localStamp() + '.db');
   state.db.prepare('VACUUM INTO ?').run(f);
   // Undo and Redo each hold on to one of these copies. Tidying away the oldest must never
   // take one of those two, or taking a change back would delete the very file it needs.
