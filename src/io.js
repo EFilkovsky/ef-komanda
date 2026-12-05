@@ -360,6 +360,25 @@ function importPreview(file, mapping) {
     put(byName, N.key(p.name), p);
   }
   const earliest = (list) => list.reduce((best, p) => (best === null || order.get(p) < order.get(best) ? p : best), null);
+  // The rows of the file are compared with the rows above them as well, by the same rules: the
+  // tester's file had Bo Quill twice, with the same email, and both came in as new cards.
+  const seen = { email: new Map(), phone: new Map(), fl: new Map(), name: new Map() };
+  const done = [];
+  const topmost = (list) => list.reduce((best, x) => (best === null || x.i < best.i ? x : best), null);
+  const sameAbove = (r, d) => {
+    const direct = [...((r.email && seen.email.get(r.email.toLowerCase())) || []), ...((d.length >= 10 && seen.phone.get(d)) || [])];
+    const fl = N.key(r.first) ? seen.fl.get(N.key(r.first) + '|' + N.key(r.last)) : null;
+    const named = [...(fl || []), ...(seen.name.get(N.key(r.name)) || [])].filter((x) => N.sameName(x, r));
+    const e = topmost(direct) || topmost(named);
+    return e && e.dupOf != null ? done[e.dupOf] : e;
+  };
+  const remember = (x, d) => {
+    if (x.email) put(seen.email, x.email.toLowerCase(), x);
+    if (d.length >= 10) put(seen.phone, d, x);
+    const n = x.first != null ? x : N.splitName(x.name);
+    if (N.key(n.first)) put(seen.fl, N.key(n.first) + '|' + N.key(n.last), x);
+    put(seen.name, N.key(x.name), x);
+  };
   const ans = rows
     .filter((r) => r.name)
     .map((raw, i) => {
@@ -374,15 +393,30 @@ function importPreview(file, mapping) {
             ...(byName.get(N.key(r.name)) || []),
           ].filter((p) => N.sameName(p, r))
         );
-      return {
+      // Someone in the book comes first. Otherwise a row higher up in the file that is the same
+      // person: this row goes wherever that one goes.
+      const e = m ? null : sameAbove(r, d);
+      const row = {
         i,
         ...r,
         phone: r.phone ? D.fmtPhone(r.phone) : '',
-        match: m ? { id: m.id, name: m.name, phone: D.fmtPhone(m.phone), email: m.email } : null,
-        action: m ? 'merge' : 'add',
+        match: m ? { id: m.id, name: m.name, phone: D.fmtPhone(m.phone), email: m.email } : e ? e.match : null,
+        dupOf: e ? e.i : null,
+        action: m || e ? 'merge' : 'add',
       };
+      remember(row, d);
+      done.push(row);
+      return row;
     });
-  return { kind, rows: ans, total: ans.length, same: ans.filter((x) => x.match).length, table, file };
+  return {
+    kind,
+    rows: ans,
+    total: ans.length,
+    same: ans.filter((x) => x.match).length,
+    twice: ans.filter((x) => x.dupOf != null).length,
+    table,
+    file,
+  };
 }
 // A contacts export is where SHOUTING comes from: Google and Outlook hand back
 // "JOHN SMITH" and "SCRANTON". Tidy each row on the way in, so it is not left to
@@ -405,6 +439,7 @@ function importApply(rows, o = {}) {
     merged = 0,
     skipped = 0;
   const aside = new Set();
+  const made = new Map(); // a row of the file, and the card it went into
   D.tx(() => {
     for (const raw of rows) {
       if (raw.action === 'skip') {
@@ -415,10 +450,14 @@ function importApply(rows, o = {}) {
       const jobs = jobsFromRow(r);
       const extra = { street: r.street || '', city: r.city || '', state: r.state || '', zip: r.zip || '' };
       const has = extra.street || extra.city || extra.state || extra.zip;
-      if (r.action === 'merge' && r.match) {
-        mergeInto(r.match.id, r, jobs, extra, src);
+      // A row that repeats one higher up in the file goes into the card that row went into. If
+      // that row was skipped, it comes in on its own.
+      const into = r.action !== 'merge' ? null : r.dupOf != null && made.has(r.dupOf) ? made.get(r.dupOf) : r.match ? r.match.id : null;
+      if (into && D.one('SELECT 1 FROM people WHERE id=?', into)) {
+        mergeInto(into, r, jobs, extra, src);
         merged++;
-        setAside(r.match.id, r, src, aside);
+        setAside(into, r, src, aside);
+        made.set(r.i, into);
       } else {
         const res = D.personSave({
           first: r.first,
@@ -433,6 +472,7 @@ function importApply(rows, o = {}) {
         if (res.ok) {
           added++;
           setAside(res.id, r, src, aside);
+          made.set(r.i, res.id);
         }
       }
     }

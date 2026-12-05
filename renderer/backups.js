@@ -125,7 +125,7 @@ async function importFlow(after, given) {
         ['merge', 'Merge with match'],
         ['skip', 'Skip'],
       ]
-        .filter(([v]) => v !== 'merge' || x.match)
+        .filter(([v]) => v !== 'merge' || x.match || x.dupOf != null)
         .map(([v, t]) => h('option', { value: v, selected: x.action === v ? true : null }, t))
     )
   );
@@ -142,7 +142,7 @@ async function importFlow(after, given) {
         h(
           'div',
           { style: { flex: 1 } },
-          x.match ? 'Looks like ' + x.match.name : 'New',
+          x.dupOf != null ? `Same as ${(rows[x.dupOf] || x).name}, higher up in this file` : x.match ? 'Looks like ' + x.match.name : 'New',
           x.aside && x.aside.length ? h('div', { class: 'hint' }, asideLine(x.aside)) : null
         ),
         h('div', { style: { padding: '4px 8px' } }, sels[i])
@@ -154,7 +154,13 @@ async function importFlow(after, given) {
     h(
       'div',
       {},
-      h('p', { class: 'sub' }, `${r.kind}. ${r.same} may already be in your book. Nothing changes until you press Import.`),
+      h(
+        'p',
+        { class: 'sub' },
+        `${r.kind}. ${r.same} may already be in your book.` +
+          (r.twice ? ` ${plural(r.twice, 'row repeats', 'rows repeat')} someone higher up in this file.` : '') +
+          ' Nothing changes until you press Import.'
+      ),
       table,
       h(
         'div',
