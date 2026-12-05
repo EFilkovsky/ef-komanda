@@ -358,6 +358,8 @@ function build(ui) {
       }
     },
     importApply: (rows) => IO.importApply(rows),
+    // For a file dropped on the window: is it people, locations or projects?
+    importKind: (f) => ({ ok: true, kind: CSV.tableKind(need(f)) }),
     csvPick: async (kind, given) => {
       const f = given ? need(given) : await ui.pickFile({ filters: [{ name: 'CSV or Excel', extensions: ['csv', 'xlsx'] }] });
       if (!f) return { ok: false, cancelled: true };

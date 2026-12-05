@@ -1229,9 +1229,9 @@ function dirtyBar({ root, snap, save, btn }) {
 }
 
 // Import and export, one menu for People, Projects and Locations.
-async function csvImport(kind, after) {
+async function csvImport(kind, after, given) {
   const word = kind === 'locations' ? 'locations' : 'projects';
-  const r = await api('csvPick', kind);
+  const r = await api('csvPick', kind, given);
   if (!(await need(r))) return;
   if (!r.total) return toast(`That file has no ${word} in it.`);
   if (

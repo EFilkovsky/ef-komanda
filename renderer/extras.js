@@ -580,6 +580,12 @@ window.addEventListener('drop', async (e) => {
   const path = window.komanda.pathFor ? window.komanda.pathFor(f) : '';
   if (!path) return toast('Could not read that file. Try Import / Export instead.');
   if (/\.komanda$/i.test(f.name)) return restoreFlow(path);
+  // A spreadsheet can be people, locations or projects. Its first row says which.
+  if (/\.(csv|xlsx)$/i.test(f.name)) {
+    const k = await api('importKind', path);
+    if (k && k.ok && k.kind === 'locations') return csvImport('locations', () => go('places'), path);
+    if (k && k.ok && k.kind === 'projects') return csvImport('projects', () => go('projects'), path);
+  }
   await importFlow(() => go('people'), path);
 });
 // ---- tooltips are real titles; this just keeps the cursor honest on clickable things ----

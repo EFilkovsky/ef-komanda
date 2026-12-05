@@ -74,6 +74,7 @@ const READS = new Set([
   'backupPick',
   'importPick',
   'importPath',
+  'importKind',
   'csvPick',
   'exportFile',
   'saveCredits',

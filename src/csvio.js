@@ -195,6 +195,41 @@ function projectsApply(rows) {
   });
   return { ok: true, added, skipped };
 }
+// What a spreadsheet file holds, read from its first row: people, locations or projects. Used
+// for a file dropped on the window, where nobody has said which importer it is for. Anything
+// with a column that belongs to a person is people; so is anything that cannot be told.
+const PERSON_COLS = [
+  'first',
+  'firstname',
+  'givenname',
+  'last',
+  'lastname',
+  'familyname',
+  'surname',
+  'phone',
+  'mobile',
+  'mobilephone',
+  'cell',
+  'phone1value',
+  'email',
+  'emailaddress',
+  'email1value',
+  'job',
+  'jobtitle',
+  'position',
+  'department',
+  'organization1title',
+];
+function tableKind(file) {
+  if (!/\.(csv|xlsx)$/i.test(file)) return 'people';
+  const t = /\.xlsx$/i.test(file) ? XL.read(file) : parseCSV(readText(file));
+  const h = new Set((t[0] || []).map(key));
+  const any = (...ks) => ks.some((k) => h.has(k));
+  if (any(...PERSON_COLS)) return 'people';
+  if (any('days', 'dates') && any('name', 'project')) return 'projects';
+  if (any('name', 'location') && any('address', 'street', 'streetaddress', 'city', 'kind', 'tags')) return 'locations';
+  return 'people';
+}
 // One writer for every list: csv, xlsx or the HTML used for PDF.
 const htmlEsc = (v) =>
   String(v == null ? '' : v)
@@ -218,5 +253,6 @@ module.exports = {
   projectsApply,
   writeTable,
   tableHtml,
+  tableKind,
   dateCell,
 };
