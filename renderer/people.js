@@ -1502,6 +1502,7 @@ async function pagePerson(id) {
   const reg = new Map();
   const ticked = new Set();
   const dirtyNow = () => K.guard && K.guard.paint && K.guard.paint();
+  let redrawWork = null; // redraws "Work so far" on the Jobs tab, once that tab has been drawn
   const jkey = (j) => j.id || (j.tk ||= Math.random().toString(36).slice(2));
   const shownName = () => fullName(p.first, p.mi, p.last);
   const F = (label, obj, key, opts = {}) => {
@@ -1818,11 +1819,14 @@ async function pagePerson(id) {
           : null
       );
     };
+    // Drawn into a box of its own, so that a save can bring it up to date without rebuilding the tab.
+    const soFar = h('div', {}, byProject());
+    redrawWork = () => soFar.replaceChildren(byProject());
     return h(
       'div',
       {},
       h('h3', { class: 'l', style: { marginTop: 0 } }, 'Work so far'),
-      byProject(),
+      soFar,
       h('h3', { class: 'l' }, 'Jobs they do'),
       ...rows,
       h(
@@ -2058,6 +2062,15 @@ async function pagePerson(id) {
     });
     if (!quiet) toast('Saved.');
     loadLists();
+    // "Work so far" shows what each project paid, and that follows the rate just saved. It was
+    // drawn from what the page loaded when it opened and stayed at the old figures.
+    if (p.unlocked) {
+      const fresh = await api('personGet', p.id);
+      if (fresh && fresh.history) {
+        p.history = fresh.history;
+        if (redrawWork) redrawWork();
+      }
+    }
     return true;
   }
   const saveBtn = h('button', { class: 'go mute', disabled: true, onClick: () => K.guard.save() }, 'Save');
