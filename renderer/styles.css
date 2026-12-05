@@ -2114,6 +2114,20 @@ body.resizing {
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.02);
 }
+/* A scene row: the small boxes are never narrower than their hint word, and Set takes the rest. */
+.rrow input[data-col='scene'],
+.rrow input[data-col='pages'] {
+  min-width: 68px;
+}
+.rrow input[data-col='pages'] {
+  margin-right: 8px; /* clear of the x that removes the row */
+}
+.rrow input[data-col='dn'] {
+  min-width: 50px;
+}
+.rrow input[data-col='set'] {
+  flex: 1 1 0;
+}
 .rrow .x {
   position: absolute;
   right: 4px;
@@ -2961,7 +2975,8 @@ ul.ab li {
 .mrow:hover {
   border-color: var(--accent);
 }
-.mrow input[type='radio'] {
+.mrow input[type='radio'],
+.mrow input[type='checkbox'] {
   width: auto;
   flex: none;
   margin: 0;

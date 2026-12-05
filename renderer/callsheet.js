@@ -254,6 +254,7 @@ async function pageMakeSheet(pidArg) {
       const inp = h('input', {
         value: r[k] || '',
         placeholder: label,
+        'data-col': k, // so the style sheet can give a small box room for its hint word
         style: { width: w },
         onInput: (e) => {
           r[k] = e.target.value;
