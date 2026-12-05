@@ -693,11 +693,25 @@ function build(ui) {
       return r;
     };
   }
-  for (const n of ['exportFile', 'backupSaveCopy', 'saveCredits']) {
+  // Every file Komanda saves goes on the Recent files list. `file` is one file, `files` is the
+  // set written for an editor, and `folder` is the backup inside "Save everything".
+  for (const n of [
+    'exportFile',
+    'backupSaveCopy',
+    'saveCredits',
+    'csExport',
+    'savePng',
+    'projectIcs',
+    'settingsExport',
+    'creditsEditor',
+    'saveEverything',
+  ]) {
     const f = api[n];
     api[n] = async (...x) => {
       const r = await f(...x);
-      if (r && r.ok && r.file) recentAdd(r.file);
+      if (r && r.ok)
+        for (const file of [...(Array.isArray(r.files) ? r.files.slice().reverse() : []), r.file, r.folder])
+          if (typeof file === 'string' && file) recentAdd(file);
       return r;
     };
   }

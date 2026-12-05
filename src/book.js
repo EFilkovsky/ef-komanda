@@ -61,6 +61,7 @@ const READS = new Set([
   'csDays',
   'csHtml',
   'csLookup',
+  'csExport',
   'mailRecipients',
   'mailAttach',
   'mailTest',
