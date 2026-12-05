@@ -278,72 +278,91 @@ async function lookup(pid, date, data) {
     cut.setDate(cut.getDate() - 80);
     const old = date < cut.toISOString().slice(0, 10);
     const base = old ? 'https://archive-api.open-meteo.com/v1/archive?' : 'https://api.open-meteo.com/v1/forecast?';
-    try {
-      const w = await jget(
-        base +
-          new URLSearchParams({
-            latitude: lat,
-            longitude: lon,
-            start_date: date,
-            end_date: date,
-            daily: 'sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
-            temperature_unit: 'fahrenheit',
-            timezone: 'auto',
-          })
-      );
-      const dd = w.daily || {};
-      const off = w.utc_offset_seconds,
-        zone = w.timezone;
-      const tm = (s) => {
-        if (!s) return '';
-        const raw = String(s).slice(11, 16);
-        try {
-          if (zone && typeof off === 'number') {
-            const inst = Date.parse(String(s).slice(0, 16) + ':00Z') - off * 1000;
-            const p = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
-              new Date(inst)
-            );
-            if (/^\d\d:\d\d$/.test(p)) return p;
+    const weather = async () => {
+      try {
+        const w = await jget(
+          base +
+            new URLSearchParams({
+              latitude: lat,
+              longitude: lon,
+              start_date: date,
+              end_date: date,
+              daily: 'sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+              temperature_unit: 'fahrenheit',
+              timezone: 'auto',
+            })
+        );
+        const dd = w.daily || {};
+        const off = w.utc_offset_seconds,
+          zone = w.timezone;
+        const tm = (s) => {
+          if (!s) return '';
+          const raw = String(s).slice(11, 16);
+          try {
+            if (zone && typeof off === 'number') {
+              const inst = Date.parse(String(s).slice(0, 16) + ':00Z') - off * 1000;
+              const p = new Intl.DateTimeFormat('en-GB', {
+                timeZone: zone,
+                hour: '2-digit',
+                minute: '2-digit',
+                hourCycle: 'h23',
+              }).format(new Date(inst));
+              if (/^\d\d:\d\d$/.test(p)) return p;
+            }
+          } catch (_) {
+            /* use the raw time */
           }
-        } catch (_) {
-          /* use the raw time */
-        }
-        return raw;
-      };
-      auto.sunrise = tm((dd.sunrise || [])[0]);
-      auto.sunset = tm((dd.sunset || [])[0]);
-      if ((dd.weather_code || [])[0] != null)
-        auto.weather =
-          `${WX[dd.weather_code[0]] || 'Weather'}, high ${Math.round(dd.temperature_2m_max[0])}\u00b0 low ${Math.round(dd.temperature_2m_min[0])}\u00b0F` +
-          (dd.precipitation_probability_max && dd.precipitation_probability_max[0] != null
-            ? `, ${dd.precipitation_probability_max[0]}% rain`
-            : '');
-    } catch (_) {
-      /* weather is optional */
-    }
-    try {
-      const o = await jget('https://overpass-api.de/api/interpreter', {
-        method: 'POST',
-        body:
-          'data=' +
-          encodeURIComponent(
-            `[out:json][timeout:15];nwr["amenity"="hospital"]["emergency"!="no"](around:40000,${lat},${lon});out center 40;`
-          ),
-        headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' },
-      });
-      let best = null;
-      for (const e of o.elements || []) {
-        const la = e.lat || (e.center || {}).lat,
-          lo = e.lon || (e.center || {}).lon;
-        if (la == null || !(e.tags || {}).name) continue;
-        const dist = hav(lat, lon, la, lo);
-        if (!best || dist < best.d) best = { d: dist, t: e.tags };
+          return raw;
+        };
+        auto.sunrise = tm((dd.sunrise || [])[0]);
+        auto.sunset = tm((dd.sunset || [])[0]);
+        if ((dd.weather_code || [])[0] != null)
+          auto.weather =
+            `${WX[dd.weather_code[0]] || 'Weather'}, high ${Math.round(dd.temperature_2m_max[0])}\u00b0 low ${Math.round(dd.temperature_2m_min[0])}\u00b0F` +
+            (dd.precipitation_probability_max && dd.precipitation_probability_max[0] != null
+              ? `, ${dd.precipitation_probability_max[0]}% rain`
+              : '');
+      } catch (_) {
+        /* weather is optional */
       }
-      if (best)
-        auto.er = `${best.t.name}${best.t['addr:street'] ? ', ' + (best.t['addr:housenumber'] || '') + ' ' + best.t['addr:street'] : ''} (${best.d.toFixed(1)} mi)`;
-    } catch (_) {
-      /* ER is optional */
-    }
+    };
+    // The nearest hospital, from OpenStreetMap. A small circle is asked first: it answers
+    // quickly, and anything inside it is nearer than anything outside it. Only when that circle
+    // is empty is the wide one asked. If the service does not answer, it is not asked again
+    // straight away; the screen says the hospital is missing and the button can be pressed again.
+    const hospital = async () => {
+      try {
+        for (const metres of [12000, 40000]) {
+          const o = await jget('https://overpass-api.de/api/interpreter', {
+            method: 'POST',
+            body:
+              'data=' +
+              encodeURIComponent(
+                `[out:json][timeout:20];nwr["amenity"="hospital"]["emergency"!="no"](around:${metres},${lat},${lon});out center 60;`
+              ),
+            headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' },
+            signal: AbortSignal.timeout(25000),
+          });
+          let best = null;
+          for (const e of o.elements || []) {
+            const la = e.lat || (e.center || {}).lat,
+              lo = e.lon || (e.center || {}).lon;
+            if (la == null || !(e.tags || {}).name) continue;
+            const dist = hav(lat, lon, la, lo);
+            if (!best || dist < best.d) best = { d: dist, t: e.tags };
+          }
+          if (best) {
+            auto.er = `${best.t.name}${best.t['addr:street'] ? ', ' + (best.t['addr:housenumber'] || '') + ' ' + best.t['addr:street'] : ''} (${best.d.toFixed(1)} mi)`;
+            return;
+          }
+        }
+      } catch (_) {
+        /* ER is optional */
+      }
+    };
+    // Side by side. One after the other, a slow answer from either made the whole look-up take
+    // most of half a minute.
+    await Promise.all([weather(), hospital()]);
     return Object.keys(auto).length ? { ok: true, auto } : { ok: false, error: 'Nothing came back. Try again in a minute.' };
   } catch (e) {
     return { ok: false, error: 'Could not look that up. Check your internet.' };
