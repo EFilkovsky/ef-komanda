@@ -1185,8 +1185,9 @@ async function pagePeople(listArg) {
             onClick: () => {
               chip = v.chip;
               jobF = v.job;
-              q = v.q;
-              search.value = q;
+              // The words as they were typed; the search itself ignores capitals.
+              search.value = v.typed || v.q || '';
+              q = search.value.toLowerCase().trim();
               reload();
             },
             onContextmenu: async (e) => {
@@ -1207,9 +1208,10 @@ async function pagePeople(listArg) {
           class: 'c',
           title: 'Save the current search and filters as a view',
           onClick: async () => {
-            const n = await askBox('Save this view', 'Name for this view', jobF || q || 'My view');
+            const typed = q ? search.value.trim() : ''; // not the words of a question asked with Enter
+            const n = await askBox('Save this view', 'Name for this view', jobF || typed || 'My view');
             if (!n) return;
-            views.push({ name: n, chip, job: jobF, q });
+            views.push({ name: n, chip, job: jobF, q, typed });
             await api('prefSet', 'views.people', views);
             drawViews();
             toast('View saved.');
