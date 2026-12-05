@@ -271,21 +271,31 @@ async function pageMakeCredits() {
     speed: 1,
     loop: false,
   };
-  let saveT;
+  let saveT = null;
+  const saveNow = () => {
+    clearTimeout(saveT);
+    saveT = null;
+    R.look = S.look;
+    R.shape = S.shape;
+    R.layout = S.layout;
+    R.colors = S.colors;
+    return api('rollSave', proj.id, R).then((r) => {
+      if (r && r.ok === false && !S.warned) {
+        S.warned = true;
+        toast('Sign in to keep these changes. They show now but will not be saved.');
+      }
+    });
+  };
   const persist = () => {
     clearTimeout(saveT);
-    saveT = setTimeout(() => {
-      R.look = S.look;
-      R.shape = S.shape;
-      R.layout = S.layout;
-      R.colors = S.colors;
-      api('rollSave', proj.id, R).then((r) => {
-        if (r && r.ok === false && !S.warned) {
-          S.warned = true;
-          toast('Sign in to keep these changes. They show now but will not be saved.');
-        }
-      });
-    }, 400);
+    saveT = setTimeout(saveNow, 400);
+  };
+  // The page draws itself again from what is saved. A change still waiting its 400 ms is saved
+  // first, or the page came back with the look from before it: Reset after a slider was moved did
+  // nothing the first time.
+  const redrawSaved = async () => {
+    if (saveT) await saveNow();
+    redraw();
   };
   const cv = h('canvas', { class: 'crcv' });
   const stage = h('div', { class: 'crstage' }, cv);
@@ -668,9 +678,9 @@ async function pageMakeCredits() {
         'button',
         {
           class: 'ob2 sm',
-          onClick: () => {
+          onClick: async () => {
             Object.assign(S.look, DEF_LOOK);
-            persist();
+            await saveNow();
             redraw();
           },
         },
@@ -757,7 +767,7 @@ async function pageMakeCredits() {
             class: K.crmode === k ? 'on' : '',
             onClick: () => {
               K.crmode = k;
-              redraw();
+              redrawSaved();
             },
           },
           h('b', {}, t),
