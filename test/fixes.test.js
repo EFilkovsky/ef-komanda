@@ -305,24 +305,43 @@ test('B03 the import preview picks the same person the slow scan picked', async 
   );
   const got = t.IO.importPreview(second).rows;
 
-  // The old rule, word for word: the first person in book order with the same email or phone,
-  // otherwise the first with the same name.
+  // The rule, by a plain scan (fix D01 of part 4 added the names): the first person in book order
+  // with the same email or phone and a name that agrees, otherwise the first with the same name.
+  // Without either, a row higher up in the file that is the same person by the same two tests
+  // hands on its match. Without that too, the first person with the same email or phone is shown,
+  // as a question only.
   const digits = (s) => {
     const d = String(s || '').replace(/\D/g, '');
     return d.length === 11 && d[0] === '1' ? d.slice(1) : d;
   };
   const people = t.D.q('SELECT id,name,first,mi,last,phone,email FROM people');
-  const slow = (r) =>
-    people.find(
-      (p) =>
-        (r.email && p.email && p.email.toLowerCase() === r.email.toLowerCase()) ||
-        (digits(r.phone).length >= 10 && digits(p.phone) === digits(r.phone))
-    ) || people.find((p) => N.sameName(p, r));
+  const direct = (p, r) =>
+    (r.email && p.email && p.email.toLowerCase() === r.email.toLowerCase()) ||
+    (digits(r.phone).length >= 10 && digits(p.phone) === digits(r.phone));
+  const done = [];
+  const slow = (r) => {
+    const m = people.find((p) => direct(p, r) && N.namesAgree(p, r)) || people.find((p) => N.sameName(p, r));
+    if (m) {
+      done.push({ r, match: m, shares: false, dupOf: null });
+      return m;
+    }
+    const up = done.find((x) => direct(x.r, r) && N.namesAgree(x.r, r)) || done.find((x) => N.sameName(x.r, r));
+    if (up) {
+      const root = up.dupOf != null ? done[up.dupOf] : up;
+      const match = root.shares ? null : root.match;
+      done.push({ r, match, shares: false, dupOf: done.indexOf(root) });
+      return match;
+    }
+    const other = people.find((p) => direct(p, r)) || null;
+    done.push({ r, match: other, shares: !!other, dupOf: null });
+    return other;
+  };
   assert.equal(got.length, 400);
   let matched = 0;
   for (const r of got) {
     const want = slow(r);
     assert.equal(r.match ? r.match.id : null, want ? want.id : null, `row ${r.i}: ${r.name}`);
+    assert.equal(!!r.shares, done[done.length - 1].shares, `row ${r.i}: ${r.name}, offered as a question or not`);
     if (want) matched++;
   }
   assert.ok(matched > 100 && matched < 400, 'the sample has both kinds of row');

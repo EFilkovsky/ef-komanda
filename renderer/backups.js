@@ -142,7 +142,13 @@ async function importFlow(after, given) {
         h(
           'div',
           { style: { flex: 1 } },
-          x.dupOf != null ? `Same as ${(rows[x.dupOf] || x).name}, higher up in this file` : x.match ? 'Looks like ' + x.match.name : 'New',
+          x.dupOf != null
+            ? `Same as ${(rows[x.dupOf] || x).name}, higher up in this file`
+            : x.match
+              ? x.shares
+                ? `Same ${x.shares === 'email' ? 'email' : 'phone number'} as ${x.match.name}`
+                : 'Looks like ' + x.match.name
+              : 'New',
           x.aside && x.aside.length ? h('div', { class: 'hint' }, asideLine(x.aside)) : null
         ),
         h('div', { style: { padding: '4px 8px' } }, sels[i])
@@ -158,6 +164,9 @@ async function importFlow(after, given) {
         'p',
         { class: 'sub' },
         `${r.kind}. ${r.same} may already be in your book.` +
+          (r.shared
+            ? ` ${plural(r.shared, 'row has', 'rows have')} the phone number or email of someone with another name. ${r.shared === 1 ? 'It comes' : 'They come'} in as new unless you pick "Merge with match".`
+            : '') +
           (r.twice ? ` ${plural(r.twice, 'row repeats', 'rows repeat')} someone higher up in this file.` : '') +
           ' Nothing changes until you press Import.'
       ),

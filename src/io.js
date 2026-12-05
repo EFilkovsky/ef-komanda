@@ -366,7 +366,9 @@ function importPreview(file, mapping) {
   const done = [];
   const topmost = (list) => list.reduce((best, x) => (best === null || x.i < best.i ? x : best), null);
   const sameAbove = (r, d) => {
-    const direct = [...((r.email && seen.email.get(r.email.toLowerCase())) || []), ...((d.length >= 10 && seen.phone.get(d)) || [])];
+    const direct = [...((r.email && seen.email.get(r.email.toLowerCase())) || []), ...((d.length >= 10 && seen.phone.get(d)) || [])].filter(
+      (x) => N.namesAgree(x, r)
+    );
     const fl = N.key(r.first) ? seen.fl.get(N.key(r.first) + '|' + N.key(r.last)) : null;
     const named = [...(fl || []), ...(seen.name.get(N.key(r.name)) || [])].filter((x) => N.sameName(x, r));
     const e = topmost(direct) || topmost(named);
@@ -385,8 +387,12 @@ function importPreview(file, mapping) {
       const r = checkRow(raw);
       const d = digits(r.phone);
       const direct = [...((r.email && byEmail.get(r.email.toLowerCase())) || []), ...((d.length >= 10 && byPhone.get(d)) || [])];
+      // The same phone number or email makes someone the same person only when the names agree
+      // too: a production office number or a shared email belongs to several people. Someone with
+      // the same name comes next. A shared number under another name is still shown, as a
+      // question: that row comes in as new unless "Merge with match" is picked.
       const m =
-        earliest(direct) ||
+        earliest(direct.filter((p) => N.namesAgree(p, r))) ||
         earliest(
           [
             ...((N.key(r.first) && byFirstLast.get(N.key(r.first) + '|' + N.key(r.last))) || []),
@@ -396,11 +402,15 @@ function importPreview(file, mapping) {
       // Someone in the book comes first. Otherwise a row higher up in the file that is the same
       // person: this row goes wherever that one goes.
       const e = m ? null : sameAbove(r, d);
+      const other = m || e ? null : earliest(direct);
+      const card = (p) => ({ id: p.id, name: p.name, phone: D.fmtPhone(p.phone), email: p.email });
       const row = {
         i,
         ...r,
         phone: r.phone ? D.fmtPhone(r.phone) : '',
-        match: m ? { id: m.id, name: m.name, phone: D.fmtPhone(m.phone), email: m.email } : e ? e.match : null,
+        // A row above that only shares a number with someone does not hand that person on.
+        match: m ? card(m) : e ? (e.shares ? null : e.match) : other ? card(other) : null,
+        shares: other ? (r.email && other.email && r.email.toLowerCase() === other.email.toLowerCase() ? 'email' : 'phone') : '',
         dupOf: e ? e.i : null,
         action: m || e ? 'merge' : 'add',
       };
@@ -412,7 +422,8 @@ function importPreview(file, mapping) {
     kind,
     rows: ans,
     total: ans.length,
-    same: ans.filter((x) => x.match).length,
+    same: ans.filter((x) => x.match && !x.shares).length,
+    shared: ans.filter((x) => x.shares).length,
     twice: ans.filter((x) => x.dupOf != null).length,
     table,
     file,

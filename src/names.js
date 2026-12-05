@@ -29,6 +29,22 @@ function sameName(a, b) {
   if (!mx || !my) return 'initial';
   return '';
 }
+// Whether two names can be one person written two ways: "Ada Vance", "A. Vance" and "Ada M. Vance"
+// can; "Cy Moss" and "Cleo Reed" cannot, and nor can "Ada Vance" and "Ada Moss". The surnames are the
+// same, the first names are the same or one is the initial of the other, and the middle initials do
+// not disagree. An import trusts a shared phone number or email only when the names agree as well.
+function namesAgree(a, b) {
+  if (sameName(a, b)) return true;
+  const x = a.first !== undefined && a.first !== null ? a : splitName(a.name);
+  const y = b.first !== undefined && b.first !== null ? b : splitName(b.name);
+  const f = key(x.first),
+    g = key(y.first);
+  if (!f || !g || key(x.last) !== key(y.last)) return false;
+  const mx = key(x.mi)[0] || '',
+    my = key(y.mi)[0] || '';
+  if (mx && my && mx !== my) return false;
+  return (f.length === 1 && g[0] === f) || (g.length === 1 && f[0] === g);
+}
 // Windows refuses \ / : * ? " < > | in a file name, refuses a trailing dot or space, and keeps a
 // handful of device names reserved. Everything that builds a file name from a project or person
 // goes through here.
@@ -42,4 +58,4 @@ const safeName = (s, fallback = 'Untitled') =>
     .slice(0, 120)
     .trim() || fallback;
 
-module.exports = { splitName, joinName, sameName, key, safeName };
+module.exports = { splitName, joinName, sameName, namesAgree, key, safeName };
