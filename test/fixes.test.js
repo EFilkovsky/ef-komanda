@@ -259,7 +259,8 @@ test('B04 a failed backup clears up after itself, and old mail folders are swept
   const real = fs.renameSync;
   let failed = 0;
   fs.renameSync = (a, b) => { if (String(a).endsWith('.part') && !failed) { failed++; throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }); } return real(a, b); };
-  try { await t.B.runNow({ force: true }); } catch { /* the failure itself is not the point */ } finally { fs.renameSync = real; }
+  const putBack = () => { fs.renameSync = real; };
+  try { await t.B.runNow({ force: true }); } catch { /* the failure itself is not the point */ } finally { putBack(); }
   assert.equal(failed, 1, 'the failure was really injected');
   assert.deepEqual(fs.readdirSync(bdir).filter((f) => f.endsWith('.part')), []);
   const again = await t.B.runNow({ force: true });

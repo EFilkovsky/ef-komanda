@@ -10,7 +10,7 @@ module.exports = [
       globals: { require: 'readonly', module: 'writable', exports: 'writable', process: 'readonly',
         Buffer: 'readonly', __dirname: 'readonly', console: 'readonly', fetch: 'readonly',
         setTimeout: 'readonly', clearTimeout: 'readonly', setInterval: 'readonly', clearInterval: 'readonly',
-        URLSearchParams: 'readonly', AbortSignal: 'readonly' },
+        URLSearchParams: 'readonly', AbortSignal: 'readonly', URL: 'readonly', TextDecoder: 'readonly', Response: 'readonly' },
     },
     rules: {
       'require-atomic-updates': 'error',   // the lost-update race in runNow (T1)
@@ -22,6 +22,12 @@ module.exports = [
       'no-self-assign': 'error',
       eqeqeq: ['warn', 'smart'],
     },
+  },
+  {
+    // These tests hold code that runs inside the page (the callbacks handed to page.evaluate),
+    // where the browser's names and the app's own exist. no-undef cannot tell the two sides apart.
+    files: ['test/ui/**/*.js', 'test/app/**/*.js'],
+    rules: { 'no-undef': 'off' },
   },
   {
     files: ['renderer/**/*.js'],

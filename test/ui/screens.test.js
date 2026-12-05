@@ -16,7 +16,7 @@ test.after(async () => { if (browser) await browser.close(); });
 
 // A screen test: skipped when there is no browser, and the page is always closed afterwards.
 const screen = (name, fn) => test(name, async (tc) => {
-  if (!browser) return tc.skip(why);
+  if (!browser) { tc.skip(why); return; }
   const opened = [];
   const show = async (t, o) => { const s = await open(browser, t, o); opened.push(s); return s; };
   try { await fn(show); } finally { for (const s of opened) await s.close(); }
