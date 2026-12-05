@@ -79,7 +79,9 @@ test('nothing is invented out of nothing', () => {
 test('states are two capitals, emails are lower case', () => {
   assert.strictEqual(fixState('pa'), 'PA');
   assert.strictEqual(fixState('Pa'), 'PA');
-  assert.strictEqual(fixState('pennsylvania'), 'Pennsylvania');
+  assert.strictEqual(fixState('pennsylvania'), 'PA');
+  assert.strictEqual(fixState('New  York'), 'NY');
+  assert.strictEqual(fixState('ontario'), 'Ontario');
   assert.strictEqual(fixEmail('JOHN@Example.COM'), 'john@example.com');
   assert.strictEqual(fixEmail('  Ada@Example.com '), 'ada@example.com');
 });

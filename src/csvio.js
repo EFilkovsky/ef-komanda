@@ -31,7 +31,32 @@ const g = (o, ...ks) => {
   for (const k of ks) if (o[k]) return o[k];
   return '';
 };
-const abbr = (s) => (s.length === 2 ? s.toUpperCase() : s);
+const C = require('../renderer/caps');
+// "park;exterior; water" in a Tags cell is three tags.
+const tagList = (s) =>
+  [
+    ...new Set(
+      String(s || '')
+        .split(/[;|,]/)
+        .map((x) => x.trim())
+        .filter(Boolean)
+    ),
+  ].join(', ');
+// A project's kind, in the app's own words where it has one. Anything else is kept as written.
+const KIND_WORD = {
+  feature: 'Feature film',
+  'feature film': 'Feature film',
+  short: 'Short film',
+  'short film': 'Short film',
+  commercial: 'Commercial',
+  'music video': 'Music video',
+  event: 'Event',
+  other: 'Other',
+};
+const kindWord = (s) => {
+  const t = String(s || '').trim();
+  return KIND_WORD[t.toLowerCase()] || t;
+};
 
 function locationsTable(ids) {
   const ls = D.locationsAll()
@@ -51,12 +76,12 @@ function locationRows(file) {
     .map((o) => {
       const r = {
         name: g(o, 'name', 'location'),
-        address: g(o, 'address', 'street', 'streetaddress'),
-        city: g(o, 'city'),
-        state: abbr(g(o, 'state')),
+        address: C.fixCase(g(o, 'address', 'street', 'streetaddress')),
+        city: C.fixCase(g(o, 'city')),
+        state: C.fixState(g(o, 'state')),
         zip: ((z) => (/^\d{5}(-\d{4})?$/.test(z) ? z.slice(0, 5) : z))(g(o, 'zip', 'zipcode', 'postalcode', 'postcode').trim()),
         type: g(o, 'kind', 'type'),
-        tags: g(o, 'tags'),
+        tags: tagList(g(o, 'tags')),
         notes: g(o, 'notes'),
       };
       r.same = have.has(key(r.name) + '|' + key(r.address));
@@ -124,7 +149,7 @@ function projectRows(file) {
     .filter((o) => g(o, 'name', 'project'))
     .map((o) => ({
       name: g(o, 'name', 'project'),
-      type: g(o, 'type'),
+      type: kindWord(g(o, 'type', 'kind')),
       ...(() => {
         const cells = g(o, 'days', 'dates')
           .split(/[;|]/)

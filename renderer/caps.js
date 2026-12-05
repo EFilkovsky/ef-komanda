@@ -166,11 +166,72 @@
     return parts.map((p, i) => piece(p, { first: i === 0, last: i === parts.length - 1 })).join(' ');
   }
 
-  // A US state is two letters, always capitals. Anything longer is a name.
-  const fixState = (s) => (typeof s === 'string' && /^[A-Za-z]{2}$/.test(s.trim()) ? s.trim().toUpperCase() : fixCase(s));
+  // A US state is two letters, always capitals. A state written out in full becomes its code,
+  // which is what every address box in the app holds. Anything else is left as a name.
+  const STATE_CODE = {
+    alabama: 'AL',
+    alaska: 'AK',
+    arizona: 'AZ',
+    arkansas: 'AR',
+    california: 'CA',
+    colorado: 'CO',
+    connecticut: 'CT',
+    delaware: 'DE',
+    'district of columbia': 'DC',
+    florida: 'FL',
+    georgia: 'GA',
+    hawaii: 'HI',
+    idaho: 'ID',
+    illinois: 'IL',
+    indiana: 'IN',
+    iowa: 'IA',
+    kansas: 'KS',
+    kentucky: 'KY',
+    louisiana: 'LA',
+    maine: 'ME',
+    maryland: 'MD',
+    massachusetts: 'MA',
+    michigan: 'MI',
+    minnesota: 'MN',
+    mississippi: 'MS',
+    missouri: 'MO',
+    montana: 'MT',
+    nebraska: 'NE',
+    nevada: 'NV',
+    'new hampshire': 'NH',
+    'new jersey': 'NJ',
+    'new mexico': 'NM',
+    'new york': 'NY',
+    'north carolina': 'NC',
+    'north dakota': 'ND',
+    ohio: 'OH',
+    oklahoma: 'OK',
+    oregon: 'OR',
+    pennsylvania: 'PA',
+    'rhode island': 'RI',
+    'south carolina': 'SC',
+    'south dakota': 'SD',
+    tennessee: 'TN',
+    texas: 'TX',
+    utah: 'UT',
+    vermont: 'VT',
+    virginia: 'VA',
+    washington: 'WA',
+    'west virginia': 'WV',
+    wisconsin: 'WI',
+    wyoming: 'WY',
+    'puerto rico': 'PR',
+    guam: 'GU',
+  };
+  const fixState = (s) => {
+    if (typeof s !== 'string') return fixCase(s);
+    const t = s.trim();
+    if (/^[A-Za-z]{2}$/.test(t)) return t.toUpperCase();
+    return STATE_CODE[t.toLowerCase().replace(/\s+/g, ' ')] || fixCase(s);
+  };
   const fixEmail = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : s);
 
-  const api = { fixCase, fixState, fixEmail, SMALL, ALLCAPS };
+  const api = { fixCase, fixState, fixEmail, SMALL, ALLCAPS, STATE_CODE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.fixCase = fixCase;
