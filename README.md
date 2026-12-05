@@ -41,7 +41,8 @@ To build an installer into `dist/`:
 npx electron-builder --win
 ```
 
-`npm run test:ui` opens the real screens in a headless browser. It needs
+`npm run test:ui` opens the real screens in a headless browser. `npm run test:app`
+starts the whole app on Electron and goes through every page. Both need
 Playwright; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Released installers are built only by GitHub Actions from a tag on this

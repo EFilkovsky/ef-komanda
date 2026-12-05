@@ -46,7 +46,9 @@ Or individually:
   the December 2026 audit, named after the fix. `test/ui/` opens the real screens in headless
   Chromium with `window.komanda` wired to the real `src/` code: `npm run test:ui`. It needs
   Playwright (`npm install -D playwright`, then `npx playwright install chromium`) and skips
-  itself without it, except in CI.
+  itself without it, except in CI. `test/app/` starts the whole app on Electron, on an empty
+  book in a temporary folder, and goes through every page: `npm run test:app`. It needs
+  version 13 or later of the database module, which loads in Node and in Electron alike.
 - One exception to "src stands alone": `src/io.js` loads `renderer/caps.js`, so an import
   tidies capitals by exactly the rules the screens use. It is the only file both sides load.
 
