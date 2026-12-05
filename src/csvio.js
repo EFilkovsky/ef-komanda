@@ -241,8 +241,27 @@ function writeTable(file, fmt, t) {
   else writeCsv(file, t.head, t.rows);
   return { ok: true, count: t.rows.length };
 }
+// One cell of the table for PDF and print.
+//
+// A table gives each column the room its widest cell asks for, and a word with nowhere to break
+// asks for its whole length. One 160-letter surname took most of the page, broke every phone
+// number over three lines and pushed the last four columns off the paper. So a cell holding a
+// word longer than LONG characters gets places inside that word where it may break, and is kept
+// from asking for more than LONG characters of width. A cell that is only a phone number stays
+// on one line. Any other cell is written as it always was.
+const LONG = 40;
+const tableCell = (c) => {
+  const s = String(c == null ? '' : c);
+  if (/^[\d() +.-]{7,22}$/.test(s)) return `<td class="k">${htmlEsc(s)}</td>`;
+  if (!s.split(/\s+/).some((w) => w.length > LONG)) return `<td>${htmlEsc(s)}</td>`;
+  const soft = s
+    .split(/(\s+)/)
+    .map((w) => (w.length > LONG ? (w.match(/.{1,10}/gu) || [w]).map(htmlEsc).join('<wbr>') : htmlEsc(w)))
+    .join('');
+  return `<td><div class="w">${soft}</div></td>`;
+};
 function tableHtml(t) {
-  return `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:landscape;margin:12mm}body{font:11px Arial,sans-serif;color:#111}h1{font:20px Georgia,serif;margin:0 0 2px}p{margin:0 0 8px;color:#666}table{border-collapse:collapse;width:100%}th{text-align:left;background:#c8412b;color:#fff;padding:4px 6px}td{padding:4px 6px;border-bottom:1px solid #ddd}tr:nth-child(even) td{background:#f6f3ef}.f{margin-top:10px;color:#888;font-size:10px}</style></head><body><h1>EF Komanda: ${htmlEsc(t.title)}</h1><p>${t.rows.length} ${t.rows.length === 1 ? 'row' : 'rows'}  ·  ${new Date().toLocaleDateString('en-US')}</p><table><thead><tr>${t.head.map((x) => `<th>${htmlEsc(x)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((r) => `<tr>${r.map((c) => `<td>${htmlEsc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table><div class="f">Made with EF Komanda, free from eyalf.com</div></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:landscape;margin:12mm}body{font:11px Arial,sans-serif;color:#111}h1{font:20px Georgia,serif;margin:0 0 2px}p{margin:0 0 8px;color:#666}table{border-collapse:collapse;width:100%}th{text-align:left;background:#c8412b;color:#fff;padding:4px 6px}td{padding:4px 6px;border-bottom:1px solid #ddd}tr:nth-child(even) td{background:#f6f3ef}.k{white-space:nowrap}.w{max-width:${LONG}ch;overflow-wrap:anywhere}.f{margin-top:10px;color:#888;font-size:10px}</style></head><body><h1>EF Komanda: ${htmlEsc(t.title)}</h1><p>${t.rows.length} ${t.rows.length === 1 ? 'row' : 'rows'}  ·  ${new Date().toLocaleDateString('en-US')}</p><table><thead><tr>${t.head.map((x) => `<th>${htmlEsc(x)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((r) => `<tr>${r.map(tableCell).join('')}</tr>`).join('')}</tbody></table><div class="f">Made with EF Komanda, free from eyalf.com</div></body></html>`;
 }
 module.exports = {
   locationsTable,
