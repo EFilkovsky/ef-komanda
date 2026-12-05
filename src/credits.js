@@ -184,10 +184,15 @@ function groupOrder(prodId) {
 }
 
 // Drag order is kept in the billing number, which cast credits already used. A group nobody has
-// dragged has nothing but zeros in it, so it still comes out A to Z.
-function creditsReorder(prodId, ids) {
+// dragged has nothing but zeros in it, so it still comes out A to Z. moved: a person dragged into
+// this department from another, { id, group }. Moving and ordering are one change, so one Undo
+// takes back the whole drag.
+function creditsReorder(prodId, ids, moved) {
   if (!Array.isArray(ids) || !ids.length) return { ok: true }; // nothing dragged, nothing to write
-  D.tx(() => ids.forEach((id, i) => D.historyUpdate(id, { billing: i + 1 })));
+  D.tx(() => {
+    if (moved && moved.id && moved.group) D.historyUpdate(moved.id, { creditGroup: moved.group });
+    ids.forEach((id, i) => D.historyUpdate(id, { billing: i + 1 }));
+  });
   return { ok: true };
 }
 function creditsGroupOrder(prodId, names) {

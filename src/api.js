@@ -127,7 +127,7 @@ function build(ui) {
     rollGet: (id) => CR.rollGet(id),
     rollSave: (id, d) => CR.rollSave(id, d),
     rollText: (id) => CR.rollText(id),
-    creditsReorder: (id, ids) => CR.creditsReorder(id, ids),
+    creditsReorder: (id, ids, moved) => CR.creditsReorder(id, ids, moved),
     creditsGroupOrder: (id, names) => CR.creditsGroupOrder(id, names),
     rollCardText: (id, card) => CR.rollCardText(id, card, CR.rollGet(id).roles),
     jobMapSet: (d, p, i) => CR.mapSet(d, p, i),
@@ -692,6 +692,9 @@ function build(ui) {
     // small changes, undone with Ctrl+Z and no message, as a saved person is
     daysRemoveMany: 'that change',
     historyUpdate: 'that change',
+    creditSet: 'that change',
+    creditsReorder: 'that change',
+    creditsGroupOrder: 'that change',
     contactArchiveUse: 'that change',
     contactArchiveDrop: 'that change',
   };
@@ -699,11 +702,13 @@ function build(ui) {
     const f = api[n];
     if (BK.isRead(n)) continue;
     api[n] = async (...x) => {
-      BK.bump();
-      let file = null;
+      if (!BK.isKept(n)) BK.bump();
+      let file = null,
+        at = '';
       if (UNDOABLE[n] && BK.worthCopy(n)) {
         // Not swallowed any more: a failure here is why Undo would otherwise just vanish.
         try {
+          at = new Date().toISOString();
           file = BK.snapshot();
           BK.clearCopyProblem();
         } catch (e) {
@@ -712,7 +717,10 @@ function build(ui) {
         }
       }
       const r = await f(...x);
-      if (file && !(r && r.ok === false)) BK.offerUndo(file, UNDOABLE[n]);
+      // A call sheet saved for a day the project did not have adds the day too, which Undo cannot
+      // carry over: that one ends Undo after all.
+      if (BK.isKept(n) && r && r.dayAdded) BK.bump();
+      if (file && !(r && r.ok === false)) BK.offerUndo(file, UNDOABLE[n], at);
       return r;
     };
   }

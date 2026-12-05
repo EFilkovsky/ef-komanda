@@ -1358,11 +1358,13 @@ async function creditsTab(id) {
     const clearMarks = () =>
       body.querySelectorAll('.dropup,.dropdn,.dropin').forEach((e) => e.classList.remove('dropup', 'dropdn', 'dropin'));
 
-    async function commitRows(groupName) {
+    // movedId: a person who came from another department. The move and the new order are one
+    // change, so one Undo takes back the whole drag.
+    async function commitRows(groupName, movedId) {
       const box = body.querySelector(`.cgrp[data-g="${cssq(groupName)}"]`);
       if (!box) return;
       const ids = [...box.querySelectorAll('.crow')].map((r) => r.dataset.hid);
-      await api('creditsReorder', id, ids);
+      await api('creditsReorder', id, ids, movedId ? { id: movedId, group: groupName } : null);
     }
     async function commitGroups() {
       const names = [...body.querySelectorAll('.cgrp')].map((b) => b.dataset.g);
@@ -1404,8 +1406,7 @@ async function creditsTab(id) {
         const b = row.getBoundingClientRect();
         row.parentNode.insertBefore(moving, e.clientY < b.top + b.height / 2 ? row : row.nextSibling);
         const to = row.closest('.cgrp').dataset.g;
-        if (to !== drag.from) await api('creditSet', drag.hid, { creditGroup: to });
-        await commitRows(to);
+        await commitRows(to, to !== drag.from ? drag.hid : null);
         draw();
       });
       return grab;
@@ -1458,8 +1459,7 @@ async function creditsTab(id) {
         const moving = body.querySelector(`.crow[data-hid="${cssq(drag.hid)}"]`);
         if (!moving) return;
         box.append(moving);
-        await api('creditSet', drag.hid, { creditGroup: name });
-        await commitRows(name);
+        await commitRows(name, drag.hid);
         draw();
       });
       return grab;

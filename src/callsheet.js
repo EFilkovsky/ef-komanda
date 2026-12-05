@@ -119,8 +119,11 @@ function save(pid, date, data) {
     JSON.stringify({ ...rest, seeded: true, known }),
     new Date().toISOString()
   );
+  // dayAdded: the sheet was for a day the project did not have, which is added now. Undo cannot
+  // carry that over, so the api ends Undo then (see KEPT in book.js).
+  const had = one('SELECT 1 FROM prod_days WHERE production_id=? AND date=?', pid, date);
   D.dayAdd(pid, date, 'Call sheet');
-  return { ok: true };
+  return had ? { ok: true } : { ok: true, dayAdded: true };
 }
 function days(pid, known) {
   const P = known || D.projectGet(pid);

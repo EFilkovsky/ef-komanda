@@ -117,6 +117,11 @@ const READS = new Set([
 //     rolled the whole book file back would quietly undo the new password with it.
 //   bookMove, bookUse - they move where the book lives and relaunch the app.
 const isRead = (name) => READS.has(name);
+// Writes that leave Undo on offer, because Undo and Redo carry what they wrote into the book they
+// put back (see carried below). Saving a call sheet is one: a call sheet saves itself as it is
+// worked on, and Save PDF saves it first, so a delete just before could not be undone (T-35).
+const KEPT = new Set(['csSave', 'csCopy']);
+const isKept = (name) => KEPT.has(name);
 
 function safeDir() {
   const d = path.join(state.dir, 'safety copies');
@@ -145,8 +150,18 @@ function snapshot(label) {
 }
 let lastSmall = 0;
 // A small change gets a copy only if the book is small: one person saved, shoot days taken off,
-// one pay rate. A single person save not when it is part of a rush of saves either.
-const SMALL = new Set(['personSave', 'daysRemoveMany', 'historyUpdate', 'contactArchiveUse', 'contactArchiveDrop']);
+// one pay rate, a change to a project's credits list. A single person save not when it is part of a
+// rush of saves either.
+const SMALL = new Set([
+  'personSave',
+  'daysRemoveMany',
+  'historyUpdate',
+  'contactArchiveUse',
+  'contactArchiveDrop',
+  'creditSet',
+  'creditsReorder',
+  'creditsGroupOrder',
+]);
 function worthCopy(name) {
   if (!SMALL.has(name)) return true;
   let big = false;
@@ -161,9 +176,34 @@ function worthCopy(name) {
   lastSmall = now;
   return !big && !rush;
 }
-function offerUndo(file, label) {
-  undo = { file, label, writes };
+// at: when the copy was made. What a kept write saved after that is carried over.
+function offerUndo(file, label, at) {
+  undo = { file, label, writes, at };
   redo = null;
+}
+// The call sheets saved since a copy was made, to be written into the book that Undo or Redo puts
+// back. Saving a call sheet is the only thing that writes them with a time; the changes Undo takes
+// back only ever delete them, so a sheet with a later time was saved after the change.
+function carried(since) {
+  if (!since) return [];
+  try {
+    return state.db.prepare('SELECT production_id, date, data, updated FROM callsheets WHERE updated > ?').all(since);
+  } catch {
+    return [];
+  }
+}
+function carryIn(sheets) {
+  if (!sheets.length) return;
+  try {
+    const has = state.db.prepare('SELECT 1 FROM productions WHERE id=?');
+    const put = state.db.prepare('INSERT OR REPLACE INTO callsheets(production_id,date,data,updated) VALUES(?,?,?,?)');
+    state.db.transaction(() => {
+      // A sheet of a project the book put back does not have stays out with it.
+      for (const c of sheets) if (has.get(c.production_id)) put.run(c.production_id, c.date, c.data, c.updated);
+    })();
+  } catch {
+    /* the book is back either way */
+  }
 }
 // A safety copy that cannot be written means Undo quietly stops working, and until now
 // nothing said so: the Undo offer simply never appeared. If the folder is unwritable or the
@@ -188,11 +228,13 @@ function redoInfo() {
 function swap(target, word) {
   if (B.busy()) return { ok: false, error: `A backup is running right now. Try ${word} again in a moment.` };
   let here = null;
+  const hereAt = new Date().toISOString();
   try {
     here = snapshot();
   } catch {
     here = null;
   }
+  const sheets = carried(target.at);
   // Settings and saved map look-ups are saved without cancelling Undo, so Undo must not take
   // them back either. Read them now and write them into the book that is swapped in.
   let keep = [];
@@ -248,8 +290,9 @@ function swap(target, word) {
   } catch {
     /* the book is back either way */
   }
+  carryIn(sheets);
   writes++;
-  return { ok: true, label: target.label, here };
+  return { ok: true, label: target.label, here, hereAt };
 }
 function undoDo() {
   const u = undoInfo();
@@ -260,7 +303,7 @@ function undoDo() {
   if (!r.ok) return r;
   undo = null;
   // Where we stood a moment ago becomes what Redo puts back.
-  redo = r.here ? { file: r.here, label: was.label, writes } : null;
+  redo = r.here ? { file: r.here, label: was.label, writes, at: r.hereAt } : null;
   return { ok: true, label: r.label };
 }
 function redoDo() {
@@ -272,7 +315,7 @@ function redoDo() {
   if (!r.ok) return r;
   redo = null;
   // And the other way round, so the two can be pressed back and forth.
-  undo = r.here ? { file: r.here, label: was.label, writes } : null;
+  undo = r.here ? { file: r.here, label: was.label, writes, at: r.hereAt } : null;
   return { ok: true, label: r.label };
 }
 
@@ -356,4 +399,5 @@ module.exports = {
   useFolder,
   bump,
   isRead,
+  isKept,
 };
