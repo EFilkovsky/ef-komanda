@@ -18,7 +18,11 @@ async function call(url, { method = 'GET', body, headers = {}, timeout = 8000 } 
   });
   const text = await res.text();
   let json = null;
-  try { json = text ? JSON.parse(text) : null; } catch { /* Google returned something that is not JSON */ }
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    /* Google returned something that is not JSON */
+  }
   if (!res.ok) {
     const msg = (json && json.error && json.error.message) || `Google answered ${res.status}`;
     throw Object.assign(new Error(msg), { status: res.status === 429 ? 429 : 502, google: res.status });
@@ -38,7 +42,8 @@ async function autocomplete({ input, sessionToken, country = 'us', origin }) {
     ...(origin ? { origin: { latitude: origin.lat, longitude: origin.lon } } : {}),
   };
   const j = await call('https://places.googleapis.com/v1/places:autocomplete', {
-    method: 'POST', body,
+    method: 'POST',
+    body,
     headers: { 'X-Goog-FieldMask': 'suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat' },
   });
   return (j.suggestions || [])
@@ -76,7 +81,8 @@ function shapePlace(j) {
     placeId: j.id || '',
     name: (j.displayName && j.displayName.text) || '',
     street: [num, route].filter(Boolean).join(' '),
-    city: comp(a, 'locality').long || comp(a, 'postal_town').long || comp(a, 'sublocality').long || comp(a, 'administrative_area_level_3').long,
+    city:
+      comp(a, 'locality').long || comp(a, 'postal_town').long || comp(a, 'sublocality').long || comp(a, 'administrative_area_level_3').long,
     state: comp(a, 'administrative_area_level_1').short,
     zip: comp(a, 'postal_code').long,
     country: comp(a, 'country').short,
@@ -94,11 +100,12 @@ async function geocode({ address, region = 'us' }) {
   const u = new URL('https://maps.googleapis.com/maps/api/geocode/json');
   u.searchParams.set('address', address);
   if (region) u.searchParams.set('region', region);
-  u.searchParams.set('key', KEY());          // this endpoint still takes the key in the query
+  u.searchParams.set('key', KEY()); // this endpoint still takes the key in the query
   const res = await fetch(u, { signal: AbortSignal.timeout(8000) });
   const j = await res.json();
   if (j.status === 'ZERO_RESULTS') return null;
-  if (j.status !== 'OK') throw Object.assign(new Error(j.error_message || j.status), { status: j.status === 'OVER_QUERY_LIMIT' ? 429 : 502 });
+  if (j.status !== 'OK')
+    throw Object.assign(new Error(j.error_message || j.status), { status: j.status === 'OVER_QUERY_LIMIT' ? 429 : 502 });
   const r = j.results[0];
   const num = comp(r.address_components, 'street_number').long;
   return {
@@ -132,8 +139,6 @@ async function route({ from, to, mode = 'DRIVE' }) {
   return { meters: r.distanceMeters || 0, seconds: Number(String(r.duration || '0s').replace('s', '')) };
 }
 
-const placeOrPoint = (x) =>
-  x && x.placeId ? { placeId: x.placeId }
-    : { location: { latLng: { latitude: x.lat, longitude: x.lon } } };
+const placeOrPoint = (x) => (x && x.placeId ? { placeId: x.placeId } : { location: { latLng: { latitude: x.lat, longitude: x.lon } } });
 
 module.exports = { autocomplete, placeDetails, geocode, route, shapePlace };

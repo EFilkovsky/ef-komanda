@@ -18,7 +18,7 @@ test('SHOUTING, which is what a contacts export hands you, is folded down', () =
 });
 
 test('a value already carrying both cases is left exactly as typed', () => {
-  same('van Beethoven', 'van Beethoven');      // a surname field on its own
+  same('van Beethoven', 'van Beethoven'); // a surname field on its own
   same('de Niro', 'de Niro');
   same('John Smith', 'John Smith');
   same('eBay Listings', 'eBay Listings');
@@ -29,10 +29,10 @@ test('capitals someone clearly meant are left alone', () => {
   same('MacGregor', 'MacGregor');
   same('DeVito', 'DeVito');
   same('iPhone', 'iPhone', { single: true });
-  same('van der Berg', 'van der Berg');        // already mixed: left exactly as typed
+  same('van der Berg', 'van der Berg'); // already mixed: left exactly as typed
 });
 
-test('the trade\'s own shorthand stays in capitals', () => {
+test("the trade's own shorthand stays in capitals", () => {
   same('vfx supervisor', 'VFX Supervisor');
   same('1st ad', '1st AD');
   same('dp', 'DP');
@@ -42,14 +42,14 @@ test('the trade\'s own shorthand stays in capitals', () => {
 test('surname particles keep their small letter in the middle of a name', () => {
   same('ludwig van beethoven', 'Ludwig van Beethoven');
   same('robert de niro', 'Robert de Niro');
-  same('van halen', 'Van Halen');                 // nothing before it, so it takes the capital
+  same('van halen', 'Van Halen'); // nothing before it, so it takes the capital
 });
 
 test('small words stay small inside a title, but not at either end', () => {
   same('director of photography', 'Director of Photography');
   same('the king of the hill', 'The King of the Hill');
   same('a river runs through it', 'A River Runs Through It');
-  same('what are you waiting for', 'What Are You Waiting For');   // last word, so capital
+  same('what are you waiting for', 'What Are You Waiting For'); // last word, so capital
 });
 
 test('hyphens and slashes capitalise both halves', () => {
@@ -63,7 +63,7 @@ test('a one-word field gets its first letter capitalised and nothing else', () =
   same('gaffer', 'Gaffer', { single: true });
   same('GRIP', 'Grip', { single: true });
   same('iPhone', 'iPhone', { single: true });
-  same('mcdonald', 'Mcdonald', { single: true });   // one word, one capital: the first letter
+  same('mcdonald', 'Mcdonald', { single: true }); // one word, one capital: the first letter
 });
 
 test('nothing is invented out of nothing', () => {
@@ -79,7 +79,9 @@ test('nothing is invented out of nothing', () => {
 test('states are two capitals, emails are lower case', () => {
   assert.strictEqual(fixState('pa'), 'PA');
   assert.strictEqual(fixState('Pa'), 'PA');
-  assert.strictEqual(fixState('pennsylvania'), 'Pennsylvania');
+  assert.strictEqual(fixState('pennsylvania'), 'PA');
+  assert.strictEqual(fixState('New  York'), 'NY');
+  assert.strictEqual(fixState('ontario'), 'Ontario');
   assert.strictEqual(fixEmail('JOHN@Example.COM'), 'john@example.com');
   assert.strictEqual(fixEmail('  Ada@Example.com '), 'ada@example.com');
 });
@@ -98,8 +100,17 @@ test('a contacts export full of capitals is tidied as it is imported', async () 
   const t = await seeded();
   const IO = require('../src/io');
   const r = IO.importApply([
-    { action: 'add', first: 'JOHN', mi: 'q', last: 'MCDONALD', email: 'JOHN@Example.COM',
-      street: '12 main st', city: 'WILKES-BARRE', state: 'pa', zip: '18701' },
+    {
+      action: 'add',
+      first: 'JOHN',
+      mi: 'q',
+      last: 'MCDONALD',
+      email: 'JOHN@Example.COM',
+      street: '12 main st',
+      city: 'WILKES-BARRE',
+      state: 'pa',
+      zip: '18701',
+    },
     { action: 'add', first: 'rosalind', last: "o'brien", email: 'R.OBrien@Example.com', city: 'scranton', state: 'PA' },
   ]);
   assert.strictEqual(r.ok, true);

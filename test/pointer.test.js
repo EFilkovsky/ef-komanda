@@ -14,7 +14,11 @@ function freshDb() {
   fs.mkdirSync(dir, { recursive: true });
   return { D, root, dir, pointer: path.join(dir, 'location.json') };
 }
-const elsewhere = () => { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'book-')); fs.writeFileSync(path.join(p, 'ef-tools.db'), 'a book'); return p; };
+const elsewhere = () => {
+  const p = fs.mkdtempSync(path.join(os.tmpdir(), 'book-'));
+  fs.writeFileSync(path.join(p, 'ef-tools.db'), 'a book');
+  return p;
+};
 
 test('no note at all means the book is in the usual place', () => {
   const { D, dir } = freshDb();
@@ -35,7 +39,11 @@ test('a damaged note is reported, never treated as if there were no note', () =>
     const { D, pointer } = freshDb();
     fs.writeFileSync(pointer, junk);
     let err = null;
-    try { D.dataDir(); } catch (e) { err = e; }
+    try {
+      D.dataDir();
+    } catch (e) {
+      err = e;
+    }
     assert.ok(err, `a note reading ${JSON.stringify(junk)} must not pass silently`);
     assert.strictEqual(err.code, 'POINTER_UNREADABLE');
     assert.match(err.message, /has not been touched/i, 'and it must say the book is still safe');
@@ -53,7 +61,11 @@ test('a note pointing at a book that is gone says so, and says where it looked',
   const { D, pointer } = freshDb();
   fs.writeFileSync(pointer, JSON.stringify({ path: '/no/such/folder' }));
   let err = null;
-  try { D.dataDir(); } catch (e) { err = e; }
+  try {
+    D.dataDir();
+  } catch (e) {
+    err = e;
+  }
   assert.ok(err);
   assert.strictEqual(err.code, 'BOOK_MISSING');
   assert.match(err.message, /\/no\/such\/folder/);
@@ -64,7 +76,11 @@ test('the note is written whole, so losing power halfway cannot damage it', () =
   const where = elsewhere();
   D.pointerWrite(where);
   assert.strictEqual(JSON.parse(fs.readFileSync(pointer, 'utf8')).path, where);
-  assert.deepStrictEqual(fs.readdirSync(dir).filter((f) => f.includes('.part')), [], 'no half-written leftovers');
+  assert.deepStrictEqual(
+    fs.readdirSync(dir).filter((f) => f.includes('.part')),
+    [],
+    'no half-written leftovers'
+  );
 
   // Whatever a torn write leaves behind, the next good write must still land cleanly.
   fs.writeFileSync(pointer, '{"path":"/half');

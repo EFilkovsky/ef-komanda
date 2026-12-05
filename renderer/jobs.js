@@ -31,6 +31,10 @@ Technical: Stage hand; Stagehand; Studio manager; Live switcher; Technical direc
 Other: Intern; Assistant; Consultant; Fixer; Translator; Interpreter; Technical advisor; Historical advisor; Cultural consultant; Dialect coach; Acting coach; Choreographer; Dance captain; Craft assistant; Legal counsel; Clearance coordinator; Insurance coordinator; Completion bond representative; Studio executive
 `;
 const JOBS = [];
-for (const line of JOB_TEXT.split('\n')) { const i = line.indexOf(':'); if (i < 0) continue; const dept = line.slice(0, i).trim();
-  for (const j of line.slice(i + 1).split(';')) if (j.trim()) JOBS.push({ dept, job: j.trim() }); }
+for (const line of JOB_TEXT.split('\n')) {
+  const i = line.indexOf(':');
+  if (i < 0) continue;
+  const dept = line.slice(0, i).trim();
+  for (const j of line.slice(i + 1).split(';')) if (j.trim()) JOBS.push({ dept, job: j.trim() });
+}
 const DEPTS = [...new Set(JOBS.map((x) => x.dept))];

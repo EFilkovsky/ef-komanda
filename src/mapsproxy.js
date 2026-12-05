@@ -28,11 +28,41 @@ const BUILD_PROXY = process.env.KOMANDA_MAP_PROXY || DEFAULT_PROXY;
 let dir = null;
 const cfgPath = () => path.join(dir, 'maps.json');
 
+// Read once and kept; every change goes through save(), which also keeps this copy current.
+let cfg = null;
 function load() {
-  try { return JSON.parse(fs.readFileSync(cfgPath(), 'utf8')); } catch { return {}; }
+  if (cfg) return cfg;
+  try {
+    cfg = JSON.parse(fs.readFileSync(cfgPath(), 'utf8'));
+  } catch {
+    cfg = {};
+  }
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) cfg = {};
+  return cfg;
 }
 function save(c) {
-  try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(cfgPath(), JSON.stringify(c, null, 2)); } catch { /* not worth an error */ }
+  cfg = c;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(cfgPath(), JSON.stringify(c, null, 2));
+    return true;
+  } catch {
+    return false;
+  }
+}
+// https only, or this very machine for someone running the service themselves. Parsed rather
+// than pattern-matched: "http://localhost.evil.example" starts with the right letters and is
+// not localhost.
+function okProxyUrl(url) {
+  let u;
+  try {
+    u = new URL(String(url || ''));
+  } catch {
+    return false;
+  }
+  if (u.username || u.password) return false;
+  if (u.protocol === 'https:') return true;
+  return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
 }
 
 // A random string made once on this machine. Not an account, and it says nothing about
@@ -53,12 +83,16 @@ const OFF = 'off';
 const proxyUrl = () => {
   const mine = String(load().proxy || '').trim();
   if (mine.toLowerCase() === OFF) return '';
-  return String(mine || BUILD_PROXY || '').replace(/\/$/, '');
+  // An address saved by an older version that would not be accepted today is not used.
+  return String((mine && okProxyUrl(mine) ? mine : '') || BUILD_PROXY || '').replace(/\/$/, '');
 };
 function setProxy(url) {
-  const c = load();
-  c.proxy = String(url || '').trim().replace(/\/$/, '');
-  save(c);
+  const want = String(url || '')
+    .trim()
+    .replace(/\/$/, '');
+  if (want && want.toLowerCase() !== OFF && !okProxyUrl(want)) return { ok: false, error: 'The address must start with https://' };
+  const c = { ...load(), proxy: want };
+  if (!save(c)) return { ok: false, error: 'Komanda could not save that setting.' };
   state.lastFail = 0;
   return { ok: true, proxy: c.proxy };
 }
@@ -91,7 +125,10 @@ async function ask(path, body, timeout = 8000) {
 // One session token covers the letters typed and the single lookup that follows, so
 // the whole act of picking an address is billed once instead of once per keystroke.
 let session = null;
-const newSession = () => { session = crypto.randomUUID(); return session; };
+const newSession = () => {
+  session = crypto.randomUUID();
+  return session;
+};
 const sessionNow = () => session || newSession();
 
 async function suggest(text, osmFallback) {
@@ -102,11 +139,18 @@ async function suggest(text, osmFallback) {
       const j = await ask('/v1/autocomplete', { input: t, sessionToken: sessionNow() });
       state.usingFallback = false;
       return (j.suggestions || []).map((s) => ({
-        placeId: s.placeId, name: s.main, street: '', city: '', state: '', zip: '',
-        line: [s.main, s.secondary].filter(Boolean).join(', '), secondary: s.secondary, google: true,
+        placeId: s.placeId,
+        name: s.main,
+        street: '',
+        city: '',
+        state: '',
+        zip: '',
+        line: [s.main, s.secondary].filter(Boolean).join(', '),
+        secondary: s.secondary,
+        google: true,
       }));
     } catch (e) {
-      if (e.busy) return [];                  // the person is typing fast; say nothing and let them carry on
+      if (e.busy) return []; // the person is typing fast; say nothing and let them carry on
       state.lastFail = Date.now();
     }
   }
@@ -120,20 +164,65 @@ async function pick(placeId) {
   if (!placeId || !proxyUsable()) return null;
   try {
     const j = await ask('/v1/place', { placeId, sessionToken: sessionNow() });
-    newSession();                             // that session is spent; the next search starts a new one
+    newSession(); // that session is spent; the next search starts a new one
     return j.place || null;
-  } catch (e) { if (!e.busy) state.lastFail = Date.now(); return null; }
+  } catch (e) {
+    if (!e.busy) state.lastFail = Date.now();
+    return null;
+  }
 }
+
+// Is an answer in the state the address names? Asked for "US-6, Eynon, PA 18403", the service
+// answered with the middle of the whole highway, which is in Nebraska. Google's answer carries
+// the address it found written out ("..., Omaha, NE 68102, USA"); the OpenStreetMap one names
+// the state. With no state at the end of the address, or nothing to compare it with, the
+// answer is taken as it comes.
+const STATE_NAME = Object.fromEntries(Object.entries(require('../renderer/caps').STATE_CODE).map(([name, code]) => [code, name]));
+const stateOf = (address) => {
+  const m = /,\s*([A-Za-z]{2})(?:\s+\d{5}(?:-\d{4})?)?\s*$/.exec(String(address || ''));
+  const st = m ? m[1].toUpperCase() : '';
+  return STATE_NAME[st] ? st : '';
+};
+function inState(address, r) {
+  const st = stateOf(address);
+  if (!st || !r) return true;
+  if (r.source === 'google') {
+    const f = String(r.formatted || '');
+    return !f.trim() || new RegExp(`(?:^|,)\\s*${st}(?:\\s+\\d{5}(?:-\\d{4})?)?\\s*(?:,|$)`).test(f);
+  }
+  const s = String(r.state || '')
+    .trim()
+    .toLowerCase();
+  return !s || s === STATE_NAME[st] || s === st.toLowerCase();
+}
+// The town, state and ZIP on their own: the last two parts of "US-6, Eynon, PA 18403".
+const townOf = (address) =>
+  String(address || '')
+    .split(',')
+    .slice(-2)
+    .join(',')
+    .trim();
 
 async function geocode(address, osmFallback) {
   const a = String(address || '').trim();
   if (!a) return null;
+  const first = await geocodeOnce(a, osmFallback);
+  if (!first || inState(a, first)) return first;
+  // Not in the state the address names. The town is a better answer than a pin somewhere else,
+  // and it is marked approximate so the screen asks for the pin to be checked.
+  const town = townOf(a);
+  const second = town && town !== a ? await geocodeOnce(town, osmFallback) : null;
+  return second && inState(a, second) ? { ...second, exact: false, placeId: '' } : null;
+}
+async function geocodeOnce(a, osmFallback) {
   if (proxyUsable()) {
     try {
       const j = await ask('/v1/geocode', { address: a });
       state.usingFallback = false;
       return j.result ? { ...j.result, source: 'google' } : null;
-    } catch (e) { if (!e.busy) state.lastFail = Date.now(); }
+    } catch (e) {
+      if (!e.busy) state.lastFail = Date.now();
+    }
   }
   state.usingFallback = true;
   return osmFallback ? osmFallback(a) : null;
@@ -141,8 +230,12 @@ async function geocode(address, osmFallback) {
 
 async function route(from, to, mode = 'DRIVE') {
   if (!proxyUsable()) return null;
-  try { return (await ask('/v1/route', { from, to, mode })).route; }
-  catch (e) { if (!e.busy) state.lastFail = Date.now(); return null; }
+  try {
+    return (await ask('/v1/route', { from, to, mode })).route;
+  } catch (e) {
+    if (!e.busy) state.lastFail = Date.now();
+    return null;
+  }
 }
 
 // `proxy` is the address this person typed in Settings, and is usually empty. `builtIn` is the one
@@ -150,7 +243,10 @@ async function route(from, to, mode = 'DRIVE') {
 // placeholder rather than filling it in as though the person had chosen it.
 const status = () => ({
   proxy: String(load().proxy || '').replace(/\/$/, ''),
-  off: String(load().proxy || '').trim().toLowerCase() === OFF,
+  off:
+    String(load().proxy || '')
+      .trim()
+      .toLowerCase() === OFF,
   builtIn: String(BUILD_PROXY || '').replace(/\/$/, ''),
   effective: proxyUrl(),
   configured: !!proxyUrl(),
@@ -161,17 +257,20 @@ const status = () => ({
 async function testProxy(url) {
   const base = String(url || proxyUrl() || '').replace(/\/$/, '');
   if (!base) return { ok: false, error: 'No address set.' };
-  if (!/^https:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)/i.test(base)) {
-    return { ok: false, error: 'The address must start with https://' };
-  }
+  if (!okProxyUrl(base)) return { ok: false, error: 'The address must start with https://' };
   try {
     const r = await fetch(base + '/health', { signal: AbortSignal.timeout(6000) });
     if (!r.ok) return { ok: false, error: 'The server answered ' + r.status };
     const j = await r.json();
     return { ok: true, ...j };
-  } catch { return { ok: false, error: 'Could not reach that address.' }; }
+  } catch {
+    return { ok: false, error: 'Could not reach that address.' };
+  }
 }
 
-const init = (userDir) => { dir = userDir; };
+const init = (userDir) => {
+  dir = userDir;
+  cfg = null;
+};
 
 module.exports = { init, installId, setProxy, suggest, pick, geocode, route, status, testProxy };

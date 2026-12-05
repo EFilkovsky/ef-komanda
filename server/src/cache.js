@@ -11,22 +11,37 @@
 // the first for free.
 
 const DAY = 24 * 60 * 60 * 1000;
-const GEO_TTL = 29 * DAY;   // a day inside Google's 30, so nothing is ever served stale-illegal
+const GEO_TTL = 29 * DAY; // a day inside Google's 30, so nothing is ever served stale-illegal
 
 function makeCache({ max = 20000, ttl = GEO_TTL } = {}) {
-  const map = new Map();    // key -> { v, dies }
+  const map = new Map(); // key -> { v, dies }
   const put = (k, v, life = ttl) => {
-    if (map.size >= max) { const oldest = map.keys().next().value; map.delete(oldest); }
-    map.delete(k);          // re-inserting moves it to the end, so the sweep is roughly oldest-first
+    if (map.size >= max) {
+      const oldest = map.keys().next().value;
+      map.delete(oldest);
+    }
+    map.delete(k); // re-inserting moves it to the end, so the sweep is roughly oldest-first
     map.set(k, { v, dies: Date.now() + life });
   };
   const get = (k) => {
     const e = map.get(k);
     if (!e) return undefined;
-    if (Date.now() >= e.dies) { map.delete(k); return undefined; }
+    if (Date.now() >= e.dies) {
+      map.delete(k);
+      return undefined;
+    }
     return e.v;
   };
-  const sweep = () => { const now = Date.now(); let n = 0; for (const [k, e] of map) if (now >= e.dies) { map.delete(k); n++; } return n; };
+  const sweep = () => {
+    const now = Date.now();
+    let n = 0;
+    for (const [k, e] of map)
+      if (now >= e.dies) {
+        map.delete(k);
+        n++;
+      }
+    return n;
+  };
   const timer = setInterval(sweep, 6 * 60 * 60 * 1000);
   if (timer.unref) timer.unref();
   return { get, put, sweep, size: () => map.size, GEO_TTL };

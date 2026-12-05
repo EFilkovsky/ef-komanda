@@ -1,11 +1,10 @@
 # Builds the Windows installer on GitHub and attaches it to the release.
 name: Build Windows installer
 on:
+  # "Run workflow" on the Actions page builds a test installer from any branch.
   workflow_dispatch:
   push:
-    branches: [main]
-    # Without this the job never ran for a tag, so the release step below - which is
-    # gated on a tag - could never fire and no release ever got its installer attached.
+    # A tag builds and publishes. A push to main no longer builds an installer every time.
     tags: ['v*']
 jobs:
   build:
@@ -13,13 +12,15 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 20
+          node-version: 22
       - run: npm ci
+      # Nothing is built, signed or published from code whose tests fail.
+      - run: npm test
       - run: npx electron-builder --win --publish never
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         id: upload
         with:
           name: installer
@@ -29,7 +30,7 @@ jobs:
       # to merge today and starts signing by itself the moment that variable appears.
       - name: Sign the installer
         if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
-        uses: signpath/github-action-submit-signing-request@v1
+        uses: signpath/github-action-submit-signing-request@ced31329c0317e779dad2eec2a7c3bb46ea1343e # v1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -59,7 +60,15 @@ jobs:
           Set-Content dist\latest.yml $yml -NoNewline
           Write-Host "signed $($exe.Name), latest.yml updated"
 
-      - uses: softprops/action-gh-release@v2
+      # The block map lets an installed copy download only what changed. It describes the
+      # unsigned file, so once signing has rewritten the installer it no longer fits: leave it
+      # out then, and updates are full downloads as before.
+      - name: Drop the block map of a re-signed installer
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: Remove-Item dist\*.blockmap -ErrorAction SilentlyContinue
+
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           # A tag with a dash in it (v1.7.1-test1) is a test build: marked as a pre-release
@@ -68,4 +77,5 @@ jobs:
           name: ${{ github.ref_name }}
           files: |
             dist/*.exe
+            dist/*.blockmap
             dist/latest.yml
