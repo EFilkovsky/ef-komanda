@@ -170,22 +170,50 @@ function initCore() {
 
 const MP = require('./src/mapsproxy');
 
+// The folder a file was last picked from or saved into. The next "choose a file" or "choose a
+// folder" box opens there. Windows remembers this by itself for a save box but not for these:
+// "Bring people in" opened in Downloads every time. Kept in window-state.json between runs.
+let lastDir = null;
+const isDir = (d) => {
+  try {
+    return !!d && fs.statSync(d).isDirectory();
+  } catch {
+    return false;
+  }
+};
+const startDir = () => {
+  if (lastDir === null) lastDir = String(loadState().lastDir || '');
+  return isDir(lastDir) ? lastDir : '';
+};
+const noteDir = (dir) => {
+  if (!dir || dir === lastDir) return;
+  lastDir = dir;
+  saveState();
+};
+
 const ui = {
   pickFile: async (o) => {
-    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], ...o });
-    return r.canceled ? null : r.filePaths[0];
+    const from = startDir();
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], ...(from ? { defaultPath: from } : {}), ...o });
+    if (r.canceled) return null;
+    noteDir(path.dirname(r.filePaths[0]));
+    return r.filePaths[0];
   },
   pickFolder: async (def) => {
     const r = await dialog.showOpenDialog(win, {
-      defaultPath: def && fs.existsSync(def) ? def : app.getPath('documents'),
+      defaultPath: def && fs.existsSync(def) ? def : startDir() || app.getPath('documents'),
       properties: ['openDirectory', 'createDirectory'],
     });
-    return r.canceled ? null : r.filePaths[0];
+    if (r.canceled) return null;
+    noteDir(r.filePaths[0]);
+    return r.filePaths[0];
   },
   saveFile: async (o) => {
     if (!app.isPackaged && process.env.EF_TEST_SAVEDIR) return path.join(process.env.EF_TEST_SAVEDIR, path.basename(o.defaultPath));
     const r = await dialog.showSaveDialog(win, o);
-    return r.canceled ? null : r.filePath;
+    if (r.canceled) return null;
+    noteDir(path.dirname(r.filePath));
+    return r.filePath;
   },
   // https pages, one plain email address, one plain phone number. Nothing else leaves the app.
   openUrl: (u) => {
@@ -495,6 +523,7 @@ const stateNow = () => ({
   bounds: win.isMaximized() || win.isFullScreen() ? loadState().bounds || win.getNormalBounds() : win.getBounds(),
   max: win.isMaximized(),
   zoom: win.webContents.getZoomFactor(),
+  lastDir: lastDir === null ? loadState().lastDir || '' : lastDir,
 });
 let saveTimer = null;
 function saveState() {
