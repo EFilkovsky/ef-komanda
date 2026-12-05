@@ -175,12 +175,39 @@ const ALIASES = {
   zip: ['zip', 'zipcode', 'postalcode', 'address1postalcode', 'homepostalcode', 'businesspostalcode'],
 };
 const FIELD_KEY = { dept: 'department' };
-function guessMapping(head) {
-  const keys = head.map((h) =>
+const headKeys = (head) =>
+  head.map((h) =>
     String(h || '')
       .toLowerCase()
       .replace(/[^a-z0-9]/g, '')
   );
+// Where else to look when a row has nothing in its phone or email column. An Outlook export has
+// "Mobile Phone", "Business Phone" and "Home Phone"; the one picked is the phone, and a row
+// without it takes the first of the others that has something. Fax, pager, assistant and
+// switchboard columns are left alone: they are not the person's number.
+const ALSO = {
+  phone: /^((mobile|cell|cellular|primary|home|business|work|other)phone\d*|phone\d*(value)?|mobile|cell|tel)$/,
+  email: /^e?mail\d*(address|value)?$/,
+};
+function alternates(head, map) {
+  const keys = headKeys(head);
+  const out = {};
+  for (const [f, re] of Object.entries(ALSO)) {
+    if (map[f] == null || map[f] < 0) continue; // "(none)" was picked for it: none it is
+    const order = (k) => {
+      const i = ALIASES[f].indexOf(k);
+      return i < 0 ? ALIASES[f].length : i;
+    };
+    out[f] = keys
+      .map((k, i) => ({ k, i }))
+      .filter((x) => x.i !== map[f] && re.test(x.k))
+      .sort((a, b) => order(a.k) - order(b.k) || a.i - b.i)
+      .map((x) => x.i);
+  }
+  return out;
+}
+function guessMapping(head) {
+  const keys = headKeys(head);
   const out = {};
   for (const [f, al] of Object.entries(ALIASES)) {
     for (const a of al) {
@@ -197,9 +224,16 @@ function tableRows(kind, t, mapping) {
   if (!t.length) return { kind, rows: [] };
   const head = t[0].map((x) => String(x == null ? '' : x));
   const map = mapping || guessMapping(head);
+  const alt = alternates(head, map);
+  const has = (v) => String(v == null ? '' : v).trim() !== '';
   const rows = t.slice(1).map((r) => {
     const o = {};
     for (const [f, i] of Object.entries(map)) if (i != null && i >= 0) o[FIELD_KEY[f] || f] = r[i];
+    for (const [f, cols] of Object.entries(alt))
+      if (!has(o[f])) {
+        const i = cols.find((c) => has(r[c]));
+        if (i != null) o[f] = r[i];
+      }
     return fromObj(o);
   });
   return { kind, rows, table: { headers: head, mapping: map, sample: t.slice(1, 4) } };

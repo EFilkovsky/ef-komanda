@@ -49,6 +49,11 @@ function matchColumns(r) {
         {},
         h('p', { class: 'sub' }, `${r.kind} from another program. Tell Komanda which column is which. Komanda made its best guess.`),
         h('div', { class: 'cols2', style: { maxHeight: '340px', overflow: 'auto' } }, rows),
+        h(
+          'div',
+          { class: 'hint', style: { marginTop: '6px' } },
+          'A row with nothing in the Phone or Email column you pick takes the number or address from the file’s other phone and email columns.'
+        ),
         sample,
         h(
           'div',
