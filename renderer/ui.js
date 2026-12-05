@@ -411,6 +411,33 @@ function confirmBox(title, text, yes = 'Yes', no = 'Cancel') {
     close = modal(title, body, { onClose: () => res(false) });
   });
 }
+// A box with more than two answers. choices: [key, label, look], where look is 'go' for the main
+// button, 'ob2' for another button or 'lnk' for a link. Gives the key pressed, or null when the box
+// is closed another way (Escape, the ×).
+function choiceBox(title, text, choices) {
+  return new Promise((res) => {
+    let close;
+    const pick = (k) => {
+      close();
+      res(k);
+    };
+    const body = h(
+      'div',
+      {},
+      h('p', { class: 'sub' }, text),
+      h(
+        'div',
+        { class: 'btns', style: { flexWrap: 'wrap' } },
+        choices.map(([k, label, look]) =>
+          look === 'lnk'
+            ? h('a', { class: 'lnk', onClick: () => pick(k) }, label)
+            : h('button', { class: look || 'ob2', onClick: () => pick(k) }, label)
+        )
+      )
+    );
+    close = modal(title, body, { onClose: () => res(null) });
+  });
+}
 function askBox(title, label, value = '', ok = 'Save', secret = false) {
   return new Promise((res) => {
     let close;

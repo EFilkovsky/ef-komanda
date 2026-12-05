@@ -2093,16 +2093,24 @@ async function pagePerson(id) {
         (r) =>
           r.last.toLowerCase() === p.last.trim().toLowerCase() && r.first.toLowerCase() === p.first.trim().toLowerCase() && p.last.trim()
       );
-      if (
-        same &&
-        !(await confirmBox(
+      if (same) {
+        // The box asks whether to open the card already in the book, so it has a button for that.
+        const pick = await choiceBox(
           'Is this the same person?',
           `${same.name} is already in your book${same.phone ? ' (' + same.phone + ')' : ''}. Add ${shownName()} as a new person anyway, or open the card you already have?`,
-          'Add as new',
-          'Cancel'
-        ))
-      )
-        return false;
+          [
+            ['add', 'Add as new', 'go'],
+            ['open', `Open ${same.name}'s card`, 'ob2'],
+            ['stay', 'Cancel', 'lnk'],
+          ]
+        );
+        if (pick === 'open') {
+          K.guard = null; // what was typed here is left behind, as the button says
+          go('person', same.id);
+          return false;
+        }
+        if (pick !== 'add') return false;
+      }
     }
     const send = {
       id: p.id,
