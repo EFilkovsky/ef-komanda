@@ -313,8 +313,11 @@ function checkRow(raw) {
   r.aside = aside;
   return r;
 }
-// What a row could not fill in goes where it can be found again.
-function setAside(id, r, src, names) {
+// What a row could not fill in goes where it can be found again. names gets the rows with something
+// that could not be read; more, when given, the rows whose only extra was a second phone number or
+// email, which the message after the import words differently. A row merged into a card passes no
+// set for those: the card keeps its own number, and the file's go to its archive as for any merge.
+function setAside(id, r, src, names, more) {
   for (const a of r.aside || []) {
     if (a.kind === 'zip') addPrivateNote(id, `ZIP in ${src} that could not be read as one: ${a.value}`);
     else
@@ -328,7 +331,9 @@ function setAside(id, r, src, names) {
             : `not read as ${a.kind === 'phone' ? 'a phone number' : 'an email'}`)
       );
   }
-  if ((r.aside || []).length) names.add(r.name);
+  const list = r.aside || [];
+  if (list.some((a) => a.why !== 'extra')) names.add(r.name);
+  else if (list.length && more) more.add(r.name);
 }
 function addPrivateNote(id, line) {
   if (!state.dk) return;
@@ -449,7 +454,8 @@ function importApply(rows, o = {}) {
   let added = 0,
     merged = 0,
     skipped = 0;
-  const aside = new Set();
+  const aside = new Set(),
+    more = new Set();
   const made = new Map(); // a row of the file, and the card it went into
   D.tx(() => {
     for (const raw of rows) {
@@ -482,13 +488,13 @@ function importApply(rows, o = {}) {
         });
         if (res.ok) {
           added++;
-          setAside(res.id, r, src, aside);
+          setAside(res.id, r, src, aside, more);
           made.set(r.i, res.id);
         }
       }
     }
   });
-  return { ok: true, added, merged, skipped, aside: [...aside] };
+  return { ok: true, added, merged, skipped, aside: [...aside], more: [...more] };
 }
 function mergeInto(id, r, jobs, extra, src) {
   const cur = D.personGet(id);

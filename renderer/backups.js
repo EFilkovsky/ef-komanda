@@ -98,10 +98,22 @@ function matchColumns(r) {
 const asideLine = (list) =>
   "Not filled in, kept on the person's page: " +
   list.map((a) => `${a.why === 'extra' ? 'another ' : ''}${a.kind === 'zip' ? 'ZIP' : a.kind} "${a.value}"`).join(', ');
-const asideWords = (names) =>
-  !names || !names.length
-    ? ''
-    : ` ${names.length === 1 ? names[0] : plural(names.length, 'person', 'people')} had a phone number, email or ZIP that could not be read. It is not filled in; it is kept on the person's page.`;
+// The message after an import. Something that could not be read, and a second phone number or email
+// that could be read but has no box of its own, are told apart: the first is not filled in at all,
+// the second is kept beside the one that is.
+const asideWords = (res) => {
+  const who = (names) => (names.length === 1 ? names[0] : plural(names.length, 'person', 'people'));
+  const bad = (res && res.aside) || [],
+    more = (res && res.more) || [];
+  return (
+    (bad.length
+      ? ` ${who(bad)} had a phone number, email or ZIP that could not be read. It is not filled in; it is kept on the person's page.`
+      : '') +
+    (more.length
+      ? ` ${who(more)} had more than one phone number or email. The first is filled in; the others are kept on ${more.length === 1 ? "the person's page" : "each person's page"}, under "Archived phone numbers and emails".`
+      : '')
+  );
+};
 async function importFlow(after, given) {
   let r = given ? await api('importPath', given) : await api('importPick');
   if (!(await need(r))) return;
@@ -187,8 +199,8 @@ async function importFlow(after, given) {
               if (!(await need(res))) return;
               close();
               toast(
-                `Added ${res.added}, merged ${res.merged}, skipped ${res.skipped}.` + asideWords(res.aside),
-                res.aside && res.aside.length ? 15000 : 7000
+                `Added ${res.added}, merged ${res.merged}, skipped ${res.skipped}.` + asideWords(res),
+                (res.aside && res.aside.length) || (res.more && res.more.length) ? 15000 : 7000
               );
               after && after();
             },

@@ -800,7 +800,8 @@ test('E02 what can be put right is put right, and a second phone number or email
       ['email', 'cy@studio.example.com', 'extra'],
     ]
   );
-  assert.deepEqual(res.aside, ['Cy Moss']);
+  // Cy's second number and email could be read: the message says so in its own words (fix D02 of part 4).
+  assert.deepEqual([res.aside, res.more], [[], ['Cy Moss']]);
   const cy = (await a.peopleAll()).find((p) => p.name === 'Cy Moss').id;
   const C = await a.personGet(cy);
   assert.deepEqual(
