@@ -317,7 +317,9 @@ const ui = {
       const r = await updater.checkForUpdates();
       const v = r && r.updateInfo && r.updateInfo.version;
       if (updateState.ready) return { ok: true, ready: true, version: updateState.version };
-      if (v && v !== app.getVersion()) return { ok: true, found: true, version: v };
+      // Newer, not merely different: a test build ahead of the last release was told that the
+      // older release "is available".
+      if (v && require('./src/version').newer(v, app.getVersion())) return { ok: true, found: true, version: v };
       return { ok: true, found: false, version: app.getVersion() };
     } catch (e) {
       return { ok: false, error: 'Could not check. ' + (e.message || 'No connection.') };

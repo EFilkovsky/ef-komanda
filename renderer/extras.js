@@ -169,7 +169,10 @@ async function restartForUpdate() {
 }
 async function checkUpdatesBox() {
   const msg = h('div', { class: 'hint' }, 'Checking...');
-  modal('Check for updates', h('div', {}, msg));
+  modal(
+    'Check for updates',
+    h('div', {}, msg, h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => closeTopModal() }, 'Close')))
+  );
   const r = await api('updateCheck');
   if (!r || r.ok === false) {
     msg.textContent = (r && r.error) || 'Could not check.';
