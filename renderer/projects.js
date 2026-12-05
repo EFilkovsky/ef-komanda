@@ -552,7 +552,7 @@ async function pageProject(id, tab0) {
     const st = h('input', { placeholder: 'PA', style: { maxWidth: '70px' } }),
       zp = h('input', { placeholder: '18503', style: { maxWidth: '90px' } });
     bindKind(st, 'state');
-    bindKind(zp, 'zip');
+    bindKind(zp, 'zip', { ctx: () => ({ state: st.value }) });
     bindKind(ci, 'city');
     const err = h('div', { class: 'err' });
     const nf = h(

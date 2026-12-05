@@ -577,15 +577,15 @@ function bulkEditDialog(ids, done) {
     addWord: 'Add job',
   });
   const tag = combo({ placeholder: 'Type or pick a tag', options: () => listOf('tagsPeople'), addWord: 'Add tag' });
-  const mk = (l, ph, kind) => {
+  const mk = (l, ph, kind, ctx) => {
     const i = h('input', { placeholder: ph });
-    if (kind) bindKind(i, kind);
+    if (kind) bindKind(i, kind, { ctx });
     return [i, h('div', { class: 'f' }, h('label', {}, l), i)];
   };
   const [street, fs] = mk('Street address', '');
   const [city, fc] = mk('City', '', 'city');
   const [state, fst] = mk('State', 'PA', 'state');
-  const [zip, fz] = mk('ZIP', '', 'zip');
+  const [zip, fz] = mk('ZIP', '', 'zip', () => ({ state: state.value }));
   const go1 = async () => {
     let n = 0;
     if (job.input.value.trim()) {
@@ -1514,6 +1514,10 @@ async function pagePerson(id) {
   K.personTab = null;
   const box = h('div', { class: 'scroll' });
   const reg = new Map();
+  // What each checked box held when the card was opened. A box nobody changed is not checked on
+  // Save: Ben Ito's "570-555-0102 ext 12" and ZIP 18503-1234 from an import stopped every save of
+  // his card, whatever was changed (finding R-14).
+  const opened = new Map();
   const ticked = new Set();
   const dirtyNow = () => K.guard && K.guard.paint && K.guard.paint();
   let redrawWork = null; // redraws "Work so far" on the Jobs tab, once that tab has been drawn
@@ -1528,8 +1532,22 @@ async function pagePerson(id) {
       if (c && !opts.area) inp.dataset.caps = c;
     }
     if (opts.kind) {
-      bindKind(inp, opts.kind);
-      reg.set(tab + label, { label, kind: opts.kind, tab, get: () => obj[key] });
+      const k = tab + label;
+      if (!opened.has(k)) opened.set(k, obj[key] || '');
+      const was = isNew ? null : opened.get(k);
+      bindKind(inp, opts.kind, { was, ctx: () => obj });
+      reg.set(k, {
+        label,
+        kind: opts.kind,
+        tab,
+        was,
+        ctx: obj,
+        get: () => obj[key],
+        set: (v) => {
+          obj[key] = v;
+          inp.value = v;
+        },
+      });
     }
     inp.addEventListener('input', () => {
       obj[key] = inp.value;
@@ -2035,9 +2053,10 @@ async function pagePerson(id) {
     if (!shownName()) return { msg: 'Type a first or last name first.', tab: 'contact' };
     for (const e of reg.values()) {
       let v = e.get() || '';
+      if (e.was != null && v === e.was) continue; // as it came, left as it is
       if (e.kind === 'state') v = stateAbbr(v);
       if (v && CHECK[e.kind]) {
-        const m = CHECK[e.kind](v);
+        const m = CHECK[e.kind](v, e.ctx);
         if (m) return { msg: e.label + ': ' + m, tab: e.tab };
       }
     }
@@ -2046,6 +2065,8 @@ async function pagePerson(id) {
   async function save(quiet) {
     err.textContent = '';
     if (pf.extra.state) pf.extra.state = stateAbbr(pf.extra.state);
+    // A number typed with "x12" is saved with "ext 12", the way an import writes it.
+    for (const e of reg.values()) if (e.kind === 'phone' && e.get() && e.get() !== e.was) e.set(phoneTidy(e.get()));
     const bad = problem();
     if (bad) {
       err.textContent = bad.msg;

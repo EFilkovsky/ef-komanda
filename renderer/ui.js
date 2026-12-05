@@ -705,31 +705,99 @@ const STATES = {
   GU: 'Guam',
   VI: 'U.S. Virgin Islands',
 };
-const STATE_BY_NAME = Object.fromEntries(Object.entries(STATES).map(([k, v]) => [v.toLowerCase(), k]));
+// Canada's provinces and territories. An import keeps them (the tester's Di Park, ON, M5V 2T6), so
+// the boxes take them too.
+const PROVINCES = {
+  AB: 'Alberta',
+  BC: 'British Columbia',
+  MB: 'Manitoba',
+  NB: 'New Brunswick',
+  NL: 'Newfoundland and Labrador',
+  NS: 'Nova Scotia',
+  NT: 'Northwest Territories',
+  NU: 'Nunavut',
+  ON: 'Ontario',
+  PE: 'Prince Edward Island',
+  QC: 'Quebec',
+  SK: 'Saskatchewan',
+  YT: 'Yukon',
+};
+const STATE_BY_NAME = Object.fromEntries(Object.entries({ ...STATES, ...PROVINCES }).map(([k, v]) => [v.toLowerCase(), k]));
+// A state or province written out becomes its code. Anything else longer than two letters, such as
+// a region of another country, is kept as it was typed; it used to be put in capitals.
 const stateAbbr = (v) => {
   const t = String(v || '').trim();
   if (/^[a-z]{2}$/i.test(t)) return t.toUpperCase();
-  return STATE_BY_NAME[t.toLowerCase()] || t.toUpperCase();
+  return STATE_BY_NAME[t.toLowerCase()] || t;
 };
+// A phone box holds a number, 570-555-0100 or +44 20 7946 0958 for another country, and an
+// extension after it if there is one: 570-555-0100 ext 12. While typing, everything from the first
+// letter or # on is the extension: "ext", "x" or "#" and up to six numbers, kept as typed, so that
+// Backspace takes one character at a time. Leaving the box writes it the one way, " ext 12", which is
+// how an import writes it too. It used to keep ten numbers and drop the rest, extension and all.
 function phoneFmt(v) {
-  if (/^\s*\+/.test(String(v)))
-    return (
+  const s = String(v || '');
+  const at = s.search(/[a-z#]/i);
+  const head = at < 0 ? s : s.slice(0, at);
+  let main;
+  if (/^\s*\+/.test(head))
+    main =
       '+' +
-      String(v)
+      head
         .replace(/[^\d\- ()]/g, '')
         .slice(0, 22)
-        .replace(/^\s+/, '')
-    );
-  let d = String(v || '').replace(/\D/g, '');
-  while (d[0] === '1') d = d.slice(1);
-  d = d.slice(0, 10);
-  if (d.length > 6) return d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6);
-  if (d.length > 3) return d.slice(0, 3) + '-' + d.slice(3);
-  return d;
+        .replace(/^\s+/, '');
+  else {
+    let d = head.replace(/\D/g, '');
+    while (d[0] === '1') d = d.slice(1);
+    d = d.slice(0, 10);
+    main = d.length > 6 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : d.length > 3 ? d.slice(0, 3) + '-' + d.slice(3) : d;
+  }
+  if (at < 0 || !main) return main;
+  // The extension as typed so far: the start of "extension" or "ext.", or "x", or "#", then a space
+  // if one was typed, then the numbers. Anything else typed there is left out.
+  let word = '',
+    gap = '',
+    num = '';
+  for (const ch of s.slice(at).toLowerCase()) {
+    if (/\d/.test(ch)) num = (num + ch).slice(0, 6);
+    else if (num) continue;
+    else if (ch === ' ') gap = word ? ' ' : '';
+    else if (!gap && ['extension', 'ext.', 'x', '#'].some((w) => w.startsWith(word + ch))) word += ch;
+  }
+  if (!word) return main;
+  // "ext5" is shown as "ext 5"; "x5" and "#5" stay as they are until the box is left.
+  return main.trimEnd() + ' ' + word + (num && !gap && /^e/.test(word) ? ' ' : gap) + num;
 }
+// A number and its extension, read apart. "570-555-0100 ext 12", "x12", "#12" and "ext. 12" are all
+// the extension 12.
+const PHONE_EXT = /^(.*?)\s*(?:ext\.?|extension|x|#)\s*(\d{1,6})$/i;
+const phoneParts = (v) => {
+  const t = String(v || '').trim();
+  const m = PHONE_EXT.exec(t);
+  return m ? { main: m[1].trim(), ext: m[2] } : { main: t, ext: '' };
+};
+// The one way an extension is written, for a number typed into a box. The number itself is left as
+// it is. An "ext" with no number after it is dropped.
+const phoneTidy = (v) => {
+  const { main, ext } = phoneParts(v);
+  return ext ? `${main} ext ${ext}` : main.replace(/\s+[a-z.#]+$/i, '');
+};
 const FMT = {
   phone: phoneFmt,
-  zip: (v) => String(v).replace(/\D/g, '').slice(0, 5),
+  // A ZIP is 5 numbers, or 9 written 18503-1234. A postal code of another country keeps its letters,
+  // in capitals: M5V 2T6. It used to keep 5 numbers and drop the rest.
+  zip: (v) => {
+    const t = String(v)
+      .toUpperCase()
+      .replace(/[^A-Z0-9 -]/g, '')
+      .replace(/^[ -]+/, '')
+      .replace(/\s+/g, ' ')
+      .slice(0, 10);
+    if (/[A-Z]/.test(t)) return t;
+    const d = t.replace(/\D/g, '').slice(0, 9);
+    return d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d;
+  },
   state: (v) => {
     const t = String(v)
       .replace(/[^a-zA-Z ]/g, '')
@@ -754,17 +822,25 @@ const FMT = {
     return Number(t) > 24 ? '24' : t;
   },
 };
+// What a box may hold, as an import takes it in too: a phone number with an extension, a ZIP of 9
+// numbers, a province of Canada with its postal code. The second argument of zip is the rest of the
+// address: with a state outside the US, a postal code of that country is taken.
 const CHECK = {
-  phone: (v) =>
-    /^\+/.test(v)
-      ? v.replace(/\D/g, '').length >= 8 && v.replace(/\D/g, '').length <= 15
-        ? ''
-        : 'An international number needs 8 to 15 numbers after the plus sign.'
-      : /^\d{3}-\d{3}-\d{4}$/.test(v)
-        ? ''
-        : 'Phone must be 10 numbers, like 570-555-0100. For another country, start with a plus sign.',
-  zip: (v) => (/^\d{5}$/.test(v) ? '' : 'ZIP must be 5 numbers.'),
-  state: (v) => (STATES[v] ? '' : 'State must be a 2 letter code, like PA.'),
+  phone: (v) => {
+    const { main } = phoneParts(v);
+    const d = main.replace(/\D/g, '');
+    if (/^\+/.test(main))
+      return d.length >= 8 && d.length <= 15 ? '' : 'An international number needs 8 to 15 numbers after the plus sign.';
+    return /^\d{3}-\d{3}-\d{4}$/.test(main)
+      ? ''
+      : 'Phone must be 10 numbers, like 570-555-0100, with an extension after it if there is one: 570-555-0100 ext 12. For another country, start with a plus sign.';
+  },
+  zip: (v, o) => {
+    const st = stateAbbr((o && o.state) || '');
+    if (st && !STATES[st]) return /\d/.test(v) && /^[A-Z0-9][A-Z0-9 -]{1,9}$/i.test(v) ? '' : 'That postal code does not look right.';
+    return /^\d{5}(-\d{4})?$/.test(v) ? '' : 'ZIP must be 5 numbers, like 18503, or 9, like 18503-1234.';
+  },
+  state: (v) => (STATES[v] || PROVINCES[v] ? '' : 'State must be a 2 letter code, like PA. A province of Canada works too, like ON.'),
   email: (v) => (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v) ? '' : 'That email does not look right. Use a form like name@site.com.'),
 };
 // Money boxes read $0.00 when empty, carry the $ while you type, and tidy themselves to
@@ -853,7 +929,10 @@ const moneyVal = (inp) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-function bindKind(inp, kind) {
+// opt.ctx: a function giving the rest of the address, for a ZIP box. opt.was: what the box held when
+// the page opened. A box nobody has changed is not marked, whatever it holds: an import, another EF
+// app or an older Komanda may have put it there, and the person may not want to change it now.
+function bindKind(inp, kind, opt = {}) {
   if (kind === 'money') return bindMoney(inp);
   if (!FMT[kind]) return;
   inp.dataset.kind = kind;
@@ -869,14 +948,18 @@ function bindKind(inp, kind) {
     if (v !== inp.value) inp.value = v;
   });
   inp.addEventListener('blur', () => {
+    const put = (v) => {
+      if (v === inp.value) return;
+      inp.value = v;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    };
     if (kind === 'state') {
       const v = stateAbbr(inp.value);
-      if (v !== inp.value && STATES[v]) {
-        inp.value = v;
-        inp.dispatchEvent(new Event('input', { bubbles: true }));
-      }
+      if (STATES[v] || PROVINCES[v]) put(v);
     }
-    const bad = inp.value && CHECK[kind] && CHECK[kind](inp.value);
+    if (kind === 'phone' && inp.value !== opt.was) put(phoneTidy(inp.value));
+    const same = opt.was != null && inp.value === opt.was;
+    const bad = inp.value && !same && CHECK[kind] && CHECK[kind](inp.value, opt.ctx && opt.ctx());
     inp.classList.toggle('bad', !!bad);
     inp.title = bad || '';
   });

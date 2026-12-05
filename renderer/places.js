@@ -431,12 +431,15 @@ async function pagePlace(id) {
     ? { name: '', address: '', city: '', state: '', zip: '', type: '', tags: '', notes: '', contacts: [], usedOn: [] }
     : await api('locationGet', id);
   if (!L) return h('div', { class: 'empty' }, 'Location not found.');
+  // What the boxes held when the page opened. A State or ZIP nobody changed is not checked on Save,
+  // so a place an import brought in with a postal code from another country can still be saved.
+  const opened = isNew ? {} : { ...L };
   let pendingPhoto = null;
   const inputs = {};
   const F = (label, key, o = {}) => {
     const inp = o.area ? h('textarea', { value: L[key] || '' }) : h('input', { value: L[key] || '', placeholder: o.ph || '' });
     inputs[key] = inp;
-    if (o.kind) bindKind(inp, o.kind);
+    if (o.kind) bindKind(inp, o.kind, { was: isNew ? null : opened[key] || '', ctx: () => L });
     {
       const c = o.caps !== undefined ? o.caps : capsForKind(o.kind);
       if (c && !o.area) inp.dataset.caps = c;
@@ -697,8 +700,8 @@ async function pagePlace(id) {
   function problem() {
     if (!L.name.trim()) return 'Type a name for the location.';
     const st = stateAbbr(L.state);
-    if (L.state && !STATES[st]) return 'State: ' + CHECK.state(st);
-    if (L.zip && CHECK.zip(L.zip)) return 'ZIP: ' + CHECK.zip(L.zip);
+    if (L.state && st !== stateAbbr(opened.state) && CHECK.state(st)) return 'State: ' + CHECK.state(st);
+    if (L.zip && L.zip !== opened.zip && CHECK.zip(L.zip, L)) return 'ZIP: ' + CHECK.zip(L.zip, L);
     return '';
   }
   async function save(quiet) {
