@@ -82,7 +82,7 @@ function peopleAllFresh({ archived = false } = {}) {
   const projOf = {};
   for (const h of hist) (projOf[h.person_id] ||= new Map()).set(h.production_id, h.pname);
   const dayRows = q(
-    `SELECT h.person_id AS pid, h.production_id AS prod, d.date AS date FROM history_days d JOIN history h ON h.id=d.history_id`
+    `SELECT h.person_id AS pid, h.production_id AS prod, d.date AS date FROM history_days d JOIN history h ON h.id=d.history_id ${ON_DAY}`
   );
   const daysOf = {},
     lastOf = {};
@@ -576,8 +576,15 @@ function historyOfPerson(pid) {
   );
   return rows.map((h) => decorateHistory(h, true));
 }
+// A person's days on a project: their ticks that are still shoot days of that project. A day
+// taken off the project is not counted or paid, but its ticks are kept, so putting the day back
+// puts the same people back on it.
+const ON_DAY = 'JOIN prod_days pd ON pd.production_id=h.production_id AND pd.date=d.date';
 function daysOfHistory(hid) {
-  return q('SELECT id,date,hours FROM history_days WHERE history_id=? ORDER BY date', hid);
+  return q(
+    `SELECT d.id, d.date, d.hours FROM history_days d JOIN history h ON h.id=d.history_id ${ON_DAY} WHERE d.history_id=? ORDER BY d.date`,
+    hid
+  );
 }
 function pattern(dates) {
   if (!dates.length) return '';
@@ -854,7 +861,7 @@ function projectGet(id) {
   // One query: the day count and the phone used to be two more queries for every line.
   p.lines = q(
     `SELECT h.id, h.person_id, pe.name, h.dept, h.position, h.include_credit, h.character, h.billing, h.credit_title, h.source,
-      (SELECT COUNT(*) FROM history_days d WHERE d.history_id=h.id) AS days, pe.phone AS phone_raw
+      (SELECT COUNT(*) FROM history_days d ${ON_DAY} WHERE d.history_id=h.id) AS days, pe.phone AS phone_raw
     FROM history h JOIN people pe ON pe.id=h.person_id WHERE h.production_id=?`,
     id
   ).map(({ phone_raw, ...h }) => ({ ...h, phone: fmtPhone(phone_raw) }));
@@ -905,8 +912,22 @@ function projectDelete(id) {
   return { ok: true };
 }
 function dayAdd(pid, date, source = 'By hand') {
-  if (!one('SELECT 1 FROM prod_days WHERE production_id=? AND date=?', pid, date))
+  if (one('SELECT 1 FROM prod_days WHERE production_id=? AND date=?', pid, date)) return { ok: true };
+  tx(() => {
+    // Whoever is on every day the project has so far is on the new day too. Days used to reach
+    // only the people added after them, so crew added before the days were picked stood at 0
+    // days and cost nothing. Someone on only some of the days is left as they are.
+    const total = one('SELECT COUNT(*) AS n FROM prod_days WHERE production_id=?', pid).n;
+    const full = q(
+      `SELECT h.id FROM history h WHERE h.production_id=? AND (SELECT COUNT(*) FROM history_days d ${ON_DAY} WHERE d.history_id=h.id)=?`,
+      pid,
+      total
+    );
     run('INSERT INTO prod_days(id,production_id,date,source) VALUES(?,?,?,?)', uid(), pid, date, source);
+    for (const h of full)
+      if (!one('SELECT 1 FROM history_days WHERE history_id=? AND date=?', h.id, date))
+        run('INSERT INTO history_days(id,history_id,date) VALUES(?,?,?)', uid(), h.id, date);
+  });
   return { ok: true };
 }
 function dayRemove(id) {
