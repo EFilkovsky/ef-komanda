@@ -144,6 +144,9 @@ function splitter({ left, right, key, def = 400, min = 300, minRight = 320, side
     const max = Math.max(min, wrap.clientWidth - minRight - 16);
     fixed.style.width = Math.max(min, Math.min(max, w)) + 'px';
   };
+  // The width that was asked for: the one last dragged to, or the usual one. A small window may
+  // not have room for it; when the window grows, this is the width to go back to.
+  let wanted = get();
   fixed.classList.add('splitfix');
   flex.classList.add('splitflex');
   const bar = h(
@@ -182,7 +185,8 @@ function splitter({ left, right, key, def = 400, min = 300, minRight = 320, side
         /* already released */
       }
       document.body.classList.remove('resizing');
-      localStorage.setItem('split_' + key, String(parseInt(fixed.style.width, 10)));
+      wanted = parseInt(fixed.style.width, 10) || wanted;
+      localStorage.setItem('split_' + key, String(wanted));
     };
     bar.addEventListener('pointermove', mv);
     bar.addEventListener('pointerup', up);
@@ -190,15 +194,18 @@ function splitter({ left, right, key, def = 400, min = 300, minRight = 320, side
   });
   bar.addEventListener('dblclick', () => {
     localStorage.removeItem('split_' + key);
+    wanted = def;
     apply(def);
   });
   wrap.append(left, bar, right);
   // Stop watching once this page has been replaced, or the observer keeps the old page alive.
+  // The wanted width, not the present one: the present one may have been squeezed by a small
+  // window, and taking it as the width to keep left the panel narrow after the window grew.
   const ro = new ResizeObserver(() => {
     if (!wrap.isConnected) return ro.disconnect();
-    apply(parseInt(fixed.style.width, 10) || get());
+    if (!document.body.classList.contains('resizing')) apply(wanted);
   });
   ro.observe(wrap);
-  setTimeout(() => apply(get()), 0);
+  setTimeout(() => apply(wanted), 0);
   return wrap;
 }

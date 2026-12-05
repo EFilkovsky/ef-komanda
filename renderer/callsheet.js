@@ -177,6 +177,14 @@ async function pageMakeSheet(pidArg) {
       /* wait */
     }
   };
+  // The paper is fitted again whenever the room for it changes: the window, or the bar between
+  // the two halves. It was fitted only when it was drawn, so it stayed at the old size.
+  const roomWatch = new ResizeObserver(() => {
+    if (!frame.isConnected) return;
+    fit();
+    pgInfo();
+  });
+  setTimeout(() => frame.parentElement && roomWatch.observe(frame.parentElement), 0);
   const go2 = (d) => {
     S.cur = Math.max(1, Math.min(S.pages || 1, (S.cur || 1) + d));
     const doc = frame.contentDocument;
