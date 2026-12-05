@@ -424,7 +424,31 @@ async function pageSettings(tab0) {
     );
   drawSize(zoomNow);
   const stats = await api('bookStats');
-  const recent = await api('recentList');
+  // Recent files is asked for again each time This computer is shown, so a file saved on another
+  // tab since Settings was opened (Import / Export, Backups) is on it straight away.
+  let recent = await api('recentList');
+  const recentRows = (list) =>
+    list.length
+      ? list.map((r) =>
+          dragFileOut(
+            h(
+              'div',
+              { class: 'pl', title: 'Drag this file to your desktop or into an email' },
+              h('div', { class: 't' }, h('b', {}, r.name), h('span', { class: 'p' }, r.file)),
+              h('a', { onClick: () => api('showFile', r.file) }, 'Show in Explorer')
+            ),
+            r.file
+          )
+        )
+      : [h('div', { class: 'hint' }, 'Backups and exports you save show up here.')];
+  const recentBox = () => {
+    const box = h('div', {}, ...recentRows(recent));
+    api('recentList').then((r) => {
+      recent = r || [];
+      box.replaceChildren(...recentRows(recent));
+    });
+    return box;
+  };
   const upInfo = await api('updateInfo');
   const upd = h(
     'div',
@@ -702,23 +726,7 @@ async function pageSettings(tab0) {
           )
         )
       ),
-      sec(
-        'Recent files',
-        null,
-        recent.length
-          ? recent.map((r) =>
-              dragFileOut(
-                h(
-                  'div',
-                  { class: 'pl', title: 'Drag this file to your desktop or into an email' },
-                  h('div', { class: 't' }, h('b', {}, r.name), h('span', { class: 'p' }, r.file)),
-                  h('a', { onClick: () => api('showFile', r.file) }, 'Show in Explorer')
-                ),
-                r.file
-              )
-            )
-          : h('div', { class: 'hint' }, 'Backups and exports you save show up here.')
-      ),
+      sec('Recent files', null, recentBox()),
       sec('Keyboard', null, h('button', { class: 'ob2 sm', onClick: shortcutsSheet }, 'Show keyboard shortcuts')),
     ],
     pass: () => [sec('Password and recovery key', null, pwBox)],
