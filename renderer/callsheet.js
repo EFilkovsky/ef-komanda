@@ -406,7 +406,14 @@ async function pageMakeSheet(pidArg) {
         ),
         h(
           'div',
-          { class: 'filled' },
+          {
+            class: 'filled',
+            // typing a hospital takes the line about the missing one away
+            onInput: (e) => {
+              const line = e.currentTarget.querySelector('.erwhy');
+              if (line && S.data.auto.er) line.remove();
+            },
+          },
           h('b', {}, 'Filled in for you'),
           helpDot(
             'Filled in for you',
@@ -424,6 +431,8 @@ async function pageMakeSheet(pidArg) {
               ['er', 'Nearest hospital'],
             ].map(([k, l]) => field(l, input(S.data.auto, k, 'Type it, or fill it for me')))
           ),
+          // said for as long as the hospital box is empty after a look-up that came back without one
+          S.noEr && !S.data.auto.er ? h('div', { class: 'hint erwhy' }, NO_ER) : null,
           fillButton('Fill these in for me')
         )
       ),
@@ -593,16 +602,30 @@ async function pageMakeSheet(pidArg) {
   }
   // Shared by the Call Times panel and the Locations tab. S.filling drives the "Looking this
   // up..." state so the button is not silent for the ten seconds the three services can take.
+  // Does the day on screen already have a saved call sheet?
+  const sheetSaved = () => !!(S.days.find((d) => d.date === S.date) || {}).made;
+  const NO_ER = 'The nearest hospital did not come back. Press the button again in a minute, or type it in.';
   async function fillAuto({ quiet = false } = {}) {
     if (S.filling) return;
     S.filling = true;
     drawLeft();
+    const day = S.date,
+      data = S.data;
     try {
-      const r = await api('csLookup', proj.id, S.date, S.data);
+      const r = await api('csLookup', proj.id, day, data);
+      // The day was changed while the answer was on its way. It belongs to the other day.
+      if (S.date !== day || S.data !== data) return;
       if (r && r.ok) {
-        Object.assign(S.data.auto, r.auto);
-        changed();
-        if (!quiet) toast('Filled in from the location.');
+        // Asked for with the button, the answer replaces what is there. Coming by itself it only
+        // fills empty boxes, so nothing typed, and no hospital copied from another day, is lost.
+        for (const [k, v] of Object.entries(r.auto)) if (!quiet || !data.auto[k]) data.auto[k] = v;
+        S.noEr = !data.auto.er;
+        // An answer that came by itself is not a change made by the user. On a day with no sheet
+        // yet it is shown and not saved: saving it made a call sheet of every day that was only
+        // looked at, and Home counted them. It is saved with the first real change.
+        if (!quiet || sheetSaved()) changed();
+        else prevSoon();
+        if (!quiet) toast('Filled in from the location.' + (S.noEr ? ' ' + NO_ER : ''), S.noEr ? 9000 : undefined);
       } else if (!quiet) toast((r && r.error) || 'Could not look that up. Check your internet.');
       S.autoTried = true;
     } finally {
@@ -610,12 +633,15 @@ async function pageMakeSheet(pidArg) {
       drawLeft();
     }
   }
-  // Once a location with an address is on the sheet, fetch quietly the first time. Anything
-  // already typed is kept - csLookup only fills blanks - and a failure stays silent.
+  // Once a location with an address is on the sheet, fetch quietly, once for each day opened.
+  // Only empty boxes are filled, and a failure stays silent.
   function maybeAutoFill() {
     if (S.filling || S.autoTried) return;
     const a = S.data.auto || {};
-    if (a.sunrise || a.sunset || a.weather || a.er) {
+    // Sun and weather belong to the day. If any of them is there, the day has been looked up or
+    // filled in by hand. A hospital alone does not count: a sheet copied from another day brings
+    // its hospital along and still needs its own sun and weather.
+    if (a.sunrise || a.sunset || a.weather) {
       S.autoTried = true;
       return;
     }
@@ -821,6 +847,10 @@ async function pageMakeSheet(pidArg) {
     localStorage.setItem('cs_date_' + proj.id, date);
     S.data = await api('csGet', proj.id, date);
     S.cur = 1;
+    // Each day gets its own look-up. It ran once for each visit to the page, so a day copied
+    // from another one waited for the button.
+    S.autoTried = false;
+    S.noEr = false;
     drawLeft();
     prev(true);
     drawHead();
