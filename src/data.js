@@ -617,48 +617,90 @@ function decorateHistory(h, withPay) {
     apps: jsonOr(h.papps, []),
   };
   if (withPay && state.dk) {
+    settleOldPay();
     out.pay = core.getPriv(h.id, 'pay');
     out.cost = costOf(out);
   }
   return out;
 }
 
-// What a row is paid before anyone sets it, in the order a person would guess.
+// What a row is paid before anyone sets it on the Pay tab.
 //
-// What someone was paid last time on this production, for this job, is almost always
-// what they are paid the next day of it. So that comes first. Then the same job on
-// their last production, then the usual rate on their profile. An odd day that pays
-// differently is set on the Pay tab and only affects that row.
+// It follows another row for the same job on this same project, then the usual rate on the
+// person's card. It does not follow what another project pays. It used to: every row with no
+// figure of its own took the newest figure found anywhere, so a rate typed on one project
+// moved the totals of every other project that person was on.
+//
+// What the job last paid the person elsewhere is still where a new row starts. It is written
+// into the row once, when the person is added (historyAdd), and is that row's own figure from
+// then on.
+const sameJobAs = (h) => (r) => (h.jobId ? r.job_id === h.jobId : r.position === h.position && r.dept === h.dept);
+const firstPaid = (h, rows) => {
+  for (const r of rows) {
+    if (r.id === h.id) continue;
+    const pay = core.getPriv(r.id, 'pay');
+    if (pay && Number(pay.amount)) return pay;
+  }
+  return null;
+};
+// The same job on this project.
+function payHere(h) {
+  if (!h.personId || !h.productionId) return null;
+  const here = q(
+    'SELECT id, job_id, dept, position FROM history WHERE person_id=? AND production_id=? ORDER BY rowid DESC',
+    h.personId,
+    h.productionId
+  );
+  return firstPaid(h, here.filter(sameJobAs(h)));
+}
+// The same job on the person's most recent other work.
+function payElsewhere(h) {
+  if (!h.personId) return null;
+  const anywhere = q('SELECT id, job_id, dept, position FROM history WHERE person_id=? ORDER BY rowid DESC LIMIT 40', h.personId);
+  return firstPaid(h, anywhere.filter(sameJobAs(h)));
+}
 function payFromRate(h) {
   if (!state.dk) return {};
-  const used = (rows) => {
-    for (const r of rows) {
-      if (r.id === h.id) continue;
-      const pay = core.getPriv(r.id, 'pay');
-      if (pay && Number(pay.amount)) return pay;
-    }
-    return null;
-  };
-  const sameJob = (r) => (h.jobId ? r.job_id === h.jobId : r.position === h.position && r.dept === h.dept);
-
-  if (h.personId && h.productionId) {
-    const here = q(
-      'SELECT id, job_id, dept, position FROM history WHERE person_id=? AND production_id=? ORDER BY rowid DESC',
-      h.personId,
-      h.productionId
-    );
-    const hit = used(here.filter(sameJob));
-    if (hit) return hit;
-  }
-  if (h.personId) {
-    const anywhere = q('SELECT id, job_id, dept, position FROM history WHERE person_id=? ORDER BY rowid DESC LIMIT 40', h.personId);
-    const hit = used(anywhere.filter(sameJob));
-    if (hit) return hit;
-  }
+  const hit = payHere(h);
+  if (hit) return hit;
   if (!h.jobId) return {};
   const pf = core.getProfile(h.personId) || {};
   return (pf.rates || {})[h.jobId] || {};
 }
+// A book from before that rule has rows that show a figure borrowed from another project.
+// Each of them gets that figure written into it, once, so that no total changes on the day
+// the rule does. Pay is private, so this waits for the first look at pay with the book open.
+let paySettledFor = null;
+core.onSwap(() => {
+  paySettledFor = null;
+});
+function settleOldPay() {
+  if (!state.dk || paySettledFor === state.db) return;
+  if (DBm.getMeta(state.db, 'pay_settled') !== '1') {
+    // Worked out for every row first and written afterwards, so one row's new figure cannot
+    // become the answer for the next.
+    const keep = [];
+    for (const r of q('SELECT id, person_id, production_id, job_id, dept, position FROM history')) {
+      const own = core.getPriv(r.id, 'pay');
+      if (own && Object.keys(own).length) continue;
+      const h = { id: r.id, personId: r.person_id, productionId: r.production_id, jobId: r.job_id, dept: r.dept, position: r.position };
+      if (payHere(h)) continue;
+      const was = payElsewhere(h);
+      if (was) keep.push([r.id, was]);
+    }
+    tx(() => {
+      for (const [id, pay] of keep) core.setPriv(id, 'pay', pay);
+      DBm.setMeta(state.db, 'pay_settled', '1');
+    });
+  }
+  paySettledFor = state.db;
+}
+// Money inside a sentence: $1,050, and cents only when there are some ($25.50).
+const usd = (n) => {
+  n = Number(n) || 0;
+  return '$' + n.toLocaleString('en-US', Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function costOf(h) {
   const pay = (h.pay && Object.keys(h.pay).length ? h.pay : payFromRate(h)) || {};
   const days = h.days || 0;
@@ -669,27 +711,27 @@ function costOf(h) {
   switch (pay.type) {
     case 'hourly':
       base = amt * len * days;
-      mathBase = `${days} days x ${len} hours x $${amt} = $${base}`;
+      mathBase = `${count(days, 'day', 'days')} x ${count(len, 'hour', 'hours')} x ${usd(amt)} = ${usd(base)}`;
       break;
     case 'weekly': {
       const w = Math.ceil(days / 5);
       base = amt * w;
-      mathBase = `${w} weeks x $${amt} = $${base}`;
+      mathBase = `${count(w, 'week', 'weeks')} x ${usd(amt)} = ${usd(base)}`;
       break;
     }
     case 'flat':
       base = amt;
-      mathBase = `flat fee $${amt}`;
+      mathBase = `flat fee ${usd(amt)}`;
       break;
     default:
       base = amt * days;
-      mathBase = `${days} days x $${amt} = $${base}`;
+      mathBase = `${count(days, 'day', 'days')} x ${usd(amt)} = ${usd(base)}`;
   }
   const kit = Number(pay.kit) || 0,
     food = (Number(pay.food) || 0) * days;
   const parts = [mathBase];
-  if (kit) parts.push(`gear $${kit}`);
-  if (food) parts.push(`food ${days} x $${pay.food} = $${food}`);
+  if (kit) parts.push(`gear ${usd(kit)}`);
+  if (food) parts.push(`food ${days} x ${usd(pay.food)} = ${usd(food)}`);
   return { base, kit, food, total: base + kit + food, math: parts.join('  ·  '), rate: pay };
 }
 
@@ -710,6 +752,21 @@ function historyAdd({ personId, productionId, jobId, dept, position, copyDays = 
     if (copyDays)
       for (const d of q('SELECT date FROM prod_days WHERE production_id=?', productionId))
         run('INSERT INTO history_days(id,history_id,date) VALUES(?,?,?)', uid(), id, d.date);
+    // Where the row starts: what this job last paid the person on another project, unless a
+    // row on this project already says. Written into the row, so it is this row's own figure.
+    if (state.dk) {
+      settleOldPay();
+      const h = {
+        id,
+        personId,
+        productionId,
+        jobId: j ? j.id : null,
+        dept: j ? j.dept : dept || '',
+        position: j ? j.position : position || '',
+      };
+      const was = payHere(h) ? null : payElsewhere(h);
+      if (was) core.setPriv(id, 'pay', { ...was });
+    }
     return { ok: true, id };
   });
 }
@@ -731,7 +788,10 @@ function historyUpdate(id, patch) {
     for (const k of Object.keys(patch))
       if (Object.hasOwn(m, k))
         run(`UPDATE history SET ${m[k]}=? WHERE id=?`, typeof patch[k] === 'boolean' ? (patch[k] ? 1 : 0) : patch[k], id);
-    if (patch.pay && state.dk) core.setPriv(id, 'pay', patch.pay);
+    if (patch.pay && state.dk) {
+      settleOldPay();
+      core.setPriv(id, 'pay', patch.pay);
+    }
   });
   return { ok: true };
 }
@@ -872,6 +932,7 @@ function projectPlaceDays(id, days) {
 // Cost breakdown: department -> job -> person, plus locations. Private.
 function projectCosts(id) {
   if (!state.dk) return { locked: true };
+  settleOldPay();
   const lines = q(
     `SELECT h.*, pe.name AS pname, p.name AS prname FROM history h JOIN people pe ON pe.id=h.person_id JOIN productions p ON p.id=h.production_id WHERE h.production_id=?`,
     id
@@ -931,7 +992,7 @@ function projectCosts(id) {
       days: x.days,
       total,
       payee: ct ? { id: ct.id, name: ct.name, label: ct.label } : null,
-      math: `Place fee ${cost.perDay === false ? 'flat' : x.days + ' days x'} $${Number(cost.fee) || 0}${cost.perDay === false ? '' : ' = $' + fee}${permit ? '  ·  permit $' + permit : ''}`,
+      math: `Place fee ${cost.perDay === false ? 'flat' : count(x.days, 'day', 'days') + ' x'} ${usd(cost.fee)}${cost.perDay === false ? '' : ' = ' + usd(fee)}${permit ? '  ·  permit ' + usd(permit) : ''}`,
       cost,
     });
   }
