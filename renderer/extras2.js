@@ -201,11 +201,16 @@ const addDays = (d, n) => {
 };
 const monIdx = (w) => MON.findIndex((m) => w.startsWith(m));
 const wdIdx = (w) => WDS.findIndex((m) => w.startsWith(m));
+// A day that exists, or null. new Date(2026, 1, 30) is not an error: it is March 2. So
+// "feb 30" used to be offered as "Tue, Mar 2".
+const realDay = (y, m, d) => {
+  const x = noon(new Date(y, m, d));
+  return x.getFullYear() === y && x.getMonth() === m && x.getDate() === d ? x : null;
+};
 function fixYear(m, d, y, today) {
-  if (y) return noon(new Date(y < 100 ? 2000 + y : y, m, d));
-  let x = noon(new Date(today.getFullYear(), m, d));
-  if (x < addDays(today, -60)) x = noon(new Date(today.getFullYear() + 1, m, d));
-  return x;
+  if (y) return realDay(y < 100 ? 2000 + y : y, m, d);
+  const x = realDay(today.getFullYear(), m, d);
+  return x && x >= addDays(today, -60) ? x : realDay(today.getFullYear() + 1, m, d);
 }
 function parseOneDate(s, today, after) {
   s = s.trim().toLowerCase().replace(/\s+/g, ' ').replace(/\.$/, '');
@@ -214,7 +219,7 @@ function parseOneDate(s, today, after) {
   if (s === 'today') return today;
   if (s === 'tomorrow') return addDays(today, 1);
   if (s === 'yesterday') return addDays(today, -1);
-  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return noon(new Date(+m[1], +m[2] - 1, +m[3]));
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return realDay(+m[1], +m[2] - 1, +m[3]);
   if ((m = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/))) return fixYear(+m[1] - 1, +m[2], m[3] ? +m[3] : 0, today);
   if ((m = s.match(/^([a-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?(?:,? (\d{4}))?$/)) && monIdx(m[1]) >= 0 && /^[a-z]+$/.test(m[1]))
     return fixYear(monIdx(m[1]), +m[2], m[3] ? +m[3] : 0, today);
@@ -227,9 +232,10 @@ function parseOneDate(s, today, after) {
     return d;
   }
   if ((m = s.match(/^(\d{1,2})(?:st|nd|rd|th)?$/)) && after) {
-    let x = noon(new Date(after.getFullYear(), after.getMonth(), +m[1]));
-    if (x < after) x = noon(new Date(after.getFullYear(), after.getMonth() + 1, +m[1]));
-    return x;
+    const x = realDay(after.getFullYear(), after.getMonth(), +m[1]);
+    if (x && x >= after) return x;
+    const next = new Date(after.getFullYear(), after.getMonth() + 1, 1);
+    return realDay(next.getFullYear(), next.getMonth(), +m[1]);
   }
   return null;
 }
