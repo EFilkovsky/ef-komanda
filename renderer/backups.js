@@ -119,7 +119,7 @@ async function importFlow(after, given) {
   if (!(await need(r))) return;
   if (r.table) {
     const t = r.table;
-    const used = new Set(Object.values(t.mapping));
+    const used = new Set([...Object.values(t.mapping), ...(t.skip || [])]);
     const clean = t.headers.every((x, i) => used.has(i) || !String(x).trim());
     if (!clean || !(t.mapping.name != null || t.mapping.first != null)) {
       r = await matchColumns(r);

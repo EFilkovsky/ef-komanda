@@ -179,6 +179,10 @@ const ALIASES = {
   zip: ['zip', 'zipcode', 'postalcode', 'address1postalcode', 'homepostalcode', 'businesspostalcode'],
 };
 const FIELD_KEY = { dept: 'department' };
+// Columns of Komanda's own people file that are worked out from the book, not read back from a file:
+// its "Last project". An import passes over them, so Komanda's own file opens straight in the preview
+// instead of asking which column is which.
+const OWN_ONLY = new Set(['lastproject']);
 const headKeys = (head) =>
   head.map((h) =>
     String(h || '')
@@ -240,7 +244,10 @@ function tableRows(kind, t, mapping) {
       }
     return fromObj(o);
   });
-  return { kind, rows, table: { headers: head, mapping: map, sample: t.slice(1, 4) } };
+  const skip = headKeys(head)
+    .map((k, i) => (OWN_ONLY.has(k) ? i : -1))
+    .filter((i) => i >= 0);
+  return { kind, rows, table: { headers: head, mapping: map, sample: t.slice(1, 4), skip } };
 }
 const norm = N.key;
 const digits = (s) => {
