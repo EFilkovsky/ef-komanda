@@ -230,6 +230,31 @@ addEventListener('message', (e) => {
     if (e.source === f.contentWindow && e.origin === f._origin) f._onMsg(e.data);
   }
 });
+// The map is a page of its own and can take the keyboard for itself. Google's bubble with the
+// place's name does so when it opens, and it opens whenever Komanda picks a place: after a click
+// on a row, "/" and every other key went to the map and never reached Komanda. So when the
+// keyboard goes to a map within two seconds of Komanda telling that map to do something, it is
+// taken back and given to whatever had it a moment before. A click on the map at any other
+// time is left alone: that is the user asking to work in the map.
+let ownFocusLeft = null; // the box of Komanda's own that the keyboard left last, and when
+addEventListener(
+  'focusout',
+  (e) => {
+    ownFocusLeft = { el: e.target, at: Date.now() };
+  },
+  true
+);
+addEventListener('blur', () => {
+  const left = ownFocusLeft;
+  setTimeout(() => {
+    for (const r of GMAPS) {
+      const f = r.deref();
+      if (!f || document.activeElement !== f || Date.now() - (f._told || 0) > 2000) continue;
+      f.blur();
+      if (left && Date.now() - left.at < 300 && left.el.isConnected && typeof left.el.focus === 'function') left.el.focus();
+    }
+  }, 0);
+});
 function googleMap({ pins = [], height = 320, fill = false, onPick = null, onMoved = null, mapUrl, origin }) {
   const frame = h('iframe', {
     src: mapUrl,
@@ -248,6 +273,7 @@ function googleMap({ pins = [], height = 320, fill = false, onPick = null, onMov
     if (!ready) return waiting.push(m);
     try {
       frame.contentWindow.postMessage({ source: 'komanda-app', ...m }, origin);
+      frame._told = Date.now(); // when the map was last told to do something
     } catch {
       /* frame gone */
     }

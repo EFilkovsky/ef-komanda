@@ -84,7 +84,7 @@
       if (p.selected && p.label) {
         if (info) info.close();
         info = new google.maps.InfoWindow({ content: `<div style="font:600 13px system-ui;color:#111">${esc(p.label)}</div>${p.sub ? `<div style="font:12px system-ui;color:#555">${esc(p.sub)}</div>` : ''}` });
-        info.open({ map, anchor: m });
+        info.open({ map, anchor: m, shouldFocus: false }); // the keyboard stays with Komanda
       }
     }
     if (fit && markers.length) {
