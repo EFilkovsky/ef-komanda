@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
@@ -30,7 +30,34 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:ui
+      - name: App start-up test
+        if: runner.os == 'Windows'
+        # New on GitHub's Windows machine: a failure here is shown but does not fail the run
+        # until this step has been green once. Then delete the next line.
+        continue-on-error: true
+        run: npm run test:app
       - run: npm run typecheck
         continue-on-error: true   # advisory while // @ts-check is still being added file by file
       - run: npm run lint
         continue-on-error: true   # advisory until the first clean pass
+
+  # The app as electron-builder packages it, without making an installer: is everything the
+  # app needs inside the package, and does the packaged app start?
+  package:
+    runs-on: windows-latest
+    # New: a failure here is shown but does not fail the run until this job has been green
+    # once. Then delete the next line.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Package the app into a folder
+        run: npx electron-builder --win --x64 --dir --publish never
+      - name: Start the packaged app
+        run: npm run test:app
+        env:
+          KOMANDA_EXE: dist/win-unpacked/EF Komanda.exe

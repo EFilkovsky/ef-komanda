@@ -18,7 +18,7 @@ exactly what is sent.
 
 ## Building it yourself
 
-You need Windows 10 or 11, Node 20 and npm. (The tests also run on Linux and macOS.)
+You need Windows 10 or 11, Node 22 and npm. (The tests also run on Linux and macOS.)
 
 ```
 npm ci
@@ -28,12 +28,15 @@ npm test
 To run the app while working on it:
 
 ```
-npx electron-builder install-app-deps
 npx electron .
 ```
 
-The first of those two builds the database module for Electron. After it,
-`npm test` fails until `npm rebuild better-sqlite3` builds it for Node again.
+Electron's own program is fetched the first time. Nothing has to be built: from
+version 13 the database module comes with one ready-built file per system, and that
+file serves Node and Electron alike. This is why `npmRebuild` is off in
+`package.json`, why install scripts are off in `.npmrc` (nothing this app depends on
+needs one, so `npm ci` needs no compiler), and why `npm test` and the app can be
+used side by side.
 
 To build an installer into `dist/`:
 

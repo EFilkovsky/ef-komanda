@@ -20,7 +20,7 @@ Or individually:
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Runs the tests in `test/`. No Electron needed. New test file? Add it to the `test` script in `package.json` - the file names are listed one by one on purpose, because `node --test` does not expand `test/**/*.test.js` on Node 20, which is the version the build workflow uses. |
+| `npm test` | Runs the tests in `test/`. No Electron needed. New test file? Add it to the `test` script in `package.json` - the file names are listed one by one on purpose: that works the same on every version of Node and on Windows. |
 | `npm run lint` | ESLint. |
 | `npm run typecheck` | TypeScript checking plain JavaScript, via `jsconfig.json`. |
 | `npm run format` | Prettier, rewriting files in place. |
