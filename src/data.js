@@ -866,7 +866,7 @@ function projectGet(id) {
     id
   ).map(({ phone_raw, ...h }) => ({ ...h, phone: fmtPhone(phone_raw) }));
   p.places = q(
-    `SELECT pl.id, pl.days, l.id AS lid, l.name, l.city, l.state FROM prod_locations pl JOIN locations l ON l.id=pl.location_id WHERE pl.production_id=?`,
+    `SELECT pl.id, pl.days, l.id AS lid, l.name, l.address, l.city, l.state, l.zip FROM prod_locations pl JOIN locations l ON l.id=pl.location_id WHERE pl.production_id=?`,
     id
   ).map((x) => ({
     ...x,

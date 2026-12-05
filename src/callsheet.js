@@ -6,6 +6,10 @@ const run = (...a) => D.run(...a);
 
 const N = require('./names');
 const fullName = (x) => N.joinName(x.first, x.mi, x.last) || x.name || '';
+// A place on one line, the way it goes on an envelope: 350 Cliff St, Scranton, PA 18503.
+const placeLine = (x) => [x.address, x.city, [x.state, x.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+// What a sheet held for a place before the street was carried over: the town alone.
+const townOnly = (x) => [x.city, x.state].filter(Boolean).join(', ');
 const TIMES = [
   ['crew_call', 'Crew call'],
   ['shoot_call', 'Shooting call'],
@@ -44,9 +48,7 @@ function seed(pid, date) {
       d.cast.push({ ...N.splitName(l.name), character: l.character || '', call: '', status: 'W', phone: l.phone || '' });
     else d.crew.push({ dept: l.dept || 'Other', position: l.position || '', ...N.splitName(l.name), call: '', phone: l.phone || '' });
   }
-  d.locations = P.places
-    .slice(0, 3)
-    .map((x) => ({ name: x.name, address: [x.city, x.state].filter(Boolean).join(', '), parking: '', notes: '' }));
+  d.locations = P.places.slice(0, 3).map((x) => ({ name: x.name, address: placeLine(x), parking: '', notes: '' }));
   return d;
 }
 // People put on the project after this sheet was saved. The sheet keeps whatever was typed into
@@ -85,6 +87,13 @@ function get(pid, date) {
     const d = { ...blank(), ...saved, saved: true };
     for (const k of ['cast', 'crew'])
       d[k] = d[k].map((x) => (x.first || x.last || !x.name ? x : { ...N.splitName(x.name), ...x, name: undefined }));
+    // A sheet saved before the street was carried over holds the town alone for a place of the
+    // project. Where it still says exactly that, show the whole address. Anything typed is kept.
+    const places = (D.projectGet(pid) || { places: [] }).places;
+    d.locations = (d.locations || []).map((x) => {
+      const pl = places.find((y) => y.name === x.name);
+      return pl && x.address && x.address === townOnly(pl) && placeLine(pl) !== x.address ? { ...x, address: placeLine(pl) } : x;
+    });
     d.newPeople = missing(pid, d);
     return d;
   }

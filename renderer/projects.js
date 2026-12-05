@@ -852,7 +852,7 @@ async function pageProject(id, tab0) {
                   h(
                     'div',
                     { class: 'hint' },
-                    [x.city, x.state].filter(Boolean).join(', ') +
+                    [x.address, x.city, x.state].filter(Boolean).join(', ') +
                       (x.contacts.length ? '  ·  Contact: ' + x.contacts.map((k) => k.name).join(', ') : '')
                   )
                 ),

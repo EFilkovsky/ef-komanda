@@ -435,7 +435,7 @@ async function pageMakeSheet(pidArg) {
             if (k === 'name') {
               const l = locs.find((x) => x.name === r.name);
               if (l && !r.address) {
-                r.address = [l.address, l.city, l.state].filter(Boolean).join(', ');
+                r.address = [l.address, l.city, [l.state, l.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
                 draw();
               }
             }
