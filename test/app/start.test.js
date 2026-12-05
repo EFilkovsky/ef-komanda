@@ -217,6 +217,17 @@ test('the app starts, every page opens, and files and PDFs are written', { timeo
       const r = await call('csExport', projectId, DAY, sheet, {}, 'pdf');
       assert.ok(r && r.ok && r.file && fs.existsSync(r.file), 'the call sheet PDF: ' + JSON.stringify(r));
       assert.strictEqual(fs.readFileSync(r.file).subarray(0, 5).toString('latin1'), '%PDF-');
+      // A PDF takes the paper size of the page it was made from, and the name it is saved under
+      // as its title. Both are plain text inside the file.
+      const inPdf = (file, re) => re.exec(fs.readFileSync(file).toString('latin1')) || [];
+      const box = (file) =>
+        inPdf(file, /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/)
+          .slice(1)
+          .map((n) => Math.round(Number(n)));
+      assert.deepStrictEqual(box(r.file), [612, 792], 'a Letter call sheet is Letter');
+      assert.strictEqual(inPdf(r.file, /\/Title\s*\(([^)]*)\)/)[1], path.basename(r.file, '.pdf'), 'the title of the PDF');
+      const a4 = await call('csExport', projectId, DAY, sheet, { page: 'a4' }, 'pdf');
+      assert.deepStrictEqual(box(a4.file), [595, 842], 'an A4 call sheet is A4');
     }
     assert.deepStrictEqual(problems, [], 'errors on a page');
   } finally {

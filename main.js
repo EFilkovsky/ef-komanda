@@ -216,6 +216,15 @@ const ui = {
   // a temp file instead. The window renders the user's own data and never needs scripts.
   pdf: async (html, file, opts = {}) => {
     const tmp = path.join(os.tmpdir(), `komanda-pdf-${process.pid}-${Date.now()}.html`);
+    // The PDF's own title, shown in a reader's tab and in the file's properties. A page without
+    // one would get the name of this temporary file. The name it is saved under says what it is.
+    if (!/<title[\s>]/i.test(html)) {
+      const name = path
+        .basename(file)
+        .replace(/\.pdf$/i, '')
+        .replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+      html = html.replace(/<head[^>]*>/i, (m) => m + '<title>' + name + '</title>');
+    }
     fs.writeFileSync(tmp, html, 'utf8');
     const w = new BrowserWindow({
       show: false,
@@ -223,7 +232,10 @@ const ui = {
     });
     try {
       await w.loadFile(tmp);
-      const buf = await w.webContents.printToPDF({ printBackground: true, landscape: !!opts.landscape }); // the caller says so; a crew member called "Landscape photographer" does not
+      // preferCSSPageSize: the page says which paper it is for (@page{size:...}), and the PDF
+      // follows it. Without it every PDF was Letter, so an A4 or Legal call sheet was not.
+      // landscape: the caller says so; a crew member called "Landscape photographer" does not.
+      const buf = await w.webContents.printToPDF({ printBackground: true, landscape: !!opts.landscape, preferCSSPageSize: true });
       fs.writeFileSync(file, buf);
     } finally {
       if (!w.isDestroyed()) w.destroy();
