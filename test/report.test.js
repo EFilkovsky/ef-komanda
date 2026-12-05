@@ -191,12 +191,27 @@ test('C04 a copied call sheet leaves the sun and the weather behind and keeps th
 });
 
 // Stand-ins for the three services the look-up asks. Returns the list of what was asked.
+// The hospital service is asked with a plain request of its own (fix D06 of part 4), so its
+// stand-in takes the place of that; the place search's second use, for hospitals, finds none.
 function fakeLookups({ near = [], far = [], overpassFails = false } = {}) {
   const asked = [];
   const real = G.fetch;
+  const CS = require('../src/callsheet');
+  const realNet = { ...CS.net };
   const json = (o) => ({ ok: true, status: 200, json: async () => o });
-  G.fetch = async (url, init = {}) => {
+  CS.net.wait = async () => {};
+  CS.net.post = async (url, body) => {
+    const metres = Number((/around%3A(\d+)/.exec(String(body)) || [])[1]);
+    asked.push('hospital ' + metres);
+    if (overpassFails) throw new Error('overpass-api.de answered 504');
+    return { elements: metres < 20000 ? near : far };
+  };
+  G.fetch = async (url) => {
     const u = String(url);
+    if (u.includes('nominatim') && u.includes('hospital')) {
+      asked.push('search for a hospital');
+      return json([]);
+    }
     if (u.includes('nominatim')) {
       asked.push('where');
       return json([{ lat: '41.4090', lon: '-75.6624' }]);
@@ -216,15 +231,15 @@ function fakeLookups({ near = [], far = [], overpassFails = false } = {}) {
         },
       });
     }
-    if (u.includes('overpass')) {
-      const metres = Number((/around%3A(\d+)/.exec(String(init.body)) || [])[1]);
-      asked.push('hospital ' + metres);
-      if (overpassFails) return { ok: false, status: 504, json: async () => ({}) };
-      return json({ elements: metres < 20000 ? near : far });
-    }
     throw new Error('not expected: ' + u);
   };
-  return { asked, restore: () => (G.fetch = real) };
+  return {
+    asked,
+    restore: () => {
+      G.fetch = real;
+      Object.assign(CS.net, realNet);
+    },
+  };
 }
 const HOSPITAL = (name, lat, lon) => ({ lat, lon, tags: { name, 'addr:housenumber': '1800', 'addr:street': 'Mulberry St' } });
 

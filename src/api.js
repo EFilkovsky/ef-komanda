@@ -256,7 +256,12 @@ function build(ui) {
     csDays: (pid) => CS.days(pid),
     csHtml: (pid, date, data, o) => CS.html(pid, date, data, o),
     csCopy: (pid, from, to) => CS.copy(pid, from, to),
-    csLookup: (pid, date, data) => CS.lookup(pid, date, data),
+    csLookup: async (pid, date, data) => {
+      const r = await CS.lookup(pid, date, data);
+      // Why the hospital did not come back goes in komanda.log, so that it can be found out.
+      if (r && r.note && ui.log) ui.log('call sheet look-up: ' + r.note);
+      return r;
+    },
     csExport: async (pid, date, data, o, fmt) => {
       const proj = D.projectGet(pid);
       const ext = fmt === 'doc' ? 'docx' : 'pdf';

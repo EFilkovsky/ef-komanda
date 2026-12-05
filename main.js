@@ -192,6 +192,7 @@ const noteDir = (dir) => {
 };
 
 const ui = {
+  log: (text) => logLine(text),
   pickFile: async (o) => {
     const from = startDir();
     const r = await dialog.showOpenDialog(win, { properties: ['openFile'], ...(from ? { defaultPath: from } : {}), ...o });

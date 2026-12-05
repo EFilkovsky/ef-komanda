@@ -399,9 +399,61 @@ function docx(pid, date, data, o = {}) {
 const UA = { 'User-Agent': 'EFKomanda/' + require('../package.json').version + ' (+https://www.eyalf.com)' };
 const jget = async (u, init = {}) => {
   const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(12000), ...init });
-  if (!r.ok) throw new Error('lookup ' + r.status);
+  if (!r.ok) throw new Error(new URL(u).hostname + ' answered ' + r.status);
   return r.json();
 };
+// The nearest hospital is asked of OpenStreetMap's Overpass service with a plain request, the way
+// curl or wget asks: only the headers given here. fetch() adds headers that only a web page sends
+// (Sec-Fetch-Mode, Accept-Language: *), and since April 2026 the Overpass servers turn away requests
+// that look like a web page and do not say where they come from. The service's rules ask for a
+// User-Agent that names the app and a Referer. Kept on an object so that tests can stand in for it.
+const net = {
+  post(url, body, headers, ms) {
+    const u = new URL(url);
+    const web = require(u.protocol === 'http:' ? 'http' : 'https'); // http only for a test's own server
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const end = (fn, v) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        fn(v);
+      };
+      const req = web.request(
+        {
+          method: 'POST',
+          hostname: u.hostname,
+          port: u.port || undefined,
+          path: u.pathname + u.search,
+          headers: { ...headers, 'Content-Length': Buffer.byteLength(body) },
+        },
+        (res) => {
+          let text = '';
+          res.setEncoding('utf8');
+          res.on('data', (c) => (text += c));
+          res.on('end', () => {
+            if (res.statusCode !== 200) end(reject, new Error(u.hostname + ' answered ' + res.statusCode));
+            else
+              try {
+                end(resolve, JSON.parse(text));
+              } catch {
+                end(reject, new Error(u.hostname + ' did not answer with data'));
+              }
+          });
+          res.on('error', (e) => end(reject, e));
+        }
+      );
+      const timer = setTimeout(() => {
+        req.destroy();
+        end(reject, new Error(u.hostname + ' did not answer within ' + Math.round(ms / 1000) + ' seconds'));
+      }, ms);
+      req.on('error', (e) => end(reject, new Error(u.hostname + ': ' + e.message)));
+      req.end(body);
+    });
+  },
+  wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+};
+const FROM = { ...UA, Referer: 'https://www.eyalf.com/', Accept: 'application/json' };
 const WX = {
   0: 'Clear',
   1: 'Mostly clear',
@@ -500,44 +552,105 @@ async function lookup(pid, date, data) {
     };
     // The nearest hospital, from OpenStreetMap. A small circle is asked first: it answers
     // quickly, and anything inside it is nearer than anything outside it. Only when that circle
-    // is empty is the wide one asked. If the service does not answer, it is not asked again
-    // straight away; the screen says the hospital is missing and the button can be pressed again.
-    const hospital = async () => {
-      try {
-        for (const metres of [12000, 40000]) {
-          const o = await jget('https://overpass-api.de/api/interpreter', {
-            method: 'POST',
-            body:
-              'data=' +
-              encodeURIComponent(
-                `[out:json][timeout:20];nwr["amenity"="hospital"]["emergency"!="no"](around:${metres},${lat},${lon});out center 60;`
-              ),
-            headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' },
-            signal: AbortSignal.timeout(25000),
-          });
-          let best = null;
-          for (const e of o.elements || []) {
-            const la = e.lat || (e.center || {}).lat,
-              lo = e.lon || (e.center || {}).lon;
-            if (la == null || !(e.tags || {}).name) continue;
-            const dist = hav(lat, lon, la, lo);
-            if (!best || dist < best.d) best = { d: dist, t: e.tags };
-          }
-          if (best) {
-            auto.er = `${best.t.name}${best.t['addr:street'] ? ', ' + (best.t['addr:housenumber'] || '') + ' ' + best.t['addr:street'] : ''} (${best.d.toFixed(1)} mi)`;
-            return;
-          }
-        }
-      } catch (_) {
-        /* ER is optional */
+    // is empty is the wide one asked. A service that does not answer is not asked again straight
+    // away. When the Overpass service gives nothing, OpenStreetMap's place search (the one that
+    // found the address a moment ago) is asked for hospitals in a box around the place. Why no
+    // hospital came back is written in komanda.log; the screen says the hospital is missing.
+    const nearest = (list) => {
+      let best = null;
+      for (const x of list) {
+        if (x.lat == null || x.lon == null || !x.name) continue;
+        const d = hav(lat, lon, +x.lat, +x.lon);
+        if (!best || d < best.d) best = { ...x, d };
       }
+      return best;
+    };
+    const overpass = async () => {
+      for (const metres of [12000, 40000]) {
+        const o = await net.post(
+          'https://overpass-api.de/api/interpreter',
+          'data=' +
+            encodeURIComponent(
+              `[out:json][timeout:20];nwr["amenity"="hospital"]["emergency"!="no"](around:${metres},${lat},${lon});out center 60;`
+            ),
+          { ...FROM, 'Content-Type': 'application/x-www-form-urlencoded' },
+          25000
+        );
+        const best = nearest(
+          (o.elements || []).map((e) => {
+            const t = e.tags || {};
+            return {
+              lat: e.lat != null ? e.lat : (e.center || {}).lat,
+              lon: e.lon != null ? e.lon : (e.center || {}).lon,
+              name: t.name,
+              street: [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '),
+            };
+          })
+        );
+        if (best) return best;
+      }
+      return null;
+    };
+    const search = async () => {
+      // About 17 km, then about 45 km, each way. The search allows a search by kind of place only
+      // inside a box, and asks for no more than one request a second.
+      for (const deg of [0.15, 0.4]) {
+        await net.wait(1100);
+        const w = deg / Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+        const found = await jget(
+          'https://nominatim.openstreetmap.org/search?' +
+            new URLSearchParams({
+              q: '[hospital]',
+              format: 'jsonv2',
+              viewbox: [lon - w, lat + deg, lon + w, lat - deg].map((n) => n.toFixed(5)).join(','),
+              bounded: '1',
+              limit: '40',
+              addressdetails: '1',
+              extratags: '1',
+            }),
+          { headers: FROM }
+        );
+        const best = nearest(
+          (Array.isArray(found) ? found : [])
+            .filter((x) => (x.category || x.class) === 'amenity' && x.type === 'hospital' && (x.extratags || {}).emergency !== 'no')
+            .map((x) => {
+              const a = x.address || {};
+              return {
+                lat: x.lat,
+                lon: x.lon,
+                name: x.name || String(x.display_name || '').split(',')[0],
+                street: [a.house_number, a.road].filter(Boolean).join(' '),
+              };
+            })
+        );
+        if (best) return best;
+      }
+      return null;
+    };
+    const why = [];
+    const hospital = async () => {
+      let best = null;
+      for (const way of [
+        { name: 'overpass-api.de', ask: overpass },
+        { name: 'nominatim.openstreetmap.org', ask: search },
+      ]) {
+        try {
+          best = await way.ask();
+          if (best) break;
+          why.push(way.name + ' found no hospital near the place');
+        } catch (e) {
+          why.push(String((e && e.message) || e));
+        }
+      }
+      if (best) auto.er = `${best.name}${best.street ? ', ' + best.street : ''} (${best.d.toFixed(1)} mi)`;
     };
     // Side by side. One after the other, a slow answer from either made the whole look-up take
     // most of half a minute.
     await Promise.all([weather(), hospital()]);
-    return Object.keys(auto).length ? { ok: true, auto } : { ok: false, error: 'Nothing came back. Try again in a minute.' };
+    const note = auto.er ? undefined : 'no hospital: ' + why.join('; ');
+    return Object.keys(auto).length ? { ok: true, auto, note } : { ok: false, error: 'Nothing came back. Try again in a minute.', note };
   } catch (e) {
     return { ok: false, error: 'Could not look that up. Check your internet.' };
   }
 }
-module.exports = { get, save, days, copy, html, docx, lookup, missing };
+module.exports = { get, save, days, copy, html, docx, lookup, missing, net };
