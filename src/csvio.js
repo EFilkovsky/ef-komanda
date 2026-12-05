@@ -76,7 +76,7 @@ function locationRows(file) {
     .map((o) => {
       const r = {
         name: g(o, 'name', 'location'),
-        address: C.fixCase(g(o, 'address', 'street', 'streetaddress')),
+        address: C.fixCase(g(o, 'address', 'street', 'streetaddress'), { street: true }),
         city: C.fixCase(g(o, 'city')),
         state: C.fixState(g(o, 'state')),
         zip: ((z) => (/^\d{5}(-\d{4})?$/.test(z) ? z.slice(0, 5) : z))(g(o, 'zip', 'zipcode', 'postalcode', 'postcode').trim()),

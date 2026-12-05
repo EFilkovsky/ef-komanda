@@ -166,7 +166,7 @@ function capsFix(el) {
         ? fixEmail(before)
         : mode === 'mi'
           ? (before || '').trim().toUpperCase()
-          : fixCase(before, { single: mode === 'word' });
+          : fixCase(before, { single: mode === 'word', street: mode === 'street' });
   if (after === before) return;
   el.value = after;
   // The screens save on these, so the corrected text is what gets kept.

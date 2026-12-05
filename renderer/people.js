@@ -1660,7 +1660,7 @@ async function pagePerson(id) {
             h(
               'div',
               { class: 'row addr' },
-              F('Street address', pf.extra, 'street', { ph: '12 Main St', ac: 'street-address', caps: 'name' }),
+              F('Street address', pf.extra, 'street', { ph: '12 Main St', ac: 'street-address', caps: 'street' }),
               F('City', pf.extra, 'city', { kind: 'city' }),
               F('State', pf.extra, 'state', { ph: 'PA', kind: 'state' }),
               F('ZIP', pf.extra, 'zip', { ph: '18503', kind: 'zip' })

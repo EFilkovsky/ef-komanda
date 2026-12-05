@@ -139,10 +139,33 @@
       .join('');
   }
 
+  // In a street, road numbers keep their capitals: "US-6", "SR 487", "PA-487", "I-81", "RR 2". So do
+  // the two-letter compass points ("NE") and the "PO" of "PO Box". A street written all in capitals is
+  // folded down like any other shouting, and these come back up. A state's code makes a road number
+  // too ("PA-487", "NY 17"), but before a number with a space between, a code that is also an English
+  // word ("4 or 5") stays a word.
+  const ROAD = new Set(['us', 'sr', 'cr', 'rt', 'rte', 'rr', 'hc', 'i', 'sh', 'fm']);
+  const WORDS = new Set(['al', 'co', 'de', 'hi', 'id', 'in', 'la', 'ma', 'me', 'mo', 'oh', 'ok', 'or']);
+  const COMPASS = new Set(['ne', 'nw', 'se', 'sw']);
+  function streetCaps(parts) {
+    const codes = new Set(Object.values(STATE_CODE).map((c) => c.toLowerCase()));
+    return parts.map((p, i) => {
+      const low = p.toLowerCase();
+      const next = parts[i + 1] || '';
+      const joined = /^([a-z]{1,3})(-\d.*)$/i.exec(p);
+      if (joined && (ROAD.has(joined[1].toLowerCase()) || codes.has(joined[1].toLowerCase()))) return joined[1].toUpperCase() + joined[2];
+      if ((ROAD.has(low) || (codes.has(low) && !WORDS.has(low))) && /^\d/.test(next)) return p.toUpperCase();
+      if (COMPASS.has(low.replace(/[.,]$/, ''))) return p.toUpperCase();
+      if (low === 'po' && /^box\b/i.test(next)) return 'PO';
+      return p;
+    });
+  }
+
   /**
    * fixCase(text, opts)
    *   single: true  -> capitalise the first letter only (a one-word field)
    *   single: false -> standard US title case across the whole value
+   *   street: true  -> the same, keeping road numbers and compass points in capitals
    * Returns the text unchanged when there is nothing sensible to do.
    */
   function fixCase(text, opts = {}) {
@@ -163,7 +186,8 @@
       return w.map((x, i) => (i === 0 ? word(x, { single: true }) : x)).join(' ');
     }
     const parts = t.split(/\s+/);
-    return parts.map((p, i) => piece(p, { first: i === 0, last: i === parts.length - 1 })).join(' ');
+    const out = parts.map((p, i) => piece(p, { first: i === 0, last: i === parts.length - 1 }));
+    return (opts.street ? streetCaps(out) : out).join(' ');
   }
 
   // A US state is two letters, always capitals. A state written out in full becomes its code,

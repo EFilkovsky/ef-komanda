@@ -448,7 +448,7 @@ function importPreview(file, mapping) {
 const CAPS_FIELDS = ['first', 'last', 'name', 'credit', 'street', 'city', 'position', 'dept', 'title'];
 function tidyCase(r) {
   const out = { ...r };
-  for (const k of CAPS_FIELDS) if (typeof out[k] === 'string' && out[k]) out[k] = C.fixCase(out[k]);
+  for (const k of CAPS_FIELDS) if (typeof out[k] === 'string' && out[k]) out[k] = C.fixCase(out[k], { street: k === 'street' });
   if (typeof out.mi === 'string' && out.mi) out.mi = out.mi.trim().toUpperCase();
   if (typeof out.state === 'string' && out.state) out.state = C.fixState(out.state);
   if (typeof out.email === 'string' && out.email) out.email = C.fixEmail(out.email);
