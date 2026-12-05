@@ -264,6 +264,78 @@ const jobsFromRow = (r) => {
   }
   return out;
 };
+// ---- phone, email and ZIP from a file ----
+// What can be put right is put right on the way in. What cannot be read as a phone number, an
+// email or a ZIP is not filled in: it is set aside, and the preview says so. A phone number or
+// an email goes to the card's archive, a ZIP to its private notes (fix E01 and setAside below).
+// "n/a", "none", "-" and the like are an empty box. Running it twice changes nothing more.
+const BLANKISH = /^(?:n\.?\/?a\.?|none|no|nil|null|tbd|unknown|-+|\?+|\.+|0+)$/i;
+const US = new Set(Object.values(C.STATE_CODE));
+const blankish = (v) => !String(v == null ? '' : v).trim() || BLANKISH.test(String(v).trim());
+function readZip(z, st) {
+  const s = String(z == null ? '' : z)
+    .trim()
+    .replace(/\s+/g, ' ');
+  if (blankish(s)) return { zip: '', bad: '' };
+  if (US.has(C.fixState(String(st || '')))) {
+    // Excel drops the 0 in front: 07030 comes back as 7030.
+    if (/^\d{3,5}$/.test(s)) return { zip: s.padStart(5, '0'), bad: '' };
+    const m = s.match(/^(\d{5})[ -]?(\d{4})$/);
+    return m ? { zip: m[1] + '-' + m[2], bad: '' } : { zip: '', bad: s };
+  }
+  return /\d/.test(s) && /^[A-Za-z0-9][A-Za-z0-9 -]{1,9}$/.test(s) ? { zip: s.toUpperCase(), bad: '' } : { zip: '', bad: s };
+}
+function checkRow(raw) {
+  const r = { ...raw };
+  const aside = (Array.isArray(raw.aside) ? raw.aside : [])
+    .filter((a) => a && ['phone', 'email', 'zip'].includes(a.kind) && String(a.value || '').trim())
+    .map((a) => ({ kind: a.kind, value: String(a.value).trim(), why: a.why === 'extra' ? 'extra' : 'junk' }));
+  const put = (kind, value, why) => {
+    if (!aside.some((a) => a.kind === kind && a.value === value)) aside.push({ kind, value, why });
+  };
+  const take = (k, read) => {
+    if (blankish(r[k])) {
+      r[k] = '';
+      return;
+    }
+    const got = read(r[k]);
+    r[k] = got.good[0] || '';
+    for (const x of got.good.slice(1)) put(k, x, 'extra');
+    for (const x of got.bad) put(k, x, 'junk');
+  };
+  take('phone', D.readPhones);
+  take('email', D.readEmails);
+  const z = readZip(r.zip, r.state);
+  r.zip = z.zip;
+  // A ZIP is kept in the private notes, which need Komanda open with the password; without it
+  // no address is brought in at all.
+  if (z.bad && state.dk) put('zip', z.bad, 'junk');
+  r.aside = aside;
+  return r;
+}
+// What a row could not fill in goes where it can be found again.
+function setAside(id, r, src, names) {
+  for (const a of r.aside || []) {
+    if (a.kind === 'zip') addPrivateNote(id, `ZIP in ${src} that could not be read as one: ${a.value}`);
+    else
+      D.archiveAdd(
+        id,
+        a.kind,
+        a.value,
+        `From the import of ${src}: ` +
+          (a.why === 'extra'
+            ? `another ${a.kind === 'phone' ? 'phone number' : 'email'} in the file`
+            : `not read as ${a.kind === 'phone' ? 'a phone number' : 'an email'}`)
+      );
+  }
+  if ((r.aside || []).length) names.add(r.name);
+}
+function addPrivateNote(id, line) {
+  if (!state.dk) return;
+  const pf = core.getProfile(id) || {};
+  const notes = addNoteLine(pf.notes, line);
+  if (notes !== pf.notes) core.setProfile(id, { ...pf, notes });
+}
 function importPreview(file, mapping) {
   const { kind, rows, table } = parseFile(file, mapping);
   const people = D.q('SELECT id,name,first,mi,last,phone,email FROM people');
@@ -290,7 +362,8 @@ function importPreview(file, mapping) {
   const earliest = (list) => list.reduce((best, p) => (best === null || order.get(p) < order.get(best) ? p : best), null);
   const ans = rows
     .filter((r) => r.name)
-    .map((r, i) => {
+    .map((raw, i) => {
+      const r = checkRow(raw);
       const d = digits(r.phone);
       const direct = [...((r.email && byEmail.get(r.email.toLowerCase())) || []), ...((d.length >= 10 && byPhone.get(d)) || [])];
       const m =
@@ -331,19 +404,21 @@ function importApply(rows, o = {}) {
   let added = 0,
     merged = 0,
     skipped = 0;
+  const aside = new Set();
   D.tx(() => {
     for (const raw of rows) {
       if (raw.action === 'skip') {
         skipped++;
         continue;
       }
-      const r = tidyCase(raw);
+      const r = tidyCase(checkRow(raw));
       const jobs = jobsFromRow(r);
       const extra = { street: r.street || '', city: r.city || '', state: r.state || '', zip: r.zip || '' };
       const has = extra.street || extra.city || extra.state || extra.zip;
       if (r.action === 'merge' && r.match) {
         mergeInto(r.match.id, r, jobs, extra, src);
         merged++;
+        setAside(r.match.id, r, src, aside);
       } else {
         const res = D.personSave({
           first: r.first,
@@ -355,11 +430,14 @@ function importApply(rows, o = {}) {
           jobs,
           profile: state.dk && has ? { extra } : undefined,
         });
-        if (res.ok) added++;
+        if (res.ok) {
+          added++;
+          setAside(res.id, r, src, aside);
+        }
       }
     }
   });
-  return { ok: true, added, merged, skipped };
+  return { ok: true, added, merged, skipped, aside: [...aside] };
 }
 function mergeInto(id, r, jobs, extra, src) {
   const cur = D.personGet(id);

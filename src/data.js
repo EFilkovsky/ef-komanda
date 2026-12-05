@@ -178,6 +178,46 @@ function personGet(id) {
   return p;
 }
 
+// ---------- a phone number or an email from a file, read the way a person would ----------
+// The boxes check what is typed into them. A file brings what other programs wrote, so it is
+// read more kindly: "Tel: (570) 555-0101 (cell)" is the number 570-555-0101, "x12" at the end
+// is an extension, and "Ann Lee <ann@site.com>" is ann@site.com. Each gives back every number
+// or address it can read, in order, and the parts it cannot read at all.
+const PHONE_WORDS = /\b(?:tel|telephone|phone|ph|cell|mobile|mob|home|work|office|main|direct|business)\b\.?\s*:?/gi;
+function readPhones(v) {
+  const out = { good: [], bad: [] };
+  for (const part of String(v == null ? '' : v).split(/[;,/|]|\bor\b/i)) {
+    const raw = part.trim();
+    if (!raw) continue;
+    let s = raw
+      .replace(PHONE_WORDS, ' ')
+      .replace(/\(\s*\)/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    let ext = '';
+    const m = s.match(/^(.*?)\s*(?:ext\.?|extension|x|#)\s*(\d{1,6})$/i);
+    if (m) {
+      s = m[1].trim();
+      ext = ' ext ' + m[2];
+    }
+    const n = s.replace(/\D/g, '').length;
+    if (/^[+(]?\d[\d\s().-]*$/.test(s) && n >= 7 && n <= 15) out.good.push(fmtPhone(s) + ext);
+    else out.bad.push(raw);
+  }
+  return out;
+}
+const EMAIL_IN = /[^\s@<>()"',;:[\]]+@[^\s@<>()"',;:[\]]+\.[a-z]{2,}/gi;
+function readEmails(v) {
+  const s = String(v == null ? '' : v).trim();
+  const good = [...new Set((s.match(EMAIL_IN) || []).map((x) => x.toLowerCase()))];
+  return { good, bad: !good.length && s ? [s] : [] };
+}
+// Whether a value can be a card's phone number or email as it stands.
+const contactReadable = (kind, v) => {
+  const r = kind === 'phone' ? readPhones(v) : kind === 'email' ? readEmails(v) : { good: [], bad: [v] };
+  return r.good.length === 1 && !r.bad.length;
+};
+
 // ---------- the archive: phone numbers and emails a card does not show ----------
 // A card holds one phone number and one email. What a merge does not keep, and what an import
 // could not read as a phone number or an email, is kept here with where it came from, so that it
@@ -217,7 +257,7 @@ function archiveOf(personId) {
   const rows = q('SELECT id, kind, value, note, created FROM contact_archive WHERE person_id=? ORDER BY created, rowid', personId);
   return rows
     .filter((r) => archiveKey(r.kind, r.value) !== archiveKey(r.kind, p[r.kind]))
-    .map((r) => ({ ...r, shown: r.kind === 'phone' ? fmtPhone(r.value) : r.value }));
+    .map((r) => ({ ...r, shown: r.kind === 'phone' ? fmtPhone(r.value) : r.value, usable: contactReadable(r.kind, r.value) }));
 }
 // A card folded into another brings its archive along.
 function archiveMove(fromId, toId) {
@@ -236,6 +276,13 @@ function archiveUse(id) {
     const a = one('SELECT * FROM contact_archive WHERE id=?', id);
     const p = a && one('SELECT phone, email FROM people WHERE id=?', a.person_id);
     if (!p || !ARCHIVE_KINDS.includes(a.kind)) return;
+    if (!contactReadable(a.kind, a.value)) {
+      out = {
+        ok: false,
+        error: `That is not ${a.kind === 'phone' ? 'a phone number' : 'an email'}, so it cannot be the card's ${a.kind}. Copy it, put it right in the ${a.kind === 'phone' ? 'Phone' : 'Email'} box and press Save.`,
+      };
+      return;
+    }
     run('DELETE FROM contact_archive WHERE id=?', id);
     run(`UPDATE people SET ${a.kind === 'phone' ? 'phone' : 'email'}=?, change_no=change_no+1 WHERE id=?`, a.value, a.person_id);
     const before = String(p[a.kind] || '').trim();
@@ -1341,6 +1388,9 @@ module.exports = {
   personSave,
   personArchive,
   personDelete,
+  readPhones,
+  readEmails,
+  contactReadable,
   archiveAdd,
   archiveOf,
   archiveMove,

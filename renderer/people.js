@@ -1610,7 +1610,7 @@ async function pagePerson(id) {
                 h('span', { class: 'p' }, [a.note, fdate(a.created)].filter(Boolean).join(' · '))
               ),
               h('a', { onClick: () => copyText(a.value) }, 'Copy'),
-              h('a', { onClick: () => useArchived(a) }, a.kind === 'phone' ? 'Use as the phone' : 'Use as the email'),
+              a.usable ? h('a', { onClick: () => useArchived(a) }, a.kind === 'phone' ? 'Use as the phone' : 'Use as the email') : null,
               iconBtn('trash', 'Take it out of the archive', () => dropArchived(a))
             )
           )

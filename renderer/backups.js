@@ -94,6 +94,14 @@ function matchColumns(r) {
     );
   });
 }
+// What an import will not fill in, as the preview row says it: phone "not a phone", ZIP "ABCDE".
+const asideLine = (list) =>
+  "Not filled in, kept on the person's page: " +
+  list.map((a) => `${a.why === 'extra' ? 'another ' : ''}${a.kind === 'zip' ? 'ZIP' : a.kind} "${a.value}"`).join(', ');
+const asideWords = (names) =>
+  !names || !names.length
+    ? ''
+    : ` ${names.length === 1 ? names[0] : plural(names.length, 'person', 'people')} had a phone number, email or ZIP that could not be read. It is not filled in; it is kept on the person's page.`;
 async function importFlow(after, given) {
   let r = given ? await api('importPath', given) : await api('importPick');
   if (!(await need(r))) return;
@@ -131,7 +139,12 @@ async function importFlow(after, given) {
         { class: 'r' },
         h('div', { style: { width: '160px', flex: 'none' } }, h('b', {}, x.name)),
         h('div', { style: { width: '110px', flex: 'none' } }, x.phone),
-        h('div', { style: { flex: 1 } }, x.match ? 'Looks like ' + x.match.name : 'New'),
+        h(
+          'div',
+          { style: { flex: 1 } },
+          x.match ? 'Looks like ' + x.match.name : 'New',
+          x.aside && x.aside.length ? h('div', { class: 'hint' }, asideLine(x.aside)) : null
+        ),
         h('div', { style: { padding: '4px 8px' } }, sels[i])
       )
     )
@@ -158,7 +171,10 @@ async function importFlow(after, given) {
               );
               if (!(await need(res))) return;
               close();
-              toast(`Added ${res.added}, merged ${res.merged}, skipped ${res.skipped}.`, 7000);
+              toast(
+                `Added ${res.added}, merged ${res.merged}, skipped ${res.skipped}.` + asideWords(res.aside),
+                res.aside && res.aside.length ? 15000 : 7000
+              );
               after && after();
             },
           },
