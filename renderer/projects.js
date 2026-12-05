@@ -695,9 +695,11 @@ async function pageProject(id, tab0) {
       h('div', { style: { flex: 2 } }, h('label', {}, 'Job'), jf.job),
       h('div', { style: { flex: 1 } }, h('label', {}, 'Department'), jf.dept)
     );
+    // Shown in the place of the two boxes above, which keep their room. Hiding them made the
+    // whole box shorter, the list moved, and the next quick tick landed on the wrong row.
     const jobNote = h(
       'div',
-      { class: 'hint', style: { display: 'none' } },
+      { class: 'hint', style: { display: 'none', position: 'absolute', left: 0, right: 0, top: '22px' } },
       'Each person keeps their own job. Tick just one if you want to set the job here.'
     );
     let close;
@@ -705,7 +707,7 @@ async function pageProject(id, tab0) {
     const sync = () => {
       const n = picked.size;
       count.textContent = n ? plural(n, 'person', 'people') + ' ticked' : 'Nobody ticked yet';
-      jobRow.style.display = n > 1 ? 'none' : '';
+      jobRow.style.visibility = n > 1 ? 'hidden' : '';
       jobNote.style.display = n > 1 ? '' : 'none';
       addBtn.textContent = n > 1 ? `Add ${n} people` : 'Add';
     };
@@ -818,8 +820,7 @@ async function pageProject(id, tab0) {
         inp,
         h('div', { class: 'row', style: { gap: '10px', marginTop: '6px', alignItems: 'baseline' } }, count, allBtn, noneBtn),
         list,
-        jobRow,
-        jobNote,
+        h('div', { style: { position: 'relative' } }, jobRow, jobNote),
         h('div', { class: 'btns' }, addBtn, h('a', { class: 'lnk', onClick: () => close() }, 'Cancel'))
       ),
       { wide: true }

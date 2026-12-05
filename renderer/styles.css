@@ -1295,16 +1295,29 @@ input.bad {
 }
 
 /* v1.6 */
+/* The bar for ticked rows lies over the table's heading row. Above the table it pushed every
+   row down as it appeared, and the next quick tick landed on the wrong row. */
+.lvwrap {
+  position: relative;
+}
 .bulkbar {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgba(200, 65, 43, 0.16);
+  background: linear-gradient(rgba(200, 65, 43, 0.16), rgba(200, 65, 43, 0.16)), var(--panel);
   border: 1px solid var(--accent);
-  border-radius: 6px;
-  padding: 6px 10px;
-  margin-bottom: 6px;
+  border-radius: 6px 6px 0 0;
+  padding: 1px 10px;
   font-size: 12.5px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  min-height: 31px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
 }
 .ck {
   display: flex;
