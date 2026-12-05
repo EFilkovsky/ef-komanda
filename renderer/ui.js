@@ -1,6 +1,27 @@
 const DAY = 86400000; // one day in milliseconds, shared by every screen
 // Small helpers shared by every screen.
-const K = { status: null, page: 'people', param: null, theme: 'eyal' };
+// page starts empty: Komanda then opens on the page it was closed on (Home the first time). It
+// started as 'people', so the remembered page was never looked at.
+const K = { status: null, page: null, param: null, theme: 'eyal' };
+// The search words of a list, kept while Komanda is open and no longer: opening a row and coming
+// back finds the list as it was left, and a fresh start shows the whole list.
+const lastSearch = {
+  get(list) {
+    try {
+      return sessionStorage.getItem('last_q_' + list) || '';
+    } catch {
+      return '';
+    }
+  },
+  set(list, words) {
+    try {
+      if (words) sessionStorage.setItem('last_q_' + list, words);
+      else sessionStorage.removeItem('last_q_' + list);
+    } catch {
+      /* nowhere to keep it */
+    }
+  },
+};
 // Big changes get a copy of the whole book first. After one, Undo is offered (toast for the big ones, Ctrl+Z for all).
 // Keep in step with UNDOABLE in src/api.js: a name there and not here gets a safety copy but no Undo offer.
 const UNDO_LOUD = new Set([

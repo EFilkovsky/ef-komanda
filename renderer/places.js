@@ -13,8 +13,11 @@ const LCOLS = {
 };
 async function pagePlaces() {
   let all = await api('locationsAll');
-  let q = '';
-  const search = recentSearches(h('input', { placeholder: 'Search locations by name, address, city, state, ZIP, or contact' }), 'places');
+  let q = lastSearch.get('places').toLowerCase().trim();
+  const search = recentSearches(
+    h('input', { placeholder: 'Search locations by name, address, city, state, ZIP, or contact', value: lastSearch.get('places') }),
+    'places'
+  );
   const rows = () => looseSearch(all, q).rows;
   const addrOf = (l) => [l.address, l.city, [l.state, l.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 
@@ -246,6 +249,7 @@ async function pagePlaces() {
     'input',
     debounce(() => {
       q = search.value.toLowerCase().trim();
+      lastSearch.set('places', search.value.trim());
       lv.redraw();
       refreshMap();
       clear.sync();

@@ -889,16 +889,20 @@ const LIST_TITLE = { people: 'People', crew: 'Crew', cast: 'Cast' };
 async function pagePeople(listArg) {
   const list = LIST_CHIPS[listArg] ? listArg : 'people';
   const key = 'last_people_' + list;
+  // Kept while Komanda is open, not from one start to the next: it used to come up on the last
+  // search, which looked like a book with four people in it.
   const last = (() => {
     try {
-      return JSON.parse(localStorage.getItem(key)) || {};
+      return JSON.parse(sessionStorage.getItem(key)) || {};
     } catch {
       return {};
     }
   })();
   const valid = new Set([...LIST_CHIPS[list].map(([k]) => k), 'archived']);
   let all = await api('peopleAll');
-  let q = last.q || '',
+  let q = String(last.q || '')
+      .toLowerCase()
+      .trim(),
     chip = valid.has(last.chip) && last.chip !== 'archived' ? last.chip : 'all',
     jobF = last.job || '',
     askIds = null,
@@ -906,7 +910,14 @@ async function pagePeople(listArg) {
   let nArch = await api('archivedCount');
   const stars = new Set((await api('prefGet', 'stars')) || []);
   let views = (await api('prefGet', 'views.people')) || [];
-  const remember = () => localStorage.setItem(key, JSON.stringify({ q, chip, job: jobF }));
+  // The words are kept as typed. They were kept in small letters, so "Bo Shah" came back "bo shah".
+  const remember = () => {
+    try {
+      sessionStorage.setItem(key, JSON.stringify({ q: search.value.trim(), chip, job: jobF }));
+    } catch {
+      /* nowhere to keep it */
+    }
+  };
   // Which list you are on narrows the book before any chip does.
   const inList = (p) => (list === 'crew' ? p.isCrew : list === 'cast' ? p.isCast : true);
   const chipOk = (p) => {
@@ -919,7 +930,10 @@ async function pagePeople(listArg) {
     return true;
   };
   const search = recentSearches(
-    h('input', { placeholder: 'Search names, phones, jobs, city, state, ZIP. Or ask a question and press Enter.', value: q }),
+    h('input', {
+      placeholder: 'Search names, phones, jobs, city, state, ZIP. Or ask a question and press Enter.',
+      value: String(last.q || ''),
+    }),
     'people'
   );
   const used = h('div', { class: 'ask' });

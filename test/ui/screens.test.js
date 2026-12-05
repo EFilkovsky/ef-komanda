@@ -424,9 +424,10 @@ screen('R10 Enter cannot submit twice, and keys do not act underneath a dialog',
   await s.key('?');
   await s.page.waitForTimeout(200);
   assert.equal(await s.page.locator('.shade').count(), 1, '"?" does not stack a second dialog');
+  const under = await s.page.evaluate(() => K.page); // the page showing under the dialog
   await s.key('n', { ctrlKey: true });
   await s.page.waitForTimeout(200);
-  assert.equal(await s.page.evaluate(() => K.page), 'people', 'Ctrl+N does not navigate the page under the dialog');
+  assert.equal(await s.page.evaluate(() => K.page), under, 'Ctrl+N does not navigate the page under the dialog');
 
   await t.api.lockNow(true);
   const locked = await show(t);

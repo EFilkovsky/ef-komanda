@@ -11,8 +11,11 @@ const PCOLS = {
 const KINDS = ['', 'Feature film', 'Short film', 'Commercial', 'Music video', 'Event', 'Other'];
 async function pageProjects() {
   let all = await api('projectsAll');
-  let q = '';
-  const search = recentSearches(h('input', { placeholder: 'Search projects, years, places, or people' }), 'projects');
+  let q = lastSearch.get('projects').toLowerCase().trim();
+  const search = recentSearches(
+    h('input', { placeholder: 'Search projects, years, places, or people', value: lastSearch.get('projects') }),
+    'projects'
+  );
   const rows = () => looseSearch(all, q).rows;
   const bf = bulkFor(
     'projects',
@@ -35,6 +38,7 @@ async function pageProjects() {
     () => {
       q = '';
       search.value = '';
+      lastSearch.set('projects', '');
       lv.redraw();
       clear.sync();
     }
@@ -43,6 +47,7 @@ async function pageProjects() {
     'input',
     debounce(() => {
       q = search.value.toLowerCase().trim();
+      lastSearch.set('projects', search.value.trim());
       lv.redraw();
       clear.sync();
     })
