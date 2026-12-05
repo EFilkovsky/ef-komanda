@@ -355,6 +355,30 @@ async function palette() {
         go('settings');
       },
     ],
+    // Single settings: the name shown, the tab of Settings it is on, and more words to find it by.
+    // The box says it finds settings and knew none; "time" gave "Nothing found."
+    ...[
+      ['Setting: Look (colors, light or dark)', 'look', 'theme colour dark light eyal'],
+      ['Setting: Time, 12-hour or 24-hour', 'look', 'clock am pm'],
+      ['Setting: Text size', 'look', 'zoom font bigger smaller larger'],
+      ['Setting: Row spacing', 'look', 'density snug comfortable roomy'],
+      ['Setting: Calm animations', 'look', 'motion movement'],
+      ['Setting: Always save my changes', 'look', 'autosave saving ask'],
+      ['Setting: Save or load my settings, start over', 'look', 'reset export import file'],
+      ['Setting: Updates', 'pc', 'update version new check'],
+      ['Setting: Start Komanda when I sign in to Windows', 'pc', 'startup launch login'],
+      ['Setting: Where my data lives', 'pc', 'folder file location book'],
+      ['Setting: Backups, how often and where', 'backups', 'backup copy time timer'],
+      ['Setting: Import and export', 'io', 'csv excel file bring in'],
+      ['Setting: Maps', 'maps', 'map google address'],
+    ].map(([name, tab, words]) => [
+      name,
+      () => {
+        K.stab = tab;
+        go('settings');
+      },
+      words,
+    ]),
   ];
   const draw = () => {
     const t = inp.value.trim().toLowerCase();
@@ -363,7 +387,7 @@ async function palette() {
       .slice(0, t ? 8 : 0)
       .map((p) => ({ text: p.name, sub: 'Person', run: () => go('person', p.id) }));
     const cm = cmds
-      .filter(([n]) => !t || n.toLowerCase().includes(t))
+      .filter(([n, , words]) => !t || (n + ' ' + (words || '')).toLowerCase().includes(t))
       .slice(0, 9)
       .map(([n, r]) => ({ text: n, sub: '', run: r }));
     items = [...pe, ...cm];
