@@ -746,6 +746,8 @@ async function pageMakeSheet(pidArg) {
   const right = h('div', { class: 'csright' });
   // Anyone put on the project after this sheet was saved. The sheet keeps what you typed, so
   // they are offered rather than merged in behind your back.
+  // Someone with two jobs on the project is one person in the count.
+  const headCount = (list) => new Set((list || []).map((p) => `${p.first || ''} ${p.last || ''}`.trim().toLowerCase())).size;
   const addNewPeople = async () => {
     for (const p of S.data.newPeople || []) {
       const { cast, ...row } = p;
@@ -770,7 +772,7 @@ async function pageMakeSheet(pidArg) {
           phone: row.phone,
         });
     }
-    const n = (S.data.newPeople || []).length;
+    const n = headCount(S.data.newPeople);
     S.data.newPeople = [];
     await api('csSave', proj.id, S.date, S.data);
     S.data = await api('csGet', proj.id, S.date);
@@ -784,7 +786,7 @@ async function pageMakeSheet(pidArg) {
     return h(
       'div',
       { class: 'filled', style: { borderColor: 'var(--accent)', margin: '0 0 10px' } },
-      h('b', {}, plural(list.length, 'person', 'people') + ' added to this project since this sheet was saved'),
+      h('b', {}, plural(headCount(list), 'person', 'people') + ' added to this project since this sheet was saved'),
       h(
         'div',
         { class: 'hint' },

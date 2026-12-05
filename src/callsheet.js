@@ -53,12 +53,17 @@ function seed(pid, date) {
 }
 // People put on the project after this sheet was saved. The sheet keeps whatever was typed into
 // it, so they are reported rather than merged in, and the screen offers to add them.
+// Who is on the project but not on this sheet, and was not on the project when the sheet was last
+// saved: the people added to the project since. Someone on the sheet counts as on it whatever job
+// the sheet gives them, so a job changed on the sheet does not offer them again. A sheet saved before
+// it kept the list of who was on the project offers everyone on the project it does not list.
 function missing(pid, d) {
-  const have = new Set([...(d.cast || []), ...(d.crew || [])].map((x) => N.key(fullName(x)) + '|' + N.key(x.position || '')));
+  const have = new Set([...(d.cast || []), ...(d.crew || [])].map((x) => N.key(fullName(x))));
+  const known = new Set(Array.isArray(d.known) ? d.known : []);
   const out = [];
   for (const l of (D.projectGet(pid) || { lines: [] }).lines) {
     if (l.include_credit === 0) continue;
-    if (have.has(N.key(l.name) + '|' + N.key(l.position || ''))) continue;
+    if (known.has(l.person_id) || have.has(N.key(l.name))) continue;
     out.push({
       cast: /^cast$/i.test(l.dept || ''),
       ...N.splitName(l.name),
@@ -105,11 +110,13 @@ function save(pid, date, data) {
   delete rest.saved;
   delete rest.newPeople; // both are worked out on reading, never stored
   for (const k of ['cast', 'crew']) rest[k] = (rest[k] || []).map(({ pick, ...x }) => x);
+  // Who is on the project as the sheet is saved, so that it can tell later who was added since.
+  const known = [...new Set((D.projectGet(pid) || { lines: [] }).lines.map((l) => l.person_id))];
   run(
     'INSERT INTO callsheets(production_id,date,data,updated) VALUES(?,?,?,?) ON CONFLICT(production_id,date) DO UPDATE SET data=excluded.data, updated=excluded.updated',
     pid,
     date,
-    JSON.stringify({ ...rest, seeded: true }),
+    JSON.stringify({ ...rest, seeded: true, known }),
     new Date().toISOString()
   );
   D.dayAdd(pid, date, 'Call sheet');
