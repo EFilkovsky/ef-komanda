@@ -1210,8 +1210,10 @@ setInterval(
   15 * 60 * 1000
 );
 // dim save button until something changes
-function dirtyBar({ root, snap, save, btn }) {
-  let base = snap();
+// unsaved: the form was filled in by something other than typing (Quick add) and holds what
+// nobody has saved yet, so it counts as changed from the start: Save is ready and leaving asks.
+function dirtyBar({ root, snap, save, btn, unsaved }) {
+  let base = unsaved ? null : snap();
   const dirty = () => snap() !== base;
   btn.dataset.guarded = '1'; // dirtyBar owns this button's enabled state
   const paint = () => {

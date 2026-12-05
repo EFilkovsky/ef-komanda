@@ -2185,6 +2185,7 @@ async function pagePerson(id) {
     root: page,
     btn: saveBtn,
     save,
+    unsaved: isNew && !!Q, // filled in by Quick add: Save was grey and leaving dropped the person
     snap: () =>
       JSON.stringify(
         norm({
