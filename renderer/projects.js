@@ -1143,10 +1143,18 @@ async function pageProject(id, tab0) {
     'select',
     {
       onChange: async (e) => {
-        await api('projectSave', { id, name: P.name, type: e.target.value });
+        const type = e.target.value;
+        const r = await api('projectSave', { id, name: P.name, type });
+        // The page has to know the new kind too. "Rename" saves the name together with the kind
+        // the page holds, and used to put the old kind back over the one just picked.
+        if (await need(r)) P.type = type;
+        else e.target.value = P.type || '';
       },
     },
-    KINDS.map((k) => h('option', { value: k, selected: P.type === k ? true : null }, k || 'Kind not picked'))
+    // A kind that came from a file and is not one of the usual ones is listed too, so it shows.
+    [...KINDS, ...(P.type && !KINDS.includes(P.type) ? [P.type] : [])].map((k) =>
+      h('option', { value: k, selected: P.type === k ? true : null }, k || 'Kind not picked')
+    )
   );
   const page = h(
     'div',
