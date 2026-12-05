@@ -362,6 +362,7 @@ async function pageSettings(tab0) {
         await api('setTheme', 'eyal');
         K.theme = 'eyal';
         applyTheme();
+        await api('zoomSet', 1); // the text size is kept apart from the rest, and was left out
         Object.keys(localStorage)
           .filter((k) => SETTING_KEY.test(k) || k.startsWith('cols_'))
           .forEach((k) => localStorage.removeItem(k));
@@ -454,7 +455,7 @@ async function pageSettings(tab0) {
     upOff.checked = !v;
   });
   const eraseAll = async () => {
-    const w = await askBox('Erase everything', 'Type ERASE to remove every person, project and location', '');
+    const w = await askBox('Erase everything', 'Type ERASE to remove every person, project and location', '', 'Erase everything');
     if (w !== 'ERASE') return w == null ? null : toast('Nothing erased. You have to type ERASE.');
     const r = await api('eraseEverything');
     if (await need(r)) {
@@ -569,15 +570,26 @@ async function pageSettings(tab0) {
                 if (!(await need(r))) return;
                 const b = r.blob;
                 if (!b || b.app !== 'komanda') return toast('That is not a Komanda settings file.');
+                // Everything goes back to the start first. A choice that was never changed is not
+                // written into a file, so a file can only say what was different from the start: with
+                // the present choices left in place, loading could not put those back.
+                Object.keys(localStorage)
+                  .filter((k) => SETTING_KEY.test(k))
+                  .forEach((k) => localStorage.removeItem(k));
                 // Only settings this screen knows about, and only values of the kind it writes itself.
                 for (const [k, v] of Object.entries(b.local && typeof b.local === 'object' ? b.local : {}))
                   if (SETTING_KEY.test(k) && typeof v === 'string' && v.length < 4000) localStorage.setItem(k, v);
-                if (['eyal', 'light', 'dark'].includes(b.theme)) {
-                  K.theme = b.theme;
-                  await api('setTheme', b.theme);
+                // The look and the text size: as the file says; the start when it says nothing. A
+                // value that is not one Komanda writes is passed over, as before.
+                if (b.theme == null || ['eyal', 'light', 'dark'].includes(b.theme)) {
+                  K.theme = b.theme || 'eyal';
+                  await api('setTheme', K.theme);
                   applyTheme();
                 }
-                if (Number(b.zoom) >= 0.6 && Number(b.zoom) <= 2) await api('zoomSet', Number(b.zoom));
+                if (b.zoom == null) await api('zoomSet', 1);
+                else if (Number(b.zoom) >= 0.6 && Number(b.zoom) <= 2) await api('zoomSet', Number(b.zoom));
+                slimUser = localStorage.getItem('side_slim');
+                applySide();
                 applyLook();
                 toast('Settings loaded.');
                 go('settings');
