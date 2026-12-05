@@ -151,9 +151,11 @@ async function importFlow(after, given) {
         { class: 'r' },
         h('div', { style: { width: '160px', flex: 'none' } }, h('b', {}, x.name)),
         h('div', { style: { width: '110px', flex: 'none' } }, x.phone),
+        // The middle column takes what room is left and no more: a long note under a row wraps
+        // inside it, so every row's choice box stays in its place at the right.
         h(
           'div',
-          { style: { flex: 1 } },
+          { style: { flex: 1, minWidth: 0, whiteSpace: 'normal' } },
           x.dupOf != null
             ? `Same as ${(rows[x.dupOf] || x).name}, higher up in this file`
             : x.match
@@ -163,7 +165,7 @@ async function importFlow(after, given) {
               : 'New',
           x.aside && x.aside.length ? h('div', { class: 'hint' }, asideLine(x.aside)) : null
         ),
-        h('div', { style: { padding: '4px 8px' } }, sels[i])
+        h('div', { style: { padding: '4px 8px', flex: 'none' } }, sels[i])
       )
     )
   );
