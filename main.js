@@ -402,16 +402,21 @@ $h=$p.MainWindowHandle;if([W.U]::IsIconic($h)){[W.U]::ShowWindowAsync($h,9)|Out-
     }
   },
   printHtml: async (html, title) => {
+    // Print and Close sit in a bar that stays at the top while the page scrolls. They used to be
+    // at the end of the page, under every row of the table.
     const page = html.replace(
-      '</body>',
-      '<div class="np" style="margin-top:20px"><button onclick="window.print()" style="font:15px sans-serif;padding:8px 18px">Print</button> <button onclick="window.close()" style="font:15px sans-serif;padding:8px 18px">Close</button></div><style>@media print{.np{display:none}}</style></body>'
+      /<body[^>]*>/i,
+      (m) =>
+        m +
+        '<div class="np" style="position:sticky;top:0;z-index:9;background:#fff;border-bottom:1px solid #bbb;padding:10px 0;margin-bottom:14px"><button onclick="window.print()" style="font:15px sans-serif;padding:8px 18px">Print</button> <button onclick="window.close()" style="font:15px sans-serif;padding:8px 18px">Close</button> <span style="font:13px sans-serif;color:#666;margin-left:10px">This is what will be printed.</span></div><style>@media print{.np{display:none}}</style>'
     );
     const tmp = path.join(os.tmpdir(), `komanda-print-${process.pid}-${Date.now()}.html`);
     fs.writeFileSync(tmp, page, 'utf8');
     // Scripts stay on here: the Print and Close buttons added above are inline handlers.
+    const area = screen.getDisplayMatching(win.getBounds()).workArea;
     const w = new BrowserWindow({
-      width: 760,
-      height: 560,
+      width: Math.min(1100, area.width - 60),
+      height: Math.min(800, area.height - 60),
       parent: win,
       modal: true,
       autoHideMenuBar: true,
