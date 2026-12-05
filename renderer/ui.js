@@ -206,10 +206,18 @@ function mount(node) {
   const a = $('#app');
   a.replaceChildren(node);
 }
+// Messages stack in one column, the newest lowest. Each used to be drawn in the same spot, so
+// a second one covered the first: an import's result was hidden a second later by the Undo offer.
 function toast(msg, ms = 2600, action) {
+  let box = document.querySelector('.toasts');
+  if (!box) {
+    box = h('div', { class: 'toasts' });
+    document.body.append(box);
+  }
+  for (const old of [...box.children]) if (old.dataset.msg === String(msg)) old.remove(); // the same words are not shown twice
   const t = h(
     'div',
-    { class: 'toast' },
+    { class: 'toast', 'data-msg': String(msg) },
     msg,
     action
       ? h(
@@ -225,7 +233,7 @@ function toast(msg, ms = 2600, action) {
         )
       : null
   );
-  document.body.append(t);
+  box.append(t);
   setTimeout(() => t.remove(), ms);
 }
 const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');
@@ -1246,7 +1254,7 @@ async function csvImport(kind, after, given) {
     return;
   const res = await api('csvApply', kind, r.rows);
   if (!(await need(res))) return;
-  toast(`Added ${res.added}, skipped ${res.skipped}.`);
+  toast(`Added ${res.added}, skipped ${res.skipped}.`, 7000);
   after && after();
 }
 async function exportAs(kind, fmt, ids) {

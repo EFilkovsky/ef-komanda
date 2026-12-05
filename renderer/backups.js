@@ -157,7 +157,7 @@ async function importFlow(after, given) {
               );
               if (!(await need(res))) return;
               close();
-              toast(`Added ${res.added}, merged ${res.merged}, skipped ${res.skipped}.`);
+              toast(`Added ${res.added}, merged ${res.merged}, skipped ${res.skipped}.`, 7000);
               after && after();
             },
           },
