@@ -39,7 +39,10 @@ function parseCSV(text) {
         i++;
       } else if (c === '"') inq = false;
       else cur += c;
-    } else if (c === '"') inq = true;
+    }
+    // A quote mark opens a quoted field only at the start of one. In the middle of a field it
+    // is a character like any other: 6" pipe, =HYPERLINK("...").
+    else if (c === '"' && !cur.trim()) inq = true;
     else if (c === ',') {
       row.push(cur);
       cur = '';
