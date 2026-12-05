@@ -3688,7 +3688,7 @@ ul.ab li {
   margin-right: 10px;
 }
 .l3 .payin {
-  width: 92px;
+  width: 124px; /* room for $999,999,999.99, the most the box takes */
   padding: 4px 7px;
   font-size: 12.5px;
   text-align: right;

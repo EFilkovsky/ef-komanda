@@ -733,6 +733,20 @@ function bindMoney(inp) {
   const tidy = () => {
     inp.value = '$' + num().toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
+  // What may stand after the $ while typing: digits, one point, two places after it, 12 in all.
+  const clean = (s) => {
+    let t = String(s).replace(/[^0-9.]/g, '');
+    const i = t.indexOf('.');
+    if (i >= 0)
+      t =
+        t.slice(0, i + 1) +
+        t
+          .slice(i + 1)
+          .replace(/\./g, '')
+          .slice(0, 2);
+    return t.slice(0, 12);
+  };
+  let cameIn = null; // what the box held when the cursor came in; Escape puts it back
   // Coming into the box selects the number, so typing replaces it. This is done at once, with
   // no timer: a selection made a moment later can land after the first keys on a busy PC and
   // then swallow them. A first click is taken over here so that it does not put the caret
@@ -746,25 +760,38 @@ function bindMoney(inp) {
   inp.addEventListener('focus', () => {
     const n = num();
     inp.value = '$' + (n ? String(n) : '');
+    cameIn = inp.value;
     try {
       inp.setSelectionRange(1, inp.value.length);
     } catch {
       /* not a text box any more */
     }
   });
+  // The cursor stays where it is. It was sent to the end a moment after every key, so a digit
+  // typed in the middle of a number was followed by the next one at the end.
   inp.addEventListener('input', () => {
-    let t = digits();
-    const i = t.indexOf('.');
-    if (i >= 0)
-      t =
-        t.slice(0, i + 1) +
-        t
-          .slice(i + 1)
-          .replace(/\./g, '')
-          .slice(0, 2);
-    t = t.slice(0, 12);
+    const at = inp.selectionStart == null ? inp.value.length : inp.selectionStart;
+    const t = clean(inp.value);
+    const caret = Math.min(t.length, clean(inp.value.slice(0, at)).length) + 1;
     inp.value = '$' + t;
-    setTimeout(() => inp.setSelectionRange(inp.value.length, inp.value.length), 0);
+    try {
+      inp.setSelectionRange(caret, caret);
+    } catch {
+      /* not a text box any more */
+    }
+  });
+  // Escape takes the typing back: the box holds what it held when the cursor came in. In a
+  // pop-up box Escape never gets here, it closes the box.
+  inp.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || cameIn == null || inp.value === cameIn) return;
+    e.stopPropagation();
+    inp.value = cameIn;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    try {
+      inp.setSelectionRange(1, inp.value.length);
+    } catch {
+      /* not a text box any more */
+    }
   });
   inp.addEventListener('blur', tidy);
   tidy();

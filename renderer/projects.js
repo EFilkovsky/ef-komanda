@@ -954,21 +954,47 @@ async function pageProject(id, tab0) {
   async function tPay() {
     pubStats();
     if (!K.status.unlocked) return h('div', { class: 'note' }, 'Pay is private. Open Komanda with your password to see it.');
-    const c = await api('projectCosts', id);
+    let c = await api('projectCosts', id);
     const open = K.open || (K.open = new Set());
-    // The totals are redrawn only once nobody is in a pay box. Rebuilding the list under the
-    // cursor is what cut the next number off mid-typing.
-    const payRedraw = () => {
-      const a = document.activeElement;
-      if (a && box.contains(a) && a.matches('.payin, .paysel')) {
-        setTimeout(payRedraw, 500);
-        return;
-      }
-      if (tab === 'pay' && box.isConnected) draw();
+    // Every figure on this tab can read itself again from a fresh set of costs, so a saved rate
+    // brings the sums up to date where they stand. The tab used to be rebuilt, and only once the
+    // cursor had left the pay boxes, because a rebuild under the cursor cut the next number off
+    // mid-typing: after Tab the old sums stayed on screen for as long as you were in the row.
+    const live = [];
+    const fig = (el, read) => {
+      const set = () => {
+        el.textContent = read();
+      };
+      set();
+      live.push(set);
+      return el;
     };
-    const bar = (pct) =>
-      h('div', { class: 'pct' }, h('span', {}, h('i', { style: { width: Math.min(100, pct) + '%' } })), h('em', {}, pct + '%'));
+    const refigure = async () => {
+      const next = await api('projectCosts', id);
+      if (!next || next.ok === false || next.locked || tab !== 'pay' || !box.isConnected) return;
+      c = next;
+      live.forEach((set) => set());
+    };
+    const NONE = { total: 0, pct: 0, count: 0, days: 0, math: '', jobs: [], people: [] };
+    const deptOf = (dn) => c.depts.find((d) => d.name === dn) || NONE;
+    const jobOf = (dn, jn) => deptOf(dn).jobs.find((j) => j.name === jn) || NONE;
+    const rowOf = (dn, jn, hid) => jobOf(dn, jn).people.find((x) => x.historyId === hid) || NONE;
+    const placeOf = (pid) => c.places.find((x) => x.id === pid) || NONE;
     const pctOf = (v) => (c.total ? Math.round((v / c.total) * 100) : 0);
+    const bar = (read) => {
+      const fill = h('i', {});
+      const set = () => {
+        fill.style.width = Math.min(100, read()) + '%';
+      };
+      set();
+      live.push(set);
+      return h(
+        'div',
+        { class: 'pct' },
+        h('span', {}, fill),
+        fig(h('em', {}), () => read() + '%')
+      );
+    };
     const tree = h(
       'div',
       { class: 'tree card', style: { padding: 0 } },
@@ -993,9 +1019,14 @@ async function pageProject(id, tab0) {
             },
           },
           h('span', {}, open.has(dk) ? '▾' : '▸'),
-          h('span', { class: 'nm' }, `${d.name}  `, h('span', { class: 'hint' }, plural(d.count, 'person', 'people'))),
-          bar(d.pct),
-          h('span', { class: 'amt' }, money(d.total))
+          h(
+            'span',
+            { class: 'nm' },
+            `${d.name}  `,
+            fig(h('span', { class: 'hint' }), () => plural(deptOf(d.name).count, 'person', 'people'))
+          ),
+          bar(() => deptOf(d.name).pct),
+          fig(h('span', { class: 'amt' }), () => money(deptOf(d.name).total))
         )
       );
       if (open.has(dk))
@@ -1013,8 +1044,8 @@ async function pageProject(id, tab0) {
               },
               h('span', {}, open.has(jk) ? '▾' : '▸'),
               h('span', { class: 'nm' }, j.name),
-              bar(pctOf(j.total)),
-              h('span', { class: 'amt' }, money(j.total))
+              bar(() => pctOf(jobOf(d.name, j.name).total)),
+              fig(h('span', { class: 'amt' }), () => money(jobOf(d.name, j.name).total))
             )
           );
           if (open.has(jk))
@@ -1033,7 +1064,8 @@ async function pageProject(id, tab0) {
                   ['flat', 'flat'],
                 ].map(([v, t]) => h('option', { value: v, selected: x.payType === v ? true : null }, t))
               );
-              // Saved only when something actually changed.
+              // Saved only when something actually changed: on leaving the box, on Enter in
+              // it, or on picking how it is paid. The sums then follow in place.
               const was = { amount: Number(x.rate) || 0, type: x.payType || 'daily' };
               const save = debounce(async () => {
                 const now = { amount: moneyVal(rate), type: kind.value };
@@ -1044,10 +1076,14 @@ async function pageProject(id, tab0) {
                 if (r && r.ok === false) return toast(r.error || 'That rate could not be saved.');
                 was.amount = now.amount;
                 was.type = now.type;
-                payRedraw();
-              }, 600);
+                refigure();
+              }, 200);
               rate.addEventListener('blur', save);
+              rate.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') save();
+              });
               kind.addEventListener('change', save);
+              const me = () => rowOf(d.name, j.name, x.historyId);
               tree.append(
                 h(
                   'div',
@@ -1056,11 +1092,17 @@ async function pageProject(id, tab0) {
                     'span',
                     { class: 'nm' },
                     h('a', { onClick: () => go('person', x.personId) }, x.name),
-                    h('div', { class: 'mth' }, x.math)
+                    fig(h('div', { class: 'mth' }), () => me().math)
                   ),
-                  h('span', { class: 'payedit' }, rate, kind, h('span', { class: 'hint' }, plural(x.days, 'day'))),
-                  bar(pctOf(x.total)),
-                  h('span', { class: 'amt' }, money(x.total))
+                  h(
+                    'span',
+                    { class: 'payedit' },
+                    rate,
+                    kind,
+                    fig(h('span', { class: 'hint' }), () => plural(me().days, 'day'))
+                  ),
+                  bar(() => pctOf(me().total)),
+                  fig(h('span', { class: 'amt' }), () => money(me().total))
                 )
               );
             }
@@ -1080,8 +1122,8 @@ async function pageProject(id, tab0) {
           },
           h('span', {}, open.has(lk) ? '▾' : '▸'),
           h('span', { class: 'nm' }, 'Locations'),
-          bar(c.placePct),
-          h('span', { class: 'amt' }, money(c.locationTotal))
+          bar(() => c.placePct),
+          fig(h('span', { class: 'amt' }), () => money(c.locationTotal))
         )
       );
       if (open.has(lk))
@@ -1097,7 +1139,7 @@ async function pageProject(id, tab0) {
                 x.payee ? h('span', { class: 'hint' }, `  ·  Pay to ${x.payee.name}`) : null,
                 h('div', { class: 'mth' }, x.math)
               ),
-              bar(pctOf(x.total)),
+              bar(() => pctOf(placeOf(x.id).total)),
               h('span', { class: 'amt' }, money(x.total))
             )
           );
@@ -1108,8 +1150,18 @@ async function pageProject(id, tab0) {
       h(
         'div',
         { class: 'sum' },
-        h('div', { class: 'box' }, h('b', {}, money(c.total)), h('span', {}, 'total cost')),
-        h('div', { class: 'box' }, h('b', {}, money(c.peopleTotal)), h('span', {}, 'people')),
+        h(
+          'div',
+          { class: 'box' },
+          fig(h('b', {}), () => money(c.total)),
+          h('span', {}, 'total cost')
+        ),
+        h(
+          'div',
+          { class: 'box' },
+          fig(h('b', {}), () => money(c.peopleTotal)),
+          h('span', {}, 'people')
+        ),
         h('div', { class: 'box' }, h('b', {}, money(c.locationTotal)), h('span', {}, 'locations'))
       ),
       c.depts.length || c.places.length
