@@ -173,6 +173,9 @@ function personGet(id) {
   p.unlocked = !!state.dk;
   p.profile = state.dk ? core.getProfile(id) || {} : null;
   if (!p.credit_name && p.profile && (p.profile.credit || {}).name) p.credit_name = p.profile.credit.name;
+  // The card reads and saves "Name for credits" as `credit`, as the People list has it. Without
+  // this the box opened empty, and the next save of the card wrote that empty box over the name.
+  p.credit = p.credit_name || '';
   p.history = historyOfPerson(id);
   p.archive = archiveOf(id);
   return p;
