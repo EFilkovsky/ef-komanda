@@ -132,11 +132,13 @@ async function pageProject(id, tab0) {
     box.replaceChildren(await { days: tDays, people: tPeople, places: tPlaces, pay: tPay }[tab]());
   }
   // topStats draws the number itself, so these are the words alone.
+  // The locations count those of the project and those its call sheets use (sheetPlaces, src/data.js).
+  const placeCount = () => P.places.length + (P.sheetPlaces || []).length;
   const pubStats = () =>
     topStats([
       [P.dayRows.length, P.dayRows.length === 1 ? 'day' : 'days'],
       [new Set(P.lines.map((l) => l.person_id)).size, 'people'],
-      [P.places.length, P.places.length === 1 ? 'location' : 'locations'],
+      [placeCount(), placeCount() === 1 ? 'location' : 'locations'],
     ]);
   let calMonth = null,
     calAnchor = null,
@@ -872,6 +874,45 @@ async function pageProject(id, tab0) {
       .filter(Boolean)
       .join(' ');
   };
+  // Locations a call sheet of this project uses, from the Locations list, that are not added to the
+  // project yet. One press adds one, and it then counts its days like the others.
+  const fromSheets = () =>
+    (P.sheetPlaces || []).length
+      ? h(
+          'div',
+          { class: 'card sheetonly' },
+          h('div', { class: 'hint', style: { marginBottom: '6px' } }, 'Used on call sheets of this project, and not added to it yet:'),
+          ...P.sheetPlaces.map((x) =>
+            h(
+              'div',
+              { class: 'head', style: { marginBottom: '4px' } },
+              h(
+                'div',
+                { style: { flex: 1 } },
+                h('b', {}, x.name),
+                h(
+                  'div',
+                  { class: 'hint' },
+                  [[x.address, x.city, x.state].filter(Boolean).join(', '), 'Call sheets: ' + x.dates.map(dayLabel).join(' · ') + '.']
+                    .filter(Boolean)
+                    .join('  ·  ')
+                )
+              ),
+              h('a', { onClick: () => go('place', x.lid) }, 'Open'),
+              h(
+                'button',
+                {
+                  class: 'ob2 sm',
+                  onClick: async () => {
+                    if (await need(await api('projectPlaceAdd', id, x.lid, 1))) refresh();
+                  },
+                },
+                'Add to this project'
+              )
+            )
+          )
+        )
+      : null;
   async function tPlaces() {
     pubStats();
     const locs = await api('locationsAll');
@@ -987,7 +1028,10 @@ async function pageProject(id, tab0) {
               )
             );
           })
-        : h('div', { class: 'empty' }, 'No locations yet.')
+        : (P.sheetPlaces || []).length
+          ? null
+          : h('div', { class: 'empty' }, 'No locations yet.'),
+      fromSheets()
     );
   }
   async function tPay() {

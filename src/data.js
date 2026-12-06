@@ -1025,6 +1025,43 @@ function sheetDays(productionId) {
   }
   return out;
 }
+// The book's locations that a project's call sheets name and that are not among the project's own
+// locations yet, found the way sheetDays finds them, with the dates of those sheets. A call sheet
+// names its locations as text, picked from the Locations list or typed, so a location used only on
+// a call sheet was missing from the project: "0 locations" on a project whose call sheet used
+// Albright Memorial Library. Archived locations are left out.
+function sheetPlaces(productionId) {
+  const linked = new Set(q('SELECT location_id FROM prod_locations WHERE production_id=?', productionId).map((r) => r.location_id));
+  const book = q('SELECT id, name, address, city, state, zip FROM locations WHERE archived=0')
+    .filter((l) => !linked.has(l.id))
+    .map((l) => ({ ...l, n: looseKey(l.name), a: looseKey(addressLine(l)) }));
+  const out = new Map();
+  if (!book.length) return [];
+  for (const r of q('SELECT date, data FROM callsheets WHERE production_id=? ORDER BY date', productionId)) {
+    let rows = [];
+    try {
+      const d = JSON.parse(r.data);
+      rows = d && Array.isArray(d.locations) ? d.locations : [];
+    } catch {
+      rows = [];
+    }
+    for (const x of rows) {
+      if (!x || typeof x !== 'object') continue;
+      const n = looseKey(x.name),
+        a = looseKey(x.address);
+      let hit = n && a ? book.filter((l) => l.n === n && l.a === a) : [];
+      if (!hit.length && n) hit = book.filter((l) => l.n === n);
+      if (!hit.length && a) hit = book.filter((l) => l.a === a);
+      for (const l of hit) {
+        if (!out.has(l.id))
+          out.set(l.id, { lid: l.id, name: l.name, address: l.address, city: l.city, state: l.state, zip: l.zip, dates: [] });
+        const o = out.get(l.id);
+        if (!o.dates.includes(r.date)) o.dates.push(r.date);
+      }
+    }
+  }
+  return [...out.values()];
+}
 function projectGet(id) {
   const p = one('SELECT * FROM productions WHERE id=?', id);
   if (!p) return null;
@@ -1050,6 +1087,7 @@ function projectGet(id) {
       x.lid
     ),
   }));
+  p.sheetPlaces = sheetPlaces(id);
   return p;
 }
 function projectSave(p) {
