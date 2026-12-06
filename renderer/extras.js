@@ -23,14 +23,15 @@ const VERSION_NOTES = [
   'Quick add, starred people, saved views, Ctrl+K search for anything, and a keyboard shortcuts list (press ?).',
   'Zoom, full screen, a real menu bar, and Komanda remembers where you left its window.',
 ];
+// One line for each key. Ctrl+S had two lines with two meanings; "?" is the key the Help menu
+// writes as Shift+/, so both are given.
 const SHORTCUTS = [
-  ['Ctrl+S', 'On Create Call Sheet: save PDF. On Create Credits: save picture'],
+  ['Ctrl+S', 'Save the person or the location you are editing. On Create Call Sheet: save PDF. On Create Credits: save picture'],
   ['Ctrl+E', 'On Create Call Sheet: send by email'],
   ['Ctrl+P', 'On Create Call Sheet: save PDF'],
   ['Ctrl+N', 'Add a person'],
   ['Ctrl+F or /', 'Search this list'],
   ['Ctrl+K', 'Find anything'],
-  ['Ctrl+S', 'Save the person you are editing'],
   ['Ctrl+Z', 'Undo the last change, such as a delete, an archive or an import'],
   ['Ctrl+Y or Ctrl+Shift+Z', 'Redo: put back what Undo took back'],
   ['Ctrl+B', 'Show or hide the side bar'],
@@ -39,7 +40,7 @@ const SHORTCUTS = [
   ['F11', 'Full screen'],
   ['Ctrl+Shift+V', 'Paste without formatting'],
   ['Esc', 'Close a box'],
-  ['?', 'Show this list'],
+  ['? (Shift+/)', 'Show this list'],
   ['Alt+F, E, V, W, H', 'Open a menu'],
 ];
 function shortcutsSheet() {
