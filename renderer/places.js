@@ -151,7 +151,9 @@ async function pagePlaces() {
         ? h(
             'div',
             { class: 'hint', style: { marginTop: '8px', color: 'var(--amber)' } },
-            'The map could only find the street, not the building number. Drag the map and check the pin before you send anyone here.'
+            g.byName
+              ? 'The address has no building number, so the map found this place by its name. Check the pin before you send anyone here.'
+              : 'The map could only find the street, not the building number. Drag the map and check the pin before you send anyone here.'
           )
         : null
     );
@@ -197,7 +199,9 @@ async function pagePlaces() {
     // looked up and the map sat empty.
     for (let i = 0; i < 40 && !page.isConnected; i++) await new Promise((r) => setTimeout(r, 50));
     if (!page.isConnected) return;
-    const todo = all.filter((l) => addrOf(l) && (!(key(l) in geo) || googleOnly(geo[key(l)])));
+    // A street found without its building number is asked again once, by the place's name (src/mapsproxy.js).
+    const byNameToDo = (l, g) => !!g && g.exact === false && !g.named && !!String(l.name || '').trim();
+    const todo = all.filter((l) => addrOf(l) && (!(key(l) in geo) || googleOnly(geo[key(l)]) || byNameToDo(l, geo[key(l)])));
     if (!todo.length) {
       status.textContent = '';
       return;
@@ -206,9 +210,18 @@ async function pagePlaces() {
       if (!page.isConnected) return;
       status.textContent = `Finding ${todo.length - i} more on the map\u2026`;
       const l = todo[i];
-      const pt = await api('geocode', addrOf(l));
+      const pt = await api('geocode', addrOf(l), l.name);
       if (!page.isConnected) return;
-      geo[key(l)] = pt ? { lat: pt.lat, lon: pt.lon, exact: !!pt.exact, src: pt.source === 'google' ? 'google' : 'osm' } : null;
+      geo[key(l)] = pt
+        ? {
+            lat: pt.lat,
+            lon: pt.lon,
+            exact: !!pt.exact,
+            src: pt.source === 'google' ? 'google' : 'osm',
+            byName: !!pt.byName,
+            named: !!pt.named,
+          }
+        : null;
       // Only remember a real answer. A lookup that failed because the service was busy must not
       // be written down as "there is no such address", or the pin never appears again.
       if (pt) await api('geoSave', addrOf(l), pt);
@@ -530,10 +543,15 @@ async function pagePlace(id) {
     if (!a || a === lastLooked) return;
     lastLooked = a;
     mapNote.textContent = 'Finding it on the map\u2026';
+    const nm = ((inputs.name && inputs.name.value) || '').trim();
     let pt = await api('geoAll').then((c) => c[a.toLowerCase()]);
-    if (!pt) {
-      pt = await api('geocode', a);
-      if (pt) await api('geoSave', a, pt);
+    // A street found without its building number is asked again once, by the place's name.
+    if (!pt || (pt.exact === false && !pt.named && nm)) {
+      const fresh = await api('geocode', a, nm);
+      if (fresh) {
+        pt = fresh;
+        await api('geoSave', a, pt);
+      }
     }
     if (lastLooked !== a) return;
     if (!pt || pt.lat == null) {
@@ -550,7 +568,12 @@ async function pagePlace(id) {
         return;
       }
     }
-    mapNote.textContent = pt.exact === false ? 'Only the street was found, not the building number. Check the pin.' : '';
+    mapNote.textContent =
+      pt.exact === false
+        ? pt.byName
+          ? 'The address has no building number, so the map found this place by its name. Check the pin.'
+          : 'Only the street was found, not the building number. Check the pin.'
+        : '';
     const pins = [{ id: 'here', lat: pt.lat, lon: pt.lon, label: inputs.name && inputs.name.value, selected: true }];
     if (!eMap) {
       eMap = await mapView({ pins, zoom: 16, fill: true });

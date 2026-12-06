@@ -599,7 +599,7 @@ function build(ui) {
     mapStatus: () => ui.mapStatus(),
     mapSetProxy: (u) => ui.mapSetProxy(u),
     mapTestProxy: (u) => ui.mapTestProxy(u),
-    geocode: (t) => ui.geocode(t),
+    geocode: (t, name) => ui.geocode(t, name),
     updateInfo: () => ui.updateInfo(),
     updateCheck: () => ui.updateCheck(),
     updateNow: () => ui.updateNow(),

@@ -624,8 +624,12 @@ function geoSave(addr, pt) {
           lat: pt.lat,
           lon: pt.lon,
           exact: !!pt.exact,
-          placeId: pt.placeId || (c[k] && c[k].placeId) || '',
+          // A point found by the place's name is not the street an older answer's place id names.
+          placeId: pt.byName ? '' : pt.placeId || (c[k] && c[k].placeId) || '',
           src: google ? 'google' : 'osm',
+          // found by the place's name, as its street had no building number; and whether that was tried
+          ...(pt.byName ? { byName: true } : {}),
+          ...(pt.named ? { named: true } : {}),
           at: now(),
         }
       : null;

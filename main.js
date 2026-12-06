@@ -321,11 +321,15 @@ const ui = {
   // Photon, the same service the address box already uses, so a location that autocompletes
   // can also be put on a map. Returns coordinates only.
   // Kept as the fallback, used when the proxy is not set or cannot be reached.
-  geocodeOSM: async (text) => {
+  // `near`, when given, is a point the answer should be close to: a place looked for by its name,
+  // near where its street was found (src/mapsproxy.js).
+  geocodeOSM: async (text, near) => {
     try {
       const t = String(text || '').trim();
       if (t.length < 3) return null;
-      const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams({ q: t, limit: '1', lang: 'en' }), {
+      const q = { q: t, limit: '1', lang: 'en' };
+      if (near && near.lat != null && near.lon != null) Object.assign(q, { lat: String(near.lat), lon: String(near.lon) });
+      const r = await fetch('https://photon.komoot.io/api/?' + new URLSearchParams(q), {
         headers: { 'User-Agent': UA },
         signal: AbortSignal.timeout(8000),
       });
@@ -341,6 +345,8 @@ const ui = {
         lon: f.geometry.coordinates[0],
         lat: f.geometry.coordinates[1],
         label: pr.name || t,
+        // The feature's own name, when it has one: a look-up by a place's name checks it (src/mapsproxy.js).
+        name: pr.name || '',
         exact: !!pr.housenumber,
         state: pr.state || '',
       };
@@ -468,7 +474,7 @@ $h=$p.MainWindowHandle;if([W.U]::IsIconic($h)){[W.U]::ShowWindowAsync($h,9)|Out-
   // Addresses go through the proxy, which holds the Google key. If it is not set up, or
   // is unreachable, these fall back to the free OpenStreetMap services so the app keeps
   // working rather than stopping.
-  geocode: (text) => MP.geocode(text, ui.geocodeOSM),
+  geocode: (text, name) => MP.geocode(text, ui.geocodeOSM, name),
   suggest: (text) => MP.suggest(text, ui.suggestOSM),
   placePick: (placeId) => MP.pick(placeId),
   mapRoute: (from, to, mode) => MP.route(from, to, mode),

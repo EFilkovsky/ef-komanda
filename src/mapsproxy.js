@@ -203,9 +203,22 @@ const townOf = (address) =>
     .join(',')
     .trim();
 
-async function geocode(address, osmFallback) {
+async function geocode(address, osmFallback, name) {
   const a = String(address || '').trim();
   if (!a) return null;
+  const found = await byAddress(a, osmFallback);
+  const nm = String(name || '').trim();
+  if (!found || found.exact !== false || !nm || !osmFallback) return found;
+  // A street with no building number puts the pin somewhere along the road: Archbald Pothole State
+  // Park, at "US-6, Eynon, PA 18403", was pinned in the middle of Eynon. A place with a name is then
+  // looked for by that name, near where its street was found. This look-up goes to OpenStreetMap
+  // even when Google found the street, because only its answer names what it found, so it can be
+  // told apart from the town or the road. `named` says the look-up was made, so the screens do not
+  // ask again on every visit.
+  const hit = await osmFallback(nm, { lat: found.lat, lon: found.lon });
+  return isThePlace(hit, nm, a, found) ? { ...hit, exact: false, byName: true, named: true } : { ...found, named: true };
+}
+async function byAddress(a, osmFallback) {
   const first = await geocodeOnce(a, osmFallback);
   if (!first || inState(a, first)) return first;
   // Not in the state the address names. The town is a better answer than a pin somewhere else,
@@ -213,6 +226,24 @@ async function geocode(address, osmFallback) {
   const town = townOf(a);
   const second = town && town !== a ? await geocodeOnce(town, osmFallback) : null;
   return second && inState(a, second) ? { ...second, exact: false, placeId: '' } : null;
+}
+// Is the answer to a look-up by name the place itself? What OpenStreetMap found must carry the
+// place's name, be in the state of its address, and be within 20 km of where the street was found.
+const looseName = (s) =>
+  String(s || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+function kmApart(p, q) {
+  const r = Math.PI / 180;
+  const x = Math.sin(((q.lat - p.lat) * r) / 2) ** 2 + Math.cos(p.lat * r) * Math.cos(q.lat * r) * Math.sin(((q.lon - p.lon) * r) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(x));
+}
+function isThePlace(hit, name, address, near) {
+  if (!hit || hit.lat == null || hit.lon == null || !inState(address, hit)) return false;
+  if (near.lat != null && near.lon != null && kmApart(near, hit) > 20) return false;
+  const a = looseName(hit.name),
+    b = looseName(name);
+  return !!a && !!b && (a === b || (a.length >= 6 && b.includes(a)) || (b.length >= 6 && a.includes(b)));
 }
 async function geocodeOnce(a, osmFallback) {
   if (proxyUsable()) {
