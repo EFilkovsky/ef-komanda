@@ -179,8 +179,40 @@ function listIn(dir) {
     return [];
   }
 }
+// Which book a backup file was made from. Every book has its own backup key, made with its
+// password and sealed into the header of each of its files, so the header names the book. Only
+// the header is read. A file that cannot be read this way gives null.
+function bookOf(full) {
+  let fd = null;
+  try {
+    fd = fs.openSync(full, 'r');
+    const head = Buffer.alloc(MAGIC.length + 4);
+    if (fs.readSync(fd, head, 0, head.length, 0) < head.length || !head.subarray(0, MAGIC.length).equals(MAGIC)) return null;
+    const n = head.readUInt32BE(MAGIC.length);
+    if (n <= 0 || n > HEADER_MAX) return null;
+    const hb = Buffer.alloc(n);
+    if (fs.readSync(fd, hb, 0, n, head.length) < n) return null;
+    const header = JSON.parse(hb.toString());
+    return header && typeof header.backup_priv === 'string' ? header.backup_priv : null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null)
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* already closed */
+      }
+  }
+}
+// Several books can back up into one folder: Komanda suggests Documents\EF Tools Backups to every
+// book, so a test book or a second book on the same PC lands there too. The newest 10 and one a
+// month are counted among this book's own copies only. A copy of another book, or a file that
+// cannot be read, is never deleted.
 function prune(dir) {
-  const all = listIn(dir);
+  const mine = D.getMeta(state.db, 'backup_priv');
+  if (!mine) return;
+  const all = listIn(dir).filter((f) => bookOf(f.full) === mine);
   const keep = new Set(all.slice(0, 10).map((x) => x.file));
   const months = new Set();
   const cutoff = new Date();
