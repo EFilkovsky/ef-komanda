@@ -88,7 +88,7 @@ async function pageHome() {
               { class: 'nwho' },
               h('span', {}, h('b', {}, String(n.crewCalled)), ' crew called'),
               h('span', {}, h('b', {}, String(n.castCalled)), ' cast called'),
-              n.noTime ? h('span', { class: 'warn' }, `● ${plural(n.noTime, 'one has', 'have')} no call time yet`) : null
+              n.noTime ? h('span', { class: 'warn' }, `● ${plural(n.noTime, 'person has', 'people have')} no call time yet`) : null
             )
           )
         )
@@ -164,7 +164,14 @@ async function pageHome() {
     'YOUR BOOK',
     ['People', () => go('people')],
     h('div', { class: 'big' }, h('b', {}, String(C.people)), h('span', {}, C.people === 1 ? 'person' : 'people')),
-    h('div', { class: 'split' }, h('i', { style: { flex: String(C.crew || 1) } }), h('u', { style: { flex: String(C.cast || 1) } })),
+    // The bar is the crew and the cast side by side, each as wide as its count: with no cast, all of
+    // it is crew. With neither, it is an empty grey bar, not two equal halves.
+    h(
+      'div',
+      { class: 'split', style: C.crew || C.cast ? {} : { background: 'var(--line)' } },
+      h('i', { style: { flex: String(C.crew || 0) } }),
+      h('u', { style: { flex: String(C.cast || 0) } })
+    ),
     h('div', { class: 'legend' }, h('span', { class: 'crew' }, `${C.crew} crew`), h('span', { class: 'cast' }, `${C.cast} cast`)),
     h(
       'div',
