@@ -674,10 +674,13 @@ function build(ui) {
     },
   };
   // Every change that cannot be taken back by hand gets a copy of the whole book first, so Undo always works.
+  // A delete or an archive goes through the bulk calls wherever it is started (the list's bar, the
+  // right-click menu, a card's own button), so for those the words come from what was done.
+  const bulkWords = (ids, action) => ({ delete: 'the delete', archive: 'the archive' })[action] || 'that change';
   const UNDOABLE = {
-    peopleBulk: 'that change',
-    projectsBulk: 'that change',
-    locationsBulk: 'that change',
+    peopleBulk: bulkWords,
+    projectsBulk: bulkWords,
+    locationsBulk: bulkWords,
     mergeMany: 'the merge',
     merge: 'the merge',
     eraseEverything: 'erasing your book',
@@ -720,7 +723,8 @@ function build(ui) {
       // A call sheet saved for a day the project did not have adds the day too, which Undo cannot
       // carry over: that one ends Undo after all.
       if (BK.isKept(n) && r && r.dayAdded) BK.bump();
-      if (file && !(r && r.ok === false)) BK.offerUndo(file, UNDOABLE[n], at);
+      const label = typeof UNDOABLE[n] === 'function' ? UNDOABLE[n](...x) : UNDOABLE[n];
+      if (file && !(r && r.ok === false)) BK.offerUndo(file, label, at);
       return r;
     };
   }
