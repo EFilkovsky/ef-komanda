@@ -562,8 +562,10 @@ if (window.komanda && window.komanda.on)
   window.komanda.on(async (ch, a) => {
     if (ch === 'new-person') go('person', 'new');
     else if (ch === 'goto') {
-      if (a === 'myprofile') {
-        K.stab = 'me';
+      // Two menu items open a tab of Settings: My profile and signature, and Import / Export.
+      const tab = { myprofile: 'me', io: 'io' }[a];
+      if (tab) {
+        K.stab = tab;
         go('settings');
       } else go(a);
     } else if (ch === 'find') {

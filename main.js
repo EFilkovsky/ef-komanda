@@ -575,7 +575,7 @@ function buildMenu() {
             {
               label: '&Import and export people, projects and locations...',
               accelerator: 'CmdOrCtrl+Shift+I',
-              click: () => send('goto', 'backups'),
+              click: () => send('goto', 'io'),
             },
           ],
         },
