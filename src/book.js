@@ -243,9 +243,14 @@ function swap(target, word) {
   const sheets = carried(target.at);
   // Settings and saved map look-ups are saved without cancelling Undo, so Undo must not take
   // them back either. Read them now and write them into the book that is swapped in.
+  // The same goes for the record of the backups: a backup made after the safety copy (the one a
+  // delete makes first, or one on the timer) is a real file in the folder, and Undo took its
+  // record back, so Backups showed an older "Last backup" than the newest copy there.
   let keep = [];
   try {
-    keep = state.db.prepare("SELECT k, v FROM meta WHERE k LIKE 'ui\\_%' ESCAPE '\\' OR k IN ('theme', 'geo_cache')").all();
+    keep = state.db
+      .prepare("SELECT k, v FROM meta WHERE k LIKE 'ui\\_%' ESCAPE '\\' OR k IN ('theme', 'geo_cache', 'backup_status', 'last_backup_fp')")
+      .all();
   } catch {
     keep = [];
   }
