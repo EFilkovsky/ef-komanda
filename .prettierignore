@@ -3,3 +3,7 @@ node_modules
 build/appx
 renderer/fonts
 docs/site
+# kept letter for letter the same as the copy inside worker/worker.js
+server/public/map.html
+# the script behind the Microsoft Store package: left byte for byte as it is
+build/appx-manifest.js

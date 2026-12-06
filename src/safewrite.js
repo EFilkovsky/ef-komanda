@@ -9,11 +9,27 @@ const path = require('path');
 
 function writeAtomic(file, data) {
   const tmp = path.join(path.dirname(file), '.' + path.basename(file) + '.' + process.pid + '.part');
+  let fd = null;
   try {
-    fs.writeFileSync(tmp, data);
+    fd = fs.openSync(tmp, 'w');
+    fs.writeFileSync(fd, data);
+    fs.fsyncSync(fd); // on the disk itself before it takes the final name
+    fs.closeSync(fd);
+    fd = null;
     fs.renameSync(tmp, file);
   } catch (e) {
-    try { fs.unlinkSync(tmp); } catch { /* it may never have been created */ }
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* already closed */
+      }
+    }
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      /* it may never have been created */
+    }
     throw e;
   }
   return file;

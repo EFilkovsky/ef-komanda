@@ -2,21 +2,13 @@
 
 ## One-time setup
 
-The formatter, linter and type checker are not in `package.json`. They are deliberately left
-out so that `npm ci` keeps working in the build workflow: adding them to `package.json` without
-regenerating `package-lock.json` in the same commit makes `npm ci` fail, and the lockfile can
-only be regenerated on a machine with network access.
-
-Install them once, which updates the lockfile. Commit the lockfile change.
-
 ```sh
-npm install -D prettier eslint typescript @types/node
-npm run format        # reformats every file once; commit this on its own
-git add package.json package-lock.json && git commit -m "Add the dev tooling"
+npm ci                            # everything, including the formatter, linter and type checker
+npx playwright install chromium   # the browser the screen tests drive; once per machine
 ```
 
-The reformat is a large, mechanical diff. Commit it by itself, with a message saying it is
-formatting only, so it never gets mixed into a real change and `git blame` stays useful.
+A change to `package.json` and the matching change to `package-lock.json` always go into the
+same commit. Without that, `npm ci` fails in the build workflow.
 
 ## Before a release
 
@@ -26,23 +18,31 @@ npm run check         # format check, lint, type check, tests
 
 Or individually:
 
-| Command | What it does |
-| --- | --- |
-| `npm test` | Runs the tests in `test/`. No Electron needed. New test file? Add it to the `test` script in `package.json` - the file names are listed one by one on purpose, because `node --test` does not expand `test/**/*.test.js` on Node 20, which is the version the build workflow uses. |
-| `npm run lint` | ESLint. |
-| `npm run typecheck` | TypeScript checking plain JavaScript, via `jsconfig.json`. |
-| `npm run format` | Prettier, rewriting files in place. |
+| Command             | What it does                                                                                                                                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`          | Runs the tests in `test/`. No Electron needed. New test file? Add it to the `test` script in `package.json` - the file names are listed one by one on purpose: that works the same on every version of Node and on Windows. |
+| `npm run lint`      | ESLint.                                                                                                                                                                                                                     |
+| `npm run typecheck` | TypeScript checking plain JavaScript, via `jsconfig.json`.                                                                                                                                                                  |
+| `npm run format`    | Prettier, rewriting files in place.                                                                                                                                                                                         |
 
 ## How the code is laid out
 
-- `main.js` — everything Electron: windows, dialogs, menus, the updater, the tray and jump list.
+- `main.js` — everything Electron: windows, dialogs, menus, the updater and the jump list.
 - `preload.js` — the only bridge between the renderer and the main process.
 - `src/` — all the logic. **Nothing in here imports Electron.** Anything that needs the operating
   system (a file dialog, a folder picker, printing) arrives through the `ui` object injected into
   `build(ui)`. That is what lets the tests drive the whole data layer from plain Node, and it is
   what will let the same code run on a server later. Please keep it that way.
 - `renderer/` — the screens. Plain HTML, CSS and vanilla JavaScript, no framework.
-- `test/` — tests, using Node's built-in runner.
+- `test/` — tests, using Node's built-in runner. `test/fixes.test.js` has one test per fix from
+  the December 2026 audit, named after the fix. `test/ui/` opens the real screens in headless
+  Chromium with `window.komanda` wired to the real `src/` code: `npm run test:ui`. It needs
+  Playwright (`npm install -D playwright`, then `npx playwright install chromium`) and skips
+  itself without it, except in CI. `test/app/` starts the whole app on Electron, on an empty
+  book in a temporary folder, and goes through every page: `npm run test:app`. It needs
+  version 13 or later of the database module, which loads in Node and in Electron alike.
+- One exception to "src stands alone": `src/io.js` loads `renderer/caps.js`, so an import
+  tidies capitals by exactly the rules the screens use. It is the only file both sides load.
 
 ## Type checking
 

@@ -8,19 +8,9 @@
     "module": "commonjs",
     "resolveJsonModule": true,
     "skipLibCheck": true,
-    "types": [
-      "node"
-    ]
+    "maxNodeModuleJsDepth": 0,
+    "types": ["node"]
   },
-  "include": [
-    "main.js",
-    "preload.js",
-    "src/**/*.js",
-    "test/**/*.js"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "build/appx"
-  ]
+  "include": ["main.js", "preload.js", "src/**/*.js", "test/**/*.js"],
+  "exclude": ["node_modules", "dist", "build/appx", "test/ui", "test/app"]
 }

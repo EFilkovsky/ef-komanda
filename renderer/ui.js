@@ -1,38 +1,104 @@
-const DAY = 86400000;   // one day in milliseconds, shared by every screen
+const DAY = 86400000; // one day in milliseconds, shared by every screen
 // Small helpers shared by every screen.
-// One donate link, everywhere. It goes to the donation area on the eyalf.com page for this tool.
-const DONATE_URL = 'https://www.eyalf.com/efkomanda.html#donate';
-const K = { status: null, page: 'people', param: null, theme: 'eyal' };
+// page starts empty: Komanda then opens on the page it was closed on (Home the first time). It
+// started as 'people', so the remembered page was never looked at.
+const K = { status: null, page: null, param: null, theme: 'eyal' };
+// The search words of a list, kept while Komanda is open and no longer: opening a row and coming
+// back finds the list as it was left, and a fresh start shows the whole list.
+const lastSearch = {
+  get(list) {
+    try {
+      return sessionStorage.getItem('last_q_' + list) || '';
+    } catch {
+      return '';
+    }
+  },
+  set(list, words) {
+    try {
+      if (words) sessionStorage.setItem('last_q_' + list, words);
+      else sessionStorage.removeItem('last_q_' + list);
+    } catch {
+      /* nowhere to keep it */
+    }
+  },
+};
 // Big changes get a copy of the whole book first. After one, Undo is offered (toast for the big ones, Ctrl+Z for all).
-const UNDO_LOUD = new Set(['peopleBulk', 'projectsBulk', 'locationsBulk', 'mergeMany', 'merge', 'personDelete', 'locationDelete', 'eraseEverything']);
-const UNDO_QUIET = new Set(['personSave', 'personArchive']);
+// Keep in step with UNDOABLE in src/api.js: a name there and not here gets a safety copy but no Undo offer.
+const UNDO_LOUD = new Set([
+  'peopleBulk',
+  'projectsBulk',
+  'locationsBulk',
+  'mergeMany',
+  'merge',
+  'personDelete',
+  'locationDelete',
+  'eraseEverything',
+  'projectDelete',
+  'importApply',
+  'csvApply',
+  'listRetag',
+]);
+const UNDO_QUIET = new Set([
+  'personSave',
+  'personArchive',
+  'daysRemoveMany',
+  'historyUpdate',
+  'contactArchiveUse',
+  'contactArchiveDrop',
+  'creditSet',
+  'creditsReorder',
+  'creditsGroupOrder',
+]);
 async function doUndo() {
-  const r = await window.komanda.call('undoDo'); K.undo = null;
+  const r = await window.komanda.call('undoDo');
+  K.undo = null;
   if (!(r && r.ok)) return toast((r && r.error) || 'Could not undo.', 6000);
   // Offer the way back, so Undo is not a one-way door.
   const u = await window.komanda.call('redoInfo');
-  if (u && u.ok) { K.redo = { run: doRedo, at: Date.now() }; toast('Undone. You can put ' + u.label + ' back.', 9000, { label: 'Redo', run: doRedo }); }
-  else toast('Undone.');
+  if (u && u.ok) {
+    K.redo = { run: doRedo, at: Date.now() };
+    toast('Undone. You can put ' + u.label + ' back.', 9000, { label: 'Redo', run: doRedo });
+  } else toast('Undone.');
+  navCountsNow();
   go(K.page, K.param);
 }
 async function doRedo() {
-  const r = await window.komanda.call('redoDo'); K.redo = null;
+  const r = await window.komanda.call('redoDo');
+  K.redo = null;
   if (!(r && r.ok)) return toast((r && r.error) || 'Could not redo.', 6000);
   const u = await window.komanda.call('undoInfo');
-  if (u && u.ok) { K.undo = { run: doUndo, at: Date.now() }; toast('Put back. You can undo ' + u.label + ' again.', 9000, { label: 'Undo', run: doUndo }); }
-  else toast('Put back.');
+  if (u && u.ok) {
+    K.undo = { run: doUndo, at: Date.now() };
+    toast('Put back. You can undo ' + u.label + ' again.', 9000, { label: 'Undo', run: doUndo });
+  } else toast('Put back.');
+  navCountsNow();
   go(K.page, K.param);
 }
 const api = async (name, ...a) => {
   const r = await window.komanda.call(name, ...a);
+  // Something broke inside Komanda (not an ordinary "that name is taken"). Say so here, once,
+  // so a screen that never looks at the answer cannot carry on as though it had worked.
+  if (r && r.ok === false && r.thrown && !r.cancelled) {
+    r.shown = true;
+    if (Date.now() - (K.toldBroken || 0) > 5000) {
+      K.toldBroken = Date.now();
+      setTimeout(() => toast(r.error || 'Something went wrong inside Komanda.', 9000), 0);
+    }
+  }
   if ((UNDO_LOUD.has(name) || UNDO_QUIET.has(name)) && !(r && r.ok === false)) {
+    navCountsNow(); // the People, Crew and Cast counts in the side bar
     const u = await window.komanda.call('undoInfo');
     K.redo = null;
-    if (u && u.ok) { K.undo = { run: doUndo, at: Date.now() }; if (UNDO_LOUD.has(name)) setTimeout(() => toast('Changed. You can undo ' + u.label + '.', 9000, { label: 'Undo', run: doUndo }), 200); }
+    if (u && u.ok) {
+      K.undo = { run: doUndo, at: Date.now() };
+      if (UNDO_LOUD.has(name)) setTimeout(() => toast('Changed. You can undo ' + u.label + '.', 9000, { label: 'Undo', run: doUndo }), 200);
+    }
     // Undo missing because the safety copy failed is worth saying; undo missing because the
     // book is large and the change was small is the normal, quiet case.
-    else if (u && u.problem && !K.toldCopyProblem) { K.toldCopyProblem = true;
-      setTimeout(() => toast('Komanda could not write a safety copy, so this change cannot be undone. ' + u.problem, 12000), 200); }
+    else if (u && u.problem && !K.toldCopyProblem) {
+      K.toldCopyProblem = true;
+      setTimeout(() => toast('Komanda could not write a safety copy, so this change cannot be undone. ' + u.problem, 12000), 200);
+    }
   }
   return r;
 };
@@ -40,7 +106,8 @@ function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
-    if (k === 'class') el.className = v; else if (k === 'html') el.innerHTML = v;
+    if (k === 'class') el.className = v;
+    else if (k === 'html') el.innerHTML = v;
     else if (k.startsWith('on')) {
       const ev = k.slice(2).toLowerCase();
       // A button whose handler goes away and does something slow is held down until it comes
@@ -51,18 +118,49 @@ function h(tag, props, ...kids) {
           if (el.dataset.busy) return;
           const out = v(e);
           if (!out || typeof out.then !== 'function' || el.dataset.guarded) return out;
-          el.dataset.busy = '1'; el.disabled = true;
-          return out.finally(() => { delete el.dataset.busy; if (el.isConnected && !el.dataset.guarded) el.disabled = false; });
+          el.dataset.busy = '1';
+          el.disabled = true;
+          return out.finally(() => {
+            delete el.dataset.busy;
+            if (el.isConnected && !el.dataset.guarded) el.disabled = false;
+          });
         });
       } else el.addEventListener(ev, v);
-    }
-    else if (k === 'value') el.value = v; else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
-    else if (v === true) el.setAttribute(k, ''); else el.setAttribute(k, v);
+    } else if (k === 'value') el.value = v;
+    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (v === true) el.setAttribute(k, '');
+    else el.setAttribute(k, v);
+  }
+  // A link that is really a button (a click handler and nowhere to go) can be reached with
+  // Tab and pressed with Enter or Space, as a button can.
+  if (tag === 'a' && props && props.onClick && props.href == null) {
+    if (props.tabindex == null) el.setAttribute('tabindex', '0');
+    if (props.role == null) el.setAttribute('role', 'button');
+    el.addEventListener('keydown', (e) => {
+      if (e.target === el && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        el.click();
+      }
+    });
   }
   for (const c of kids.flat(9)) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
   return el;
 }
 const $ = (s, r = document) => r.querySelector(s);
+// One run at a time: a second call while the first is still going is ignored. For actions
+// started from a key press, which the button guard in h() does not cover.
+const once = (fn) => {
+  let going = false;
+  return async (...a) => {
+    if (going) return undefined;
+    going = true;
+    try {
+      return await fn(...a);
+    } finally {
+      going = false;
+    }
+  };
+};
 // Capitalisation is tidied when you leave a field, never while you are typing, so it
 // cannot fight you mid-word. Only fields that ask for it are touched: notes and other
 // free writing are prose, and nobody's password or web address gets retouched.
@@ -71,19 +169,25 @@ function capsFix(el) {
   if (typeof fixCase !== 'function') return;
   const mode = el.dataset.caps;
   const before = el.value;
-  const after = mode === 'state' ? fixState(before)
-    : mode === 'email' ? fixEmail(before)
-      : mode === 'mi' ? (before || '').trim().toUpperCase()
-        : fixCase(before, { single: mode === 'word' });
+  const after =
+    mode === 'state'
+      ? fixState(before)
+      : mode === 'email'
+        ? fixEmail(before)
+        : mode === 'mi'
+          ? (before || '').trim().toUpperCase()
+          : fixCase(before, { single: mode === 'word', street: mode === 'street' });
   if (after === before) return;
   el.value = after;
   // The screens save on these, so the corrected text is what gets kept.
   el.dispatchEvent(new Event('input', { bubbles: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
-document.addEventListener('focusout', (e) => { if (e.target && e.target.tagName === 'INPUT') capsFix(e.target); });
+document.addEventListener('focusout', (e) => {
+  if (e.target && e.target.tagName === 'INPUT') capsFix(e.target);
+});
 // What a field's existing `kind` implies, so most fields need no extra marking.
-const capsForKind = (k) => ({ email: 'email', state: 'state', city: 'name', place: 'name' }[k] || '');
+const capsForKind = (k) => ({ email: 'email', state: 'state', city: 'name', place: 'name' })[k] || '';
 // Let a row be dragged out to the desktop, an email, or anywhere else that takes a file.
 // Windows wants the drag to start from the main process, so this hands it straight over.
 function dragFileOut(el, file) {
@@ -108,34 +212,120 @@ function pwField(inp, opts = {}) {
     const shown = inp.type !== 'password';
     btn.replaceChildren(shown ? eyeOffSvg() : eyeSvg());
     const t = shown ? 'Hide the password' : 'Show the password';
-    btn.title = t; btn.setAttribute('aria-label', t);
+    btn.title = t;
+    btn.setAttribute('aria-label', t);
   };
-  btn.addEventListener('click', () => { inp.type = inp.type === 'password' ? 'text' : 'password'; sync(); inp.focus(); });
+  btn.addEventListener('click', () => {
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+    sync();
+    inp.focus();
+  });
   sync();
-  const wrap = h('div', { class: 'pwwrap', style: opts.width ? { width: opts.width } : (opts.style || null) }, inp, btn);
-  wrap.syncEye = sync;   // for screens that flip the box to plain text themselves
+  const wrap = h('div', { class: 'pwwrap', style: opts.width ? { width: opts.width } : opts.style || null }, inp, btn);
+  wrap.syncEye = sync; // for screens that flip the box to plain text themselves
   return wrap;
 }
 // A <datalist> of suggestions for an input's list= attribute. Used by several screens.
-const dl = (id, items) => h('datalist', { id }, (items || []).map((t) => h('option', { value: t })));
+const dl = (id, items) =>
+  h(
+    'datalist',
+    { id },
+    (items || []).map((t) => h('option', { value: t }))
+  );
 // replaceChildren prints a null as the word "null", where h() quietly skips it. Anywhere a
 // list of children is built with a conditional in it, this is what to call.
 const setKids = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((x) => x != null && x !== false));
 
-function mount(node) { const a = $('#app'); a.replaceChildren(node); }
-function toast(msg, ms = 2600, action) { const t = h('div', { class: 'toast' }, msg, action ? h('a', { style: { marginLeft: '12px', fontWeight: 600 }, onClick: () => { t.remove(); action.run(); } }, action.label) : null); document.body.append(t); setTimeout(() => t.remove(), ms); }
+function mount(node) {
+  const a = $('#app');
+  a.replaceChildren(node);
+}
+// Messages stack in one column, the newest lowest. Each used to be drawn in the same spot, so
+// a second one covered the first: an import's result was hidden a second later by the Undo offer.
+function toast(msg, ms = 2600, action) {
+  let box = document.querySelector('.toasts');
+  if (!box) {
+    box = h('div', { class: 'toasts' });
+    document.body.append(box);
+  }
+  for (const old of [...box.children]) if (old.dataset.msg === String(msg)) old.remove(); // the same words are not shown twice
+  const t = h(
+    'div',
+    { class: 'toast', 'data-msg': String(msg) },
+    msg,
+    action
+      ? h(
+          'a',
+          {
+            style: { marginLeft: '12px', fontWeight: 600 },
+            onClick: () => {
+              t.remove();
+              action.run();
+            },
+          },
+          action.label
+        )
+      : null
+  );
+  box.append(t);
+  setTimeout(() => t.remove(), ms);
+}
 const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');
-const fdate = (d) => { if (!d) return ''; const x = new Date(d.length === 10 ? d + 'T12:00:00' : d); return x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+const fdate = (d) => {
+  if (!d) return '';
+  const x = new Date(d.length === 10 ? d + 'T12:00:00' : d);
+  return x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+};
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b || a + 's'}`;
+const MODALS = []; // the close function of every open dialog, oldest first
+// Close the dialog on top the proper way: its key listener goes with it and focus goes back.
+function closeTopModal() {
+  const c = MODALS[MODALS.length - 1];
+  if (c) c();
+}
 function modal(title, body, { wide, onClose } = {}) {
-  const prev = document.activeElement; const shade = h('div', { class: 'shade' }); const box = h('div', { class: 'modal' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h3', {}, title), body);
-  shade.append(box); document.body.append(shade);
-  let done = false; const close = () => { if (done) return; done = true; shade.remove(); document.removeEventListener('keydown', key, true); if (prev && prev.isConnected) try { prev.focus(); } catch (e) { /* gone */ } };
-  const dismiss = () => { if (done) return; close(); onClose && onClose(); };
-  const top = () => { const all = document.querySelectorAll('.shade'); return all[all.length - 1] === shade; };
+  const prev = document.activeElement;
+  const shade = h('div', { class: 'shade' });
+  const box = h(
+    'div',
+    { class: 'modal' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+    h('h3', {}, title),
+    body
+  );
+  shade.append(box);
+  document.body.append(shade);
+  let done = false;
+  const close = () => {
+    if (done) return;
+    done = true;
+    const at = MODALS.indexOf(close);
+    if (at >= 0) MODALS.splice(at, 1);
+    shade.remove();
+    document.removeEventListener('keydown', key, true);
+    if (prev && prev.isConnected)
+      try {
+        prev.focus();
+      } catch (e) {
+        /* gone */
+      }
+  };
+  const dismiss = () => {
+    if (done) return;
+    close();
+    onClose && onClose();
+  };
+  const top = () => {
+    const all = document.querySelectorAll('.shade');
+    return all[all.length - 1] === shade;
+  };
   const key = (e) => {
     if (!top()) return;
-    if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); dismiss(); return; }
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      e.preventDefault();
+      dismiss();
+      return;
+    }
     // Enter finishes the box, the way every other program does. Typing in a text field and
     // reaching for the mouse to press one button is the thing people complain about, so Enter
     // presses it for them. A textarea keeps Enter for new lines, and a button or link already
@@ -146,184 +336,948 @@ function modal(title, body, { wide, onClose } = {}) {
       if (tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A' || tag === 'SELECT') return;
       if (t && t.isContentEditable) return;
       const go = box.querySelector('button.go:not([disabled])') || box.querySelector('button:not([disabled])');
-      if (go && go.offsetParent !== null) { e.preventDefault(); e.stopPropagation(); go.click(); }
+      if (go && go.offsetParent !== null) {
+        e.preventDefault();
+        e.stopPropagation();
+        go.click();
+      }
       return;
     }
     if (e.key !== 'Tab') return;
-    const f = [...box.querySelectorAll('button,a[onclick],a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.offsetParent !== null);
-    if (!f.length) { e.preventDefault(); return; }
-    const a = document.activeElement, i = f.indexOf(a);
-    if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+    const f = [...box.querySelectorAll('button,a[onclick],a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(
+      (x) => !x.disabled && x.offsetParent !== null
+    );
+    if (!f.length) {
+      e.preventDefault();
+      return;
+    }
+    const a = document.activeElement,
+      i = f.indexOf(a);
+    if (e.shiftKey && i <= 0) {
+      e.preventDefault();
+      f[f.length - 1].focus();
+    } else if (!e.shiftKey && (i === f.length - 1 || i < 0)) {
+      e.preventDefault();
+      f[0].focus();
+    }
   };
   document.addEventListener('keydown', key, true);
-  shade.addEventListener('mousedown', (e) => { if (e.target === shade && top()) dismiss(); });
-  setTimeout(() => { if (!box.contains(document.activeElement)) { const f = box.querySelector('input,textarea,select,button'); if (f) f.focus(); } }, 30);
+  MODALS.push(close);
+  shade.addEventListener('mousedown', (e) => {
+    if (e.target === shade && top()) dismiss();
+  });
+  setTimeout(() => {
+    if (!box.contains(document.activeElement)) {
+      const f = box.querySelector('input,textarea,select,button');
+      if (f) f.focus();
+    }
+  }, 30);
   return close;
 }
 function confirmBox(title, text, yes = 'Yes', no = 'Cancel') {
-  return new Promise((res) => { let close; const body = h('div', {}, h('p', { class: 'sub' }, text), h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => { close(); res(true); } }, yes), h('a', { class: 'lnk', onClick: () => { close(); res(false); } }, no)));
-    close = modal(title, body, { onClose: () => res(false) }); });
+  return new Promise((res) => {
+    let close;
+    const body = h(
+      'div',
+      {},
+      h('p', { class: 'sub' }, text),
+      h(
+        'div',
+        { class: 'btns' },
+        h(
+          'button',
+          {
+            class: 'go',
+            onClick: () => {
+              close();
+              res(true);
+            },
+          },
+          yes
+        ),
+        h(
+          'a',
+          {
+            class: 'lnk',
+            onClick: () => {
+              close();
+              res(false);
+            },
+          },
+          no
+        )
+      )
+    );
+    close = modal(title, body, { onClose: () => res(false) });
+  });
+}
+// A box with more than two answers. choices: [key, label, look], where look is 'go' for the main
+// button, 'ob2' for another button or 'lnk' for a link. Gives the key pressed, or null when the box
+// is closed another way (Escape, the ×).
+function choiceBox(title, text, choices) {
+  return new Promise((res) => {
+    let close;
+    const pick = (k) => {
+      close();
+      res(k);
+    };
+    const body = h(
+      'div',
+      {},
+      h('p', { class: 'sub' }, text),
+      h(
+        'div',
+        { class: 'btns', style: { flexWrap: 'wrap' } },
+        choices.map(([k, label, look]) =>
+          look === 'lnk'
+            ? h('a', { class: 'lnk', onClick: () => pick(k) }, label)
+            : h('button', { class: look || 'ob2', onClick: () => pick(k) }, label)
+        )
+      )
+    );
+    close = modal(title, body, { onClose: () => res(null) });
+  });
 }
 function askBox(title, label, value = '', ok = 'Save', secret = false) {
-  return new Promise((res) => { let close; const inp = h('input', { value, type: secret ? 'password' : 'text', autocomplete: 'off', onKeydown: (e) => { if (e.key === 'Enter') { close(); res(inp.value.trim()); } } });
+  return new Promise((res) => {
+    let close;
+    const inp = h('input', {
+      value,
+      type: secret ? 'password' : 'text',
+      autocomplete: 'off',
+      onKeydown: (e) => {
+        if (e.key === 'Enter') {
+          close();
+          res(inp.value.trim());
+        }
+      },
+    });
     // A prompt that asks for a name gets the same tidying as a name field on a screen.
     if (!secret && /\bname\b/i.test(label)) inp.dataset.caps = 'name';
-    close = modal(title, h('div', {}, h('label', {}, label), inp, h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => { close(); res(inp.value.trim()); } }, ok), h('a', { class: 'lnk', onClick: () => { close(); res(null); } }, 'Cancel'))), { onClose: () => res(null) });
-    setTimeout(() => inp.focus(), 30); });
+    close = modal(
+      title,
+      h(
+        'div',
+        {},
+        h('label', {}, label),
+        inp,
+        h(
+          'div',
+          { class: 'btns' },
+          h(
+            'button',
+            {
+              class: 'go',
+              onClick: () => {
+                close();
+                res(inp.value.trim());
+              },
+            },
+            ok
+          ),
+          h(
+            'a',
+            {
+              class: 'lnk',
+              onClick: () => {
+                close();
+                res(null);
+              },
+            },
+            'Cancel'
+          )
+        )
+      ),
+      { onClose: () => res(null) }
+    );
+    setTimeout(() => inp.focus(), 30);
+  });
 }
 function menu(anchor, items) {
   document.querySelectorAll('.menu').forEach((m) => m.remove());
-  const r = anchor.getBoundingClientRect(); const m = h('div', { class: 'menu', style: { left: Math.min(r.left, innerWidth - 240) + 'px', top: r.bottom + 4 + 'px' } });
-  for (const it of items) m.append(h('div', { class: 'cb', style: { padding: '5px 8px' }, onClick: () => { if (!it.keep) m.remove(); it.run(); } }, it.check != null ? h('input', { type: 'checkbox', checked: it.check ? true : null }) : null, it.label));
-  document.body.append(m); setTimeout(() => document.addEventListener('mousedown', function f(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', f); } }), 0); return m;
+  const r = anchor.getBoundingClientRect();
+  const m = h('div', { class: 'menu', style: { left: Math.min(r.left, innerWidth - 240) + 'px', top: r.bottom + 4 + 'px' } });
+  for (const it of items)
+    m.append(
+      h(
+        'div',
+        {
+          class: 'cb',
+          style: { padding: '5px 8px' },
+          onClick: () => {
+            if (!it.keep) m.remove();
+            it.run();
+          },
+        },
+        it.check != null ? h('input', { type: 'checkbox', checked: it.check ? true : null }) : null,
+        it.label
+      )
+    );
+  document.body.append(m);
+  // The whole menu stays on screen: one opened low in the window goes above its button.
+  const box = m.getBoundingClientRect();
+  if (box.bottom > innerHeight - 4) m.style.top = Math.max(4, r.top - box.height - 4) + 'px';
+  if (box.right > innerWidth - 4) m.style.left = Math.max(4, innerWidth - box.width - 4) + 'px';
+  // Escape closes it, as it closes every other box.
+  const esc = (e) => {
+    if (!m.isConnected) return document.removeEventListener('keydown', esc, true);
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    e.preventDefault();
+    m.remove();
+    document.removeEventListener('keydown', esc, true);
+  };
+  document.addEventListener('keydown', esc, true);
+  setTimeout(
+    () =>
+      document.addEventListener('mousedown', function f(e) {
+        if (!m.contains(e.target)) {
+          m.remove();
+          document.removeEventListener('mousedown', f);
+        }
+      }),
+    0
+  );
+  return m;
 }
-function link(url, text) { return h('a', { onClick: () => api('openUrl', url) }, text); }
-async function need(res, ok) { if (res && res.ok === false) { if (!res.cancelled) toast(res.error || 'Something went wrong.'); return false; } ok && ok(res); return true; }
-const initials = (n) => String(n || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
+function link(url, text) {
+  return h('a', { onClick: () => api('openUrl', url) }, text);
+}
+async function need(res, ok) {
+  if (res && res.ok === false) {
+    if (!res.cancelled && !res.shown) toast(res.error || 'Something went wrong.');
+    return false;
+  }
+  ok && ok(res);
+  return true;
+}
+// The letters in a round picture: the first letter of the first word and of the last one. Only
+// words with a letter or a digit in them count, and a "Jr" or "III" at the end is passed over.
+// It used to be the first two words, so a middle initial took the surname's place.
+const initials = (n) => {
+  let words = String(n || '')
+    .split(/\s+/)
+    .filter((x) => /[\p{L}\p{N}]/u.test(x));
+  while (words.length > 1 && /^(jr|sr|ii|iii|iv)\.?,?$/i.test(words[words.length - 1])) words = words.slice(0, -1);
+  if (!words.length) return '?';
+  const letter = (x) => x.match(/[\p{L}\p{N}]/u)[0];
+  return (letter(words[0]) + (words.length > 1 ? letter(words[words.length - 1]) : '')).toUpperCase();
+};
 function avatar(kind, id, name, onClick) {
   const a = h('div', { class: 'avatar', onClick }, initials(name));
-  api('photoGet', kind, id).then((u) => { if (u) a.replaceChildren(h('img', { src: u })); }); return a;
+  api('photoGet', kind, id).then((u) => {
+    if (u) a.replaceChildren(h('img', { src: u }));
+  });
+  return a;
 }
 function pickImage() {
-  return new Promise((res) => { const i = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' } }); document.body.append(i);
-    i.addEventListener('change', () => { const f = i.files[0]; i.remove(); if (!f) return res(null);
-      const rd = new FileReader(); rd.onerror = () => { toast('That picture could not be read.'); res(null); };
-      rd.onload = () => { const img = new Image(); img.onerror = () => { toast('That file is not a picture Komanda can open.'); res(null); };
-        img.onload = () => { const s = 256 / Math.min(img.width, img.height), w = img.width * s, hh = img.height * s; const c = document.createElement('canvas'); c.width = c.height = 256;
-          c.getContext('2d').drawImage(img, (256 - w) / 2, (256 - hh) / 2, w, hh); res(c.toDataURL('image/jpeg', .85)); }; img.src = rd.result; };
-      rd.readAsDataURL(f); });
-    i.click(); });
+  return new Promise((res) => {
+    const i = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
+    document.body.append(i);
+    i.addEventListener('change', () => {
+      const f = i.files[0];
+      i.remove();
+      if (!f) return res(null);
+      const rd = new FileReader();
+      rd.onerror = () => {
+        toast('That picture could not be read.');
+        res(null);
+      };
+      rd.onload = () => {
+        const img = new Image();
+        img.onerror = () => {
+          toast('That file is not a picture Komanda can open.');
+          res(null);
+        };
+        img.onload = () => {
+          const s = 256 / Math.min(img.width, img.height),
+            w = img.width * s,
+            hh = img.height * s;
+          const c = document.createElement('canvas');
+          c.width = c.height = 256;
+          c.getContext('2d').drawImage(img, (256 - w) / 2, (256 - hh) / 2, w, hh);
+          res(c.toDataURL('image/jpeg', 0.85));
+        };
+        img.src = rd.result;
+      };
+      rd.readAsDataURL(f);
+    });
+    i.click();
+  });
 }
-const debounce = (fn, ms = 120) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-function copyText(t) { navigator.clipboard.writeText(t).then(() => toast('Copied.')); }
+const debounce = (fn, ms = 120) => {
+  let t;
+  return (...a) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...a), ms);
+  };
+};
+function copyText(t) {
+  navigator.clipboard.writeText(t).then(() => toast('Copied.'));
+}
 
 // ---------- icons ----------
-const SV = (d, w = 15) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('viewBox', '0 0 24 24'); e.setAttribute('width', w); e.setAttribute('height', w); e.setAttribute('fill', 'none'); e.setAttribute('stroke', 'currentColor'); e.setAttribute('stroke-width', '2'); e.setAttribute('stroke-linecap', 'round'); e.setAttribute('stroke-linejoin', 'round'); e.innerHTML = d; return e; };
+const SV = (d, w = 15) => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  e.setAttribute('viewBox', '0 0 24 24');
+  e.setAttribute('width', w);
+  e.setAttribute('height', w);
+  e.setAttribute('fill', 'none');
+  e.setAttribute('stroke', 'currentColor');
+  e.setAttribute('stroke-width', '2');
+  e.setAttribute('stroke-linecap', 'round');
+  e.setAttribute('stroke-linejoin', 'round');
+  e.innerHTML = d;
+  return e;
+};
 const trashSvg = () => SV('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/>');
 const editSvg = () => SV('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>');
 // The six-dot grab handle people know from every other list they have dragged.
-const gripSvg = () => SV('<circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/>', 16);
+const gripSvg = () =>
+  SV(
+    '<circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/>',
+    16
+  );
 // A value going into a CSS attribute selector, so a name with a quote in it cannot break it.
 const cssq = (v) => String(v == null ? '' : v).replace(/["\\]/g, '\\$&');
 const eyeSvg = () => SV('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>', 16);
-const eyeOffSvg = () => SV('<path d="M17.9 17.9A10.9 10.9 0 0112 20C5 20 1 12 1 12a18.5 18.5 0 015.1-5.9M9.9 4.2A9.9 9.9 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/>', 16);
-const iconBtn = (kind, title, onClick) => h('button', { class: 'trash ' + (kind === 'edit' ? 'edit' : ''), title, onClick }, kind === 'edit' ? editSvg() : trashSvg());
+const eyeOffSvg = () =>
+  SV(
+    '<path d="M17.9 17.9A10.9 10.9 0 0112 20C5 20 1 12 1 12a18.5 18.5 0 015.1-5.9M9.9 4.2A9.9 9.9 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/>',
+    16
+  );
+const iconBtn = (kind, title, onClick) =>
+  h('button', { class: 'trash ' + (kind === 'edit' ? 'edit' : ''), title, onClick }, kind === 'edit' ? editSvg() : trashSvg());
 
 // ---------- show / hide password eyeball on every password box ----------
 function wrapEye(inp) {
-  if (inp.dataset.eye) return; inp.dataset.eye = '1'; const wrap = h('div', { class: 'pw' }); inp.replaceWith(wrap); wrap.append(inp);
+  if (inp.dataset.eye || inp.closest('.pwwrap')) return; // pwField has already given this box its eye
+  inp.dataset.eye = '1';
+  const wrap = h('div', { class: 'pw' });
+  inp.replaceWith(wrap);
+  wrap.append(inp);
   const b = h('button', { class: 'eyeb', type: 'button', title: 'Show or hide', tabindex: '-1' }, eyeSvg());
   b.addEventListener('mousedown', (e) => e.preventDefault());
-  b.addEventListener('click', () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.replaceChildren(show ? eyeOffSvg() : eyeSvg()); inp.focus(); });
+  b.addEventListener('click', () => {
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    b.replaceChildren(show ? eyeOffSvg() : eyeSvg());
+    inp.focus();
+  });
   wrap.append(b);
 }
-new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; if (n.matches && n.matches('input[type=password]')) wrapEye(n); n.querySelectorAll && n.querySelectorAll('input[type=password]').forEach(wrapEye); } }).observe(document.documentElement, { childList: true, subtree: true });
+new MutationObserver((muts) => {
+  for (const m of muts)
+    for (const n of m.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.matches && n.matches('input[type=password]')) wrapEye(n);
+      n.querySelectorAll && n.querySelectorAll('input[type=password]').forEach(wrapEye);
+    }
+}).observe(document.documentElement, { childList: true, subtree: true });
 
 // ---------- field formats ----------
-const STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', PR: 'Puerto Rico', GU: 'Guam', VI: 'U.S. Virgin Islands' };
-const STATE_BY_NAME = Object.fromEntries(Object.entries(STATES).map(([k, v]) => [v.toLowerCase(), k]));
-const stateAbbr = (v) => { const t = String(v || '').trim(); if (/^[a-z]{2}$/i.test(t)) return t.toUpperCase(); return STATE_BY_NAME[t.toLowerCase()] || t.toUpperCase(); };
-function phoneFmt(v) { if (/^\s*\+/.test(String(v))) return '+' + String(v).replace(/[^\d\- ()]/g, '').slice(0, 22).replace(/^\s+/, ''); let d = String(v || '').replace(/\D/g, ''); while (d[0] === '1') d = d.slice(1); d = d.slice(0, 10); if (d.length > 6) return d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6); if (d.length > 3) return d.slice(0, 3) + '-' + d.slice(3); return d; }
-const FMT = {
-  phone: phoneFmt, zip: (v) => String(v).replace(/\D/g, '').slice(0, 5),
-  state: (v) => { const t = String(v).replace(/[^a-zA-Z ]/g, '').slice(0, 20); return STATE_BY_NAME[t.trim().toLowerCase()] || (t.length <= 2 ? t.toUpperCase() : t); },
-  email: (v) => String(v).replace(/\s/g, '').toLowerCase(), city: (v) => String(v).replace(/[^a-zA-Z .'\-]/g, ''),
-  money: (v) => { const t = String(v).replace(/[^0-9.]/g, ''); const i = t.indexOf('.'); return i < 0 ? t.slice(0, 7) : t.slice(0, i + 1).slice(0, 8) + t.slice(i + 1).replace(/\./g, '').slice(0, 2); },
-  hours: (v) => { const t = FMT.money(v); return Number(t) > 24 ? '24' : t; },
+const STATES = {
+  AL: 'Alabama',
+  AK: 'Alaska',
+  AZ: 'Arizona',
+  AR: 'Arkansas',
+  CA: 'California',
+  CO: 'Colorado',
+  CT: 'Connecticut',
+  DE: 'Delaware',
+  DC: 'District of Columbia',
+  FL: 'Florida',
+  GA: 'Georgia',
+  HI: 'Hawaii',
+  ID: 'Idaho',
+  IL: 'Illinois',
+  IN: 'Indiana',
+  IA: 'Iowa',
+  KS: 'Kansas',
+  KY: 'Kentucky',
+  LA: 'Louisiana',
+  ME: 'Maine',
+  MD: 'Maryland',
+  MA: 'Massachusetts',
+  MI: 'Michigan',
+  MN: 'Minnesota',
+  MS: 'Mississippi',
+  MO: 'Missouri',
+  MT: 'Montana',
+  NE: 'Nebraska',
+  NV: 'Nevada',
+  NH: 'New Hampshire',
+  NJ: 'New Jersey',
+  NM: 'New Mexico',
+  NY: 'New York',
+  NC: 'North Carolina',
+  ND: 'North Dakota',
+  OH: 'Ohio',
+  OK: 'Oklahoma',
+  OR: 'Oregon',
+  PA: 'Pennsylvania',
+  RI: 'Rhode Island',
+  SC: 'South Carolina',
+  SD: 'South Dakota',
+  TN: 'Tennessee',
+  TX: 'Texas',
+  UT: 'Utah',
+  VT: 'Vermont',
+  VA: 'Virginia',
+  WA: 'Washington',
+  WV: 'West Virginia',
+  WI: 'Wisconsin',
+  WY: 'Wyoming',
+  PR: 'Puerto Rico',
+  GU: 'Guam',
+  VI: 'U.S. Virgin Islands',
 };
+// Canada's provinces and territories. An import keeps them (the tester's Di Park, ON, M5V 2T6), so
+// the boxes take them too.
+const PROVINCES = {
+  AB: 'Alberta',
+  BC: 'British Columbia',
+  MB: 'Manitoba',
+  NB: 'New Brunswick',
+  NL: 'Newfoundland and Labrador',
+  NS: 'Nova Scotia',
+  NT: 'Northwest Territories',
+  NU: 'Nunavut',
+  ON: 'Ontario',
+  PE: 'Prince Edward Island',
+  QC: 'Quebec',
+  SK: 'Saskatchewan',
+  YT: 'Yukon',
+};
+const STATE_BY_NAME = Object.fromEntries(Object.entries({ ...STATES, ...PROVINCES }).map(([k, v]) => [v.toLowerCase(), k]));
+// A state or province written out becomes its code. Anything else longer than two letters, such as
+// a region of another country, is kept as it was typed; it used to be put in capitals.
+const stateAbbr = (v) => {
+  const t = String(v || '').trim();
+  if (/^[a-z]{2}$/i.test(t)) return t.toUpperCase();
+  return STATE_BY_NAME[t.toLowerCase()] || t;
+};
+// A phone box holds a number, 570-555-0100 or +44 20 7946 0958 for another country, and an
+// extension after it if there is one: 570-555-0100 ext 12. While typing, everything from the first
+// letter or # on is the extension: "ext", "x" or "#" and up to six numbers, kept as typed, so that
+// Backspace takes one character at a time. Leaving the box writes it the one way, " ext 12", which is
+// how an import writes it too. It used to keep ten numbers and drop the rest, extension and all.
+function phoneFmt(v) {
+  const s = String(v || '');
+  const at = s.search(/[a-z#]/i);
+  const head = at < 0 ? s : s.slice(0, at);
+  let main;
+  if (/^\s*\+/.test(head))
+    main =
+      '+' +
+      head
+        .replace(/[^\d\- ()]/g, '')
+        .slice(0, 22)
+        .replace(/^\s+/, '');
+  else {
+    let d = head.replace(/\D/g, '');
+    while (d[0] === '1') d = d.slice(1);
+    d = d.slice(0, 10);
+    main = d.length > 6 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : d.length > 3 ? d.slice(0, 3) + '-' + d.slice(3) : d;
+  }
+  if (at < 0 || !main) return main;
+  // The extension as typed so far: the start of "extension" or "ext.", or "x", or "#", then a space
+  // if one was typed, then the numbers. Anything else typed there is left out.
+  let word = '',
+    gap = '',
+    num = '';
+  for (const ch of s.slice(at).toLowerCase()) {
+    if (/\d/.test(ch)) num = (num + ch).slice(0, 6);
+    else if (num) continue;
+    else if (ch === ' ') gap = word ? ' ' : '';
+    else if (!gap && ['extension', 'ext.', 'x', '#'].some((w) => w.startsWith(word + ch))) word += ch;
+  }
+  if (!word) return main;
+  // "ext5" is shown as "ext 5"; "x5" and "#5" stay as they are until the box is left.
+  return main.trimEnd() + ' ' + word + (num && !gap && /^e/.test(word) ? ' ' : gap) + num;
+}
+// A number and its extension, read apart. "570-555-0100 ext 12", "x12", "#12" and "ext. 12" are all
+// the extension 12.
+const PHONE_EXT = /^(.*?)\s*(?:ext\.?|extension|x|#)\s*(\d{1,6})$/i;
+const phoneParts = (v) => {
+  const t = String(v || '').trim();
+  const m = PHONE_EXT.exec(t);
+  return m ? { main: m[1].trim(), ext: m[2] } : { main: t, ext: '' };
+};
+// The one way an extension is written, for a number typed into a box. The number itself is left as
+// it is. An "ext" with no number after it is dropped.
+const phoneTidy = (v) => {
+  const { main, ext } = phoneParts(v);
+  return ext ? `${main} ext ${ext}` : main.replace(/\s+[a-z.#]+$/i, '');
+};
+const FMT = {
+  phone: phoneFmt,
+  // A ZIP is 5 numbers, or 9 written 18503-1234. A postal code of another country keeps its letters,
+  // in capitals: M5V 2T6. It used to keep 5 numbers and drop the rest.
+  zip: (v) => {
+    const t = String(v)
+      .toUpperCase()
+      .replace(/[^A-Z0-9 -]/g, '')
+      .replace(/^[ -]+/, '')
+      .replace(/\s+/g, ' ')
+      .slice(0, 10);
+    if (/[A-Z]/.test(t)) return t;
+    const d = t.replace(/\D/g, '').slice(0, 9);
+    return d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d;
+  },
+  state: (v) => {
+    const t = String(v)
+      .replace(/[^a-zA-Z ]/g, '')
+      .slice(0, 20);
+    return STATE_BY_NAME[t.trim().toLowerCase()] || (t.length <= 2 ? t.toUpperCase() : t);
+  },
+  email: (v) => String(v).replace(/\s/g, '').toLowerCase(),
+  city: (v) => String(v).replace(/[^\p{L}\p{M}0-9 .'\-]/gu, ''), // letters of any alphabet: Montréal, São Paulo, 29 Palms
+  money: (v) => {
+    const t = String(v).replace(/[^0-9.]/g, '');
+    const i = t.indexOf('.');
+    return i < 0
+      ? t.slice(0, 7)
+      : t.slice(0, i + 1).slice(0, 8) +
+          t
+            .slice(i + 1)
+            .replace(/\./g, '')
+            .slice(0, 2);
+  },
+  hours: (v) => {
+    const t = FMT.money(v);
+    return Number(t) > 24 ? '24' : t;
+  },
+};
+// What a box may hold, as an import takes it in too: a phone number with an extension, a ZIP of 9
+// numbers, a province of Canada with its postal code. The second argument of zip is the rest of the
+// address: with a state outside the US, a postal code of that country is taken.
 const CHECK = {
-  phone: (v) => (/^\+/.test(v) ? (v.replace(/\D/g, '').length >= 8 && v.replace(/\D/g, '').length <= 15 ? '' : 'An international number needs 8 to 15 numbers after the plus sign.') : /^\d{3}-\d{3}-\d{4}$/.test(v) ? '' : 'Phone must be 10 numbers, like 570-555-0100. For another country, start with a plus sign.'),
-  zip: (v) => (/^\d{5}$/.test(v) ? '' : 'ZIP must be 5 numbers.'),
-  state: (v) => (STATES[v] ? '' : 'State must be a 2 letter code, like PA.'),
+  phone: (v) => {
+    const { main } = phoneParts(v);
+    const d = main.replace(/\D/g, '');
+    if (/^\+/.test(main))
+      return d.length >= 8 && d.length <= 15 ? '' : 'An international number needs 8 to 15 numbers after the plus sign.';
+    return /^\d{3}-\d{3}-\d{4}$/.test(main)
+      ? ''
+      : 'Phone must be 10 numbers, like 570-555-0100, with an extension after it if there is one: 570-555-0100 ext 12. For another country, start with a plus sign.';
+  },
+  zip: (v, o) => {
+    const st = stateAbbr((o && o.state) || '');
+    if (st && !STATES[st]) return /\d/.test(v) && /^[A-Z0-9][A-Z0-9 -]{1,9}$/i.test(v) ? '' : 'That postal code does not look right.';
+    return /^\d{5}(-\d{4})?$/.test(v) ? '' : 'ZIP must be 5 numbers, like 18503, or 9, like 18503-1234.';
+  },
+  state: (v) => (STATES[v] || PROVINCES[v] ? '' : 'State must be a 2 letter code, like PA. A province of Canada works too, like ON.'),
   email: (v) => (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v) ? '' : 'That email does not look right. Use a form like name@site.com.'),
 };
 // Money boxes read $0.00 when empty, carry the $ while you type, and tidy themselves to
-// $1,250.00 when you leave. Clicking into one clears the number and leaves the $, so you
-// can type straight away; clicking out with nothing typed, or only spaces, puts it back
-// to $0.00 rather than restoring what was there.
+// $1,250.00 when you leave. Clicking into one shows the plain number, selected, so typing
+// replaces it and leaving without typing changes nothing. It used to blank the box, and
+// the blank was then saved as $0.
 function bindMoney(inp) {
-  inp.dataset.kind = 'money'; inp.spellcheck = false; inp.inputMode = 'decimal';
+  inp.dataset.kind = 'money';
+  inp.spellcheck = false;
+  inp.inputMode = 'decimal';
   const digits = () => inp.value.replace(/[^0-9.]/g, '');
-  const num = () => { const n = Number(digits()); return Number.isFinite(n) ? n : 0; };
-  const tidy = () => { inp.value = '$' + num().toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-  inp.addEventListener('focus', () => { inp.value = '$'; setTimeout(() => inp.setSelectionRange(1, 1), 0); });
-  inp.addEventListener('input', () => {
-    let t = digits();
+  const num = () => {
+    const n = Number(digits());
+    return Number.isFinite(n) ? n : 0;
+  };
+  const tidy = () => {
+    inp.value = '$' + num().toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+  // What may stand after the $ while typing: digits, one point, two places after it, 12 in all.
+  const clean = (s) => {
+    let t = String(s).replace(/[^0-9.]/g, '');
     const i = t.indexOf('.');
-    if (i >= 0) t = t.slice(0, i + 1) + t.slice(i + 1).replace(/\./g, '').slice(0, 2);
-    t = t.slice(0, 12);
+    if (i >= 0)
+      t =
+        t.slice(0, i + 1) +
+        t
+          .slice(i + 1)
+          .replace(/\./g, '')
+          .slice(0, 2);
+    return t.slice(0, 12);
+  };
+  let cameIn = null; // what the box held when the cursor came in; Escape puts it back
+  // Coming into the box selects the number, so typing replaces it. This is done at once, with
+  // no timer: a selection made a moment later can land after the first keys on a busy PC and
+  // then swallow them. A first click is taken over here so that it does not put the caret
+  // down in the middle of the old number; a click in a box already in use works as usual.
+  inp.addEventListener('mousedown', (e) => {
+    if (e.button === 0 && document.activeElement !== inp) {
+      e.preventDefault();
+      inp.focus();
+    }
+  });
+  inp.addEventListener('focus', () => {
+    const n = num();
+    inp.value = '$' + (n ? String(n) : '');
+    cameIn = inp.value;
+    try {
+      inp.setSelectionRange(1, inp.value.length);
+    } catch {
+      /* not a text box any more */
+    }
+  });
+  // The cursor stays where it is. It was sent to the end a moment after every key, so a digit
+  // typed in the middle of a number was followed by the next one at the end.
+  inp.addEventListener('input', () => {
+    const at = inp.selectionStart == null ? inp.value.length : inp.selectionStart;
+    const t = clean(inp.value);
+    const caret = Math.min(t.length, clean(inp.value.slice(0, at)).length) + 1;
     inp.value = '$' + t;
-    setTimeout(() => inp.setSelectionRange(inp.value.length, inp.value.length), 0);
+    try {
+      inp.setSelectionRange(caret, caret);
+    } catch {
+      /* not a text box any more */
+    }
+  });
+  // Escape takes the typing back: the box holds what it held when the cursor came in. In a
+  // pop-up box Escape never gets here, it closes the box.
+  inp.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || cameIn == null || inp.value === cameIn) return;
+    e.stopPropagation();
+    inp.value = cameIn;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    try {
+      inp.setSelectionRange(1, inp.value.length);
+    } catch {
+      /* not a text box any more */
+    }
   });
   inp.addEventListener('blur', tidy);
   tidy();
   return inp;
 }
 // What a money box is worth, as a plain number. The box shows $1,250.00; this gives 1250.
-const moneyVal = (inp) => { const n = Number(String(inp && inp.value || '').replace(/[^0-9.]/g, '')); return Number.isFinite(n) ? n : 0; };
+const moneyVal = (inp) => {
+  const n = Number(String((inp && inp.value) || '').replace(/[^0-9.]/g, ''));
+  return Number.isFinite(n) ? n : 0;
+};
 
-function bindKind(inp, kind) {
+// opt.ctx: a function giving the rest of the address, for a ZIP box. opt.was: what the box held when
+// the page opened. A box nobody has changed is not marked, whatever it holds: an import, another EF
+// app or an older Komanda may have put it there, and the person may not want to change it now.
+function bindKind(inp, kind, opt = {}) {
   if (kind === 'money') return bindMoney(inp);
-  if (!FMT[kind]) return; inp.dataset.kind = kind; inp.spellcheck = false;
-  if (kind === 'phone') { inp.inputMode = 'tel'; } if (kind === 'zip') { inp.inputMode = 'numeric'; }
-  inp.addEventListener('input', () => { const v = FMT[kind](inp.value); if (v !== inp.value) inp.value = v; });
-  inp.addEventListener('blur', () => { if (kind === 'state') { const v = stateAbbr(inp.value); if (v !== inp.value && STATES[v]) { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); } }
-    const bad = inp.value && CHECK[kind] && CHECK[kind](inp.value); inp.classList.toggle('bad', !!bad); inp.title = bad || ''; });
+  if (!FMT[kind]) return;
+  inp.dataset.kind = kind;
+  inp.spellcheck = false;
+  if (kind === 'phone') {
+    inp.inputMode = 'tel';
+  }
+  if (kind === 'zip') {
+    inp.inputMode = 'numeric';
+  }
+  inp.addEventListener('input', () => {
+    const v = FMT[kind](inp.value);
+    if (v !== inp.value) inp.value = v;
+  });
+  inp.addEventListener('blur', () => {
+    const put = (v) => {
+      if (v === inp.value) return;
+      inp.value = v;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    if (kind === 'state') {
+      const v = stateAbbr(inp.value);
+      if (STATES[v] || PROVINCES[v]) put(v);
+    }
+    if (kind === 'phone' && inp.value !== opt.was) put(phoneTidy(inp.value));
+    const same = opt.was != null && inp.value === opt.was;
+    const bad = inp.value && !same && CHECK[kind] && CHECK[kind](inp.value, opt.ctx && opt.ctx());
+    inp.classList.toggle('bad', !!bad);
+    inp.title = bad || '';
+  });
 }
 
 // ---------- pick-from-a-list box that also lets you add ----------
 function combo({ value = '', options, placeholder = '', onPick, onType, allowAdd = true, addWord = 'Add', cls = '', kind, onAddNew }) {
-  const inp = h('input', { value, placeholder, autocomplete: 'off', class: cls }); const wrap = h('div', { class: 'combo' }, inp); let dd = null, idx = -1, items = [];
-  const close = () => { if (dd) { dd.remove(); dd = null; } idx = -1; };
-  const choose = (it) => { close(); if (it.add) { inp.value = it.text; onAddNew && onAddNew(it.text); onPick && onPick(it.text, null, true); } else { inp.value = it.text; onPick && onPick(it.text, it.data, false); } };
-  const open = () => {
-    const t = inp.value.trim().toLowerCase(); let list = options().map((o) => (typeof o === 'string' ? { text: o } : o));
-    const seen = new Set(); list = list.filter((o) => { const k = o.text.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
-    items = list.filter((o) => !t || (o.text + ' ' + (o.sub || '')).toLowerCase().includes(t)).sort((a, b) => { const ap = a.text.toLowerCase().startsWith(t) ? 0 : 1, bp = b.text.toLowerCase().startsWith(t) ? 0 : 1; return ap - bp || a.text.localeCompare(b.text); }).slice(0, 60);
-    if (allowAdd && t && !list.some((o) => o.text.toLowerCase() === t)) items.push({ add: true, text: inp.value.trim() });
-    if (!items.length) return close(); if (!dd) { dd = h('div', { class: 'dd' }); document.body.append(dd); }
-    const r = inp.getBoundingClientRect(); Object.assign(dd.style, { left: r.left + 'px', top: r.bottom + 2 + 'px', width: Math.max(r.width, 200) + 'px' });
-    dd.replaceChildren(...items.map((it, i) => h('div', { class: 'di' + (i === idx ? ' on' : '') + (it.add ? ' add' : ''), onMousedown: (e) => { e.preventDefault(); choose(it); } }, it.add ? `${addWord} "${it.text}"` : it.text, it.sub ? h('span', { class: 'hint' }, '  ' + it.sub) : null)));
+  const inp = h('input', { value, placeholder, autocomplete: 'off', class: cls });
+  const wrap = h('div', { class: 'combo' }, inp);
+  let dd = null,
+    idx = -1,
+    items = [];
+  const close = () => {
+    if (dd) {
+      dd.remove();
+      dd = null;
+    }
+    idx = -1;
   };
-  inp.addEventListener('input', () => { idx = -1; open(); onType && onType(inp.value); });
+  const choose = (it) => {
+    close();
+    if (it.add) {
+      inp.value = it.text;
+      onAddNew && onAddNew(it.text);
+      onPick && onPick(it.text, null, true);
+    } else {
+      inp.value = it.text;
+      onPick && onPick(it.text, it.data, false);
+    }
+  };
+  const open = () => {
+    const t = inp.value.trim().toLowerCase();
+    let list = options().map((o) => (typeof o === 'string' ? { text: o } : o));
+    const seen = new Set();
+    list = list.filter((o) => {
+      const k = o.text.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    items = list
+      .filter((o) => !t || (o.text + ' ' + (o.sub || '')).toLowerCase().includes(t))
+      .sort((a, b) => {
+        const ap = a.text.toLowerCase().startsWith(t) ? 0 : 1,
+          bp = b.text.toLowerCase().startsWith(t) ? 0 : 1;
+        return ap - bp || a.text.localeCompare(b.text);
+      })
+      .slice(0, 60);
+    if (allowAdd && t && !list.some((o) => o.text.toLowerCase() === t)) items.push({ add: true, text: inp.value.trim() });
+    if (!items.length) return close();
+    if (!dd) {
+      dd = h('div', { class: 'dd' });
+      document.body.append(dd);
+    }
+    const r = inp.getBoundingClientRect();
+    Object.assign(dd.style, { left: r.left + 'px', top: r.bottom + 2 + 'px', width: Math.max(r.width, 200) + 'px' });
+    dd.replaceChildren(
+      ...items.map((it, i) =>
+        h(
+          'div',
+          {
+            class: 'di' + (i === idx ? ' on' : '') + (it.add ? ' add' : ''),
+            onMousedown: (e) => {
+              e.preventDefault();
+              choose(it);
+            },
+          },
+          it.add ? `${addWord} "${it.text}"` : it.text,
+          it.sub ? h('span', { class: 'hint' }, '  ' + it.sub) : null
+        )
+      )
+    );
+  };
+  inp.addEventListener('input', () => {
+    idx = -1;
+    open();
+    onType && onType(inp.value);
+  });
   inp.addEventListener('focus', open);
   inp.addEventListener('blur', () => setTimeout(close, 120));
   inp.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!dd) open(); idx = (idx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % Math.max(items.length, 1); [...dd.children].forEach((c, i) => c.classList.toggle('on', i === idx)); e.preventDefault(); }
-    else if (e.key === 'Enter' && dd && idx >= 0) { e.preventDefault(); choose(items[idx]); } else if (e.key === 'Escape') close(); });
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!dd) open();
+      idx = (idx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % Math.max(items.length, 1);
+      [...dd.children].forEach((c, i) => c.classList.toggle('on', i === idx));
+      e.preventDefault();
+    } else if (e.key === 'Enter' && dd && idx >= 0) {
+      e.preventDefault();
+      choose(items[idx]);
+    } else if (e.key === 'Escape') close();
+  });
   return { el: wrap, input: inp };
 }
 
 // ---------- tags: chips + list + add ----------
 function tagPicker({ tags, options, onChange, onAddNew }) {
-  const box = h('div', { class: 'tagbox' }); let cur = [...tags];
-  const draw = () => { box.replaceChildren(...cur.map((t) => h('span', { class: 'tag' }, t, h('b', { class: 'x', title: 'Remove', onClick: () => { cur = cur.filter((x) => x !== t); onChange(cur); draw(); } }, '×'))), c.el); };
-  const add = (t) => { t = t.trim(); if (!t || cur.some((x) => x.toLowerCase() === t.toLowerCase())) return; cur.push(t); onChange(cur); c.input.value = ''; draw(); c.input.focus(); };
-  const c = combo({ placeholder: 'Add a tag', options: () => options().filter((o) => !cur.some((x) => x.toLowerCase() === o.toLowerCase())), onPick: (t, _d, isNew) => { add(t); }, onAddNew: (t) => onAddNew && onAddNew(t), addWord: 'Add tag' });
-  c.input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && c.input.value.trim()) { e.preventDefault(); const t = c.input.value.trim(); const known = options().some((o) => o.toLowerCase() === t.toLowerCase()); if (!known) onAddNew && onAddNew(t); add(t); } });
-  draw(); return box;
+  const box = h('div', { class: 'tagbox' });
+  let cur = [...tags];
+  const draw = () => {
+    box.replaceChildren(
+      ...cur.map((t) =>
+        h(
+          'span',
+          { class: 'tag' },
+          t,
+          h(
+            'b',
+            {
+              class: 'x',
+              title: 'Remove',
+              onClick: () => {
+                cur = cur.filter((x) => x !== t);
+                onChange(cur);
+                draw();
+              },
+            },
+            '×'
+          )
+        )
+      ),
+      c.el
+    );
+  };
+  const add = (t) => {
+    t = t.trim();
+    if (!t || cur.some((x) => x.toLowerCase() === t.toLowerCase())) return;
+    cur.push(t);
+    onChange(cur);
+    c.input.value = '';
+    draw();
+    c.input.focus();
+  };
+  const c = combo({
+    placeholder: 'Add a tag',
+    options: () => options().filter((o) => !cur.some((x) => x.toLowerCase() === o.toLowerCase())),
+    onPick: (t, _d, isNew) => {
+      add(t);
+    },
+    onAddNew: (t) => onAddNew && onAddNew(t),
+    addWord: 'Add tag',
+  });
+  c.input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && c.input.value.trim()) {
+      e.preventDefault();
+      const t = c.input.value.trim();
+      const known = options().some((o) => o.toLowerCase() === t.toLowerCase());
+      if (!known) onAddNew && onAddNew(t);
+      add(t);
+    }
+  });
+  draw();
+  return box;
 }
 
 // ---------- lists the user can add to (kinds, tags, jobs) ----------
 K.lists = { custom: {}, used: {} };
-async function loadLists() { K.lists = await api('listsGet'); }
+async function loadLists() {
+  K.lists = await api('listsGet');
+}
 const DEF = {
-  kinds: ['House', 'Apartment', 'Store', 'Restaurant', 'Bar', 'Cafe', 'Park', 'Street', 'Warehouse', 'Office', 'School', 'Hospital', 'Church', 'Studio', 'Farm', 'Parking lot', 'Beach', 'Hotel', 'Gym', 'Factory', 'Garage', 'Rooftop', 'Forest', 'Lake', 'Bridge', 'Cemetery', 'Theater', 'Library', 'Train station', 'Airport', 'Gas station', 'Basement', 'Barn'],
-  tagsPlaces: ['Free', 'Paid', 'Permit needed', 'Parking', 'Power', 'Restrooms', 'Quiet', 'Indoor', 'Outdoor', 'Night shoot ok', 'Pet friendly', 'Wheelchair access', 'Cell service', 'Crew parking'],
-  tagsPeople: ['Reliable', 'Has truck', 'Has own gear', 'Local', 'Will travel', 'Bilingual', 'Preferred', 'Student', 'Intern', 'Do not rehire'],
+  kinds: [
+    'House',
+    'Apartment',
+    'Store',
+    'Restaurant',
+    'Bar',
+    'Cafe',
+    'Park',
+    'Street',
+    'Warehouse',
+    'Office',
+    'School',
+    'Hospital',
+    'Church',
+    'Studio',
+    'Farm',
+    'Parking lot',
+    'Beach',
+    'Hotel',
+    'Gym',
+    'Factory',
+    'Garage',
+    'Rooftop',
+    'Forest',
+    'Lake',
+    'Bridge',
+    'Cemetery',
+    'Theater',
+    'Library',
+    'Train station',
+    'Airport',
+    'Gas station',
+    'Basement',
+    'Barn',
+  ],
+  tagsPlaces: [
+    'Free',
+    'Paid',
+    'Permit needed',
+    'Parking',
+    'Power',
+    'Restrooms',
+    'Quiet',
+    'Indoor',
+    'Outdoor',
+    'Night shoot ok',
+    'Pet friendly',
+    'Wheelchair access',
+    'Cell service',
+    'Crew parking',
+  ],
+  tagsPeople: [
+    'Reliable',
+    'Has truck',
+    'Has own gear',
+    'Local',
+    'Will travel',
+    'Bilingual',
+    'Preferred',
+    'Student',
+    'Intern',
+    'Do not rehire',
+  ],
 };
-const listOf = (name) => { const base = DEF[name] || []; return [...new Set([...base, ...((K.lists.custom || {})[name] || []), ...((K.lists.used || {})[name] || [])].filter(Boolean))].sort((a, b) => a.localeCompare(b)); };
-async function listAdd(name, value) { await api('listAdd', name, value); await loadLists(); }
-const jobOptions = () => { const extra = ((K.lists.custom || {}).jobs || []).concat((K.lists.used || {}).jobs || []).map((x) => { const [dept, job] = x.split('|'); return { dept, job }; });
-  return [...JOBS, ...extra].filter((x) => x.job); };
-const deptOptions = () => [...new Set([...DEPTS, ...((K.lists.custom || {}).depts || []), ...((K.lists.used || {}).depts || [])].filter(Boolean))].sort();
+const listOf = (name) => {
+  const base = DEF[name] || [];
+  return [...new Set([...base, ...((K.lists.custom || {})[name] || []), ...((K.lists.used || {})[name] || [])].filter(Boolean))].sort(
+    (a, b) => a.localeCompare(b)
+  );
+};
+async function listAdd(name, value) {
+  await api('listAdd', name, value);
+  await loadLists();
+}
+const jobOptions = () => {
+  const extra = ((K.lists.custom || {}).jobs || []).concat((K.lists.used || {}).jobs || []).map((x) => {
+    const [dept, job] = x.split('|');
+    return { dept, job };
+  });
+  return [...JOBS, ...extra].filter((x) => x.job);
+};
+const deptOptions = () =>
+  [...new Set([...DEPTS, ...((K.lists.custom || {}).depts || []), ...((K.lists.used || {}).depts || [])].filter(Boolean))].sort();
 function jobFields(j, onChange) {
-  const dept = combo({ value: j.dept || '', options: deptOptions, placeholder: 'Department', addWord: 'Add department', onType: (v) => { j.dept = v; j.deptManual = true; onChange(); }, onPick: (v) => { j.dept = v; j.deptManual = true; onChange(); }, onAddNew: (v) => listAdd('depts', v) });
-  const job = combo({ value: j.position || '', options: () => jobOptions().map((x) => ({ text: x.job, sub: x.dept, data: x })), placeholder: 'Type a job, like 1st AC', addWord: 'Add job',
-    onType: (v) => { j.position = v; const m = jobOptions().find((x) => x.job.toLowerCase() === v.trim().toLowerCase()); if (m && !j.deptManual) { j.dept = m.dept; dept.input.value = m.dept; } onChange(); },
-    onPick: (v, data) => { j.position = v; if (data && (!j.deptManual || !j.dept)) { j.dept = data.dept; dept.input.value = data.dept; } onChange(); },
-    onAddNew: (v) => { listAdd('jobs', (j.dept || '') + '|' + v); } });
-  job.input.addEventListener('blur', () => { const v = job.input.value.trim(); if (v && !jobOptions().some((x) => x.job.toLowerCase() === v.toLowerCase())) listAdd('jobs', (j.dept || '') + '|' + v); });
+  const dept = combo({
+    value: j.dept || '',
+    options: deptOptions,
+    placeholder: 'Department',
+    addWord: 'Add department',
+    onType: (v) => {
+      j.dept = v;
+      j.deptManual = true;
+      onChange();
+    },
+    onPick: (v) => {
+      j.dept = v;
+      j.deptManual = true;
+      onChange();
+    },
+    onAddNew: (v) => listAdd('depts', v),
+  });
+  const job = combo({
+    value: j.position || '',
+    options: () => jobOptions().map((x) => ({ text: x.job, sub: x.dept, data: x })),
+    placeholder: 'Type a job, like 1st AC',
+    addWord: 'Add job',
+    onType: (v) => {
+      j.position = v;
+      const m = jobOptions().find((x) => x.job.toLowerCase() === v.trim().toLowerCase());
+      if (m && !j.deptManual) {
+        j.dept = m.dept;
+        dept.input.value = m.dept;
+      }
+      onChange();
+    },
+    onPick: (v, data) => {
+      j.position = v;
+      if (data && (!j.deptManual || !j.dept)) {
+        j.dept = data.dept;
+        dept.input.value = data.dept;
+      }
+      onChange();
+    },
+    onAddNew: (v) => {
+      listAdd('jobs', (j.dept || '') + '|' + v);
+    },
+  });
+  job.input.addEventListener('blur', () => {
+    const v = job.input.value.trim();
+    if (v && !jobOptions().some((x) => x.job.toLowerCase() === v.toLowerCase())) listAdd('jobs', (j.dept || '') + '|' + v);
+  });
   return { job: job.el, dept: dept.el };
 }
 
@@ -331,21 +1285,102 @@ function jobFields(j, onChange) {
 K.guard = null;
 const alwaysSave = () => localStorage.getItem('always_save') === '1';
 async function leaveOk() {
-  const g = K.guard; if (!g || !g.dirty()) { K.guard = null; return true; }
-  if (alwaysSave()) { const ok = await g.save(); if (ok) K.guard = null; return ok; }
-  return new Promise((res) => { let close; const done = (v) => { close(); res(v); };
-    close = modal('Save your changes?', h('div', {}, h('p', { class: 'sub' }, 'You changed something and have not saved it yet.'),
-      h('div', { class: 'btns', style: { flexWrap: 'wrap' } }, h('button', { class: 'go', onClick: async () => { const ok = await g.save(); if (ok) { K.guard = null; done(true); } else done(false); } }, 'Yes, save'),
-        h('button', { class: 'ob2', onClick: () => { localStorage.setItem('always_save', '1'); g.save().then((ok) => { if (ok) { K.guard = null; done(true); } else done(false); }); } }, 'Yes, always'),
-        h('button', { class: 'ob2', onClick: () => { K.guard = null; done(true); } }, 'No, leave without saving'), h('a', { class: 'lnk', onClick: () => done(false) }, 'Stay here')),
-      h('div', { class: 'hint' }, '"Yes, always" saves for you each time. You can turn that off in Settings.')), { onClose: () => res(false) }); });
+  const g = K.guard;
+  if (!g || !g.dirty()) {
+    K.guard = null;
+    return true;
+  }
+  if (alwaysSave()) {
+    const ok = await g.save();
+    if (ok) K.guard = null;
+    return ok;
+  }
+  return new Promise((res) => {
+    let close;
+    const done = (v) => {
+      close();
+      res(v);
+    };
+    close = modal(
+      'Save your changes?',
+      h(
+        'div',
+        {},
+        h('p', { class: 'sub' }, 'You changed something and have not saved it yet.'),
+        h(
+          'div',
+          { class: 'btns', style: { flexWrap: 'wrap' } },
+          h(
+            'button',
+            {
+              class: 'go',
+              onClick: async () => {
+                const ok = await g.save();
+                if (ok) {
+                  K.guard = null;
+                  done(true);
+                } else done(false);
+              },
+            },
+            'Yes, save'
+          ),
+          h(
+            'button',
+            {
+              class: 'ob2',
+              onClick: () => {
+                localStorage.setItem('always_save', '1');
+                g.save().then((ok) => {
+                  if (ok) {
+                    K.guard = null;
+                    done(true);
+                  } else done(false);
+                });
+              },
+            },
+            'Yes, always'
+          ),
+          h(
+            'button',
+            {
+              class: 'ob2',
+              onClick: () => {
+                K.guard = null;
+                done(true);
+              },
+            },
+            'No, leave without saving'
+          ),
+          h('a', { class: 'lnk', onClick: () => done(false) }, 'Stay here')
+        ),
+        h('div', { class: 'hint' }, '"Yes, always" saves for you each time. You can turn that off in Settings.')
+      ),
+      { onClose: () => res(false) }
+    );
+  });
 }
-setInterval(async () => { const g = K.guard; if (g && g.dirty() && document.body.contains(g.root)) { const ok = await g.save(true); if (ok) toast('Saved automatically.'); } }, 15 * 60 * 1000);
+setInterval(
+  async () => {
+    const g = K.guard;
+    if (g && g.dirty() && document.body.contains(g.root)) {
+      const ok = await g.save(true);
+      if (ok) toast('Saved automatically.');
+    }
+  },
+  15 * 60 * 1000
+);
 // dim save button until something changes
-function dirtyBar({ root, snap, save, btn }) {
-  let base = snap(); const dirty = () => snap() !== base;
-  btn.dataset.guarded = '1';   // dirtyBar owns this button's enabled state
-  const paint = () => { const d = dirty(); btn.disabled = !d; btn.classList.toggle('mute', !d); };
+// unsaved: the form was filled in by something other than typing (Quick add) and holds what
+// nobody has saved yet, so it counts as changed from the start: Save is ready and leaving asks.
+function dirtyBar({ root, snap, save, btn, unsaved }) {
+  let base = unsaved ? null : snap();
+  const dirty = () => snap() !== base;
+  btn.dataset.guarded = '1'; // dirtyBar owns this button's enabled state
+  const paint = () => {
+    const d = dirty();
+    btn.disabled = !d;
+    btn.classList.toggle('mute', !d);
+  };
   // One save at a time. A new person has no id yet, so two saves running together both
   // insert and the book ends up with the same person twice: a fast double-click on Save
   // was enough to do it. The button is held down for the duration as well, so the second
@@ -356,35 +1391,98 @@ function dirtyBar({ root, snap, save, btn }) {
     const wasDisabled = btn.disabled;
     btn.disabled = true;
     saving = (async () => {
-      try { const ok = await save(quiet); if (ok) { base = snap(); paint(); } return ok; }
-      finally { saving = null; if (!btn.isConnected) return; if (wasDisabled) btn.disabled = true; else paint(); }
+      try {
+        const ok = await save(quiet);
+        if (ok) {
+          base = snap();
+          paint();
+        }
+        return ok;
+      } finally {
+        saving = null;
+        if (!btn.isConnected) return;
+        if (wasDisabled) btn.disabled = true;
+        else paint();
+      }
     })();
     return saving;
   };
-  const g = { root, dirty, rebase: () => { base = snap(); paint(); }, save: guarded, paint, get saving() { return !!saving; } };
-  root.addEventListener('input', () => setTimeout(paint, 0)); root.addEventListener('change', () => setTimeout(paint, 0)); root.addEventListener('click', () => setTimeout(paint, 0));
-  K.guard = g; paint(); return g;
+  const g = {
+    root,
+    dirty,
+    rebase: () => {
+      base = snap();
+      paint();
+    },
+    save: guarded,
+    paint,
+    get saving() {
+      return !!saving;
+    },
+  };
+  root.addEventListener('input', () => setTimeout(paint, 0));
+  root.addEventListener('change', () => setTimeout(paint, 0));
+  root.addEventListener('click', () => setTimeout(paint, 0));
+  K.guard = g;
+  paint();
+  return g;
 }
 
 // Import and export, one menu for People, Projects and Locations.
-async function csvImport(kind, after) {
+async function csvImport(kind, after, given) {
   const word = kind === 'locations' ? 'locations' : 'projects';
-  const r = await api('csvPick', kind); if (!(await need(r))) return; if (!r.total) return toast(`That file has no ${word} in it.`);
-  if (!(await confirmBox(`Bring in ${r.total} ${word}?`, `${r.total - r.same} are new. ${r.same} already ${r.same === 1 ? 'exists' : 'exist'} and will be skipped.`, 'Import', 'Cancel'))) return;
-  const res = await api('csvApply', kind, r.rows); toast(`Added ${res.added}, skipped ${res.skipped}.`); after && after();
+  const r = await api('csvPick', kind, given);
+  if (!(await need(r))) return;
+  if (!r.total) return toast(`That file has no ${word} in it.`);
+  if (
+    !(await confirmBox(
+      `Bring in ${r.total} ${r.total === 1 ? word.slice(0, -1) : word}?`,
+      `${r.total - r.same} ${r.total - r.same === 1 ? 'is' : 'are'} new. ${r.same} already ${r.same === 1 ? 'exists' : 'exist'} and will be skipped.` +
+        (r.badDates ? ` ${plural(r.badDates, 'date')} could not be read and will be left out. Dates work as 2026-10-09 or 10/9/2026.` : ''),
+      'Import',
+      'Cancel'
+    ))
+  )
+    return;
+  const res = await api('csvApply', kind, r.rows);
+  if (!(await need(res))) return;
+  toast(`Added ${res.added}, skipped ${res.skipped}.`, 7000);
+  after && after();
 }
 async function exportAs(kind, fmt, ids) {
-  const word = { people: 'people', locations: 'locations', projects: 'projects' }[kind];
-  const r = await api('exportFile', kind, fmt, ids && ids.length ? ids : null); if (r && r.cancelled) return; if (await need(r)) { if (fmt === 'print') return; toast(`Saved ${r.count} ${word}.`, 4000); }
+  const word = { people: ['person', 'people'], locations: ['location', 'locations'], projects: ['project', 'projects'] }[kind];
+  const r = await api('exportFile', kind, fmt, ids && ids.length ? ids : null);
+  if (r && r.cancelled) return;
+  if (await need(r)) {
+    if (fmt === 'print') return;
+    toast(`Saved ${plural(r.count, word[0], word[1])}.`, 4000);
+  }
 }
 // ioButton(kind, after, getSelected). Shows one Import / Export button with a menu.
 function ioButton(kind, after, getSelected) {
-  return h('button', { class: 'ob2 sm', title: 'Bring a file in, or save your list to a file', onClick: (e) => {
-    const sel = (getSelected ? getSelected() : []); const items = [{ label: 'Import from a file...', run: () => (kind === 'people' ? importFlow(after) : csvImport(kind, after)) }];
-    const fm = [['csv', 'CSV (opens in Excel)'], ['xlsx', 'Excel sheet'], ['pdf', 'PDF']]; if (kind === 'people') fm.push(['vcard', 'Contact cards (one .vcf file)'], ['contacts', 'EF Komanda contacts file']); fm.push(['print', 'Print']);
-    if (sel.length) for (const [f, t] of fm) items.push({ label: `Export the ${sel.length} ticked as ${t}`, run: () => exportAs(kind, f, sel) });
-    for (const [f, t] of fm) items.push({ label: `Export all as ${t}`, run: () => exportAs(kind, f) });
-    menu(e.currentTarget, items); } }, 'Import / Export');
+  return h(
+    'button',
+    {
+      class: 'ob2 sm',
+      title: 'Bring a file in, or save your list to a file',
+      onClick: (e) => {
+        const sel = getSelected ? getSelected() : [];
+        const items = [{ label: 'Import from a file...', run: () => (kind === 'people' ? importFlow(after) : csvImport(kind, after)) }];
+        const fm = [
+          ['csv', 'CSV (opens in Excel)'],
+          ['xlsx', 'Excel sheet'],
+          ['pdf', 'PDF'],
+        ];
+        if (kind === 'people') fm.push(['vcard', 'Contact cards (one .vcf file)'], ['contacts', 'EF Komanda contacts file']);
+        fm.push(['print', 'Print']);
+        if (sel.length)
+          for (const [f, t] of fm) items.push({ label: `Export the ${sel.length} ticked as ${t}`, run: () => exportAs(kind, f, sel) });
+        for (const [f, t] of fm) items.push({ label: `Export all as ${t}`, run: () => exportAs(kind, f) });
+        menu(e.currentTarget, items);
+      },
+    },
+    'Import / Export'
+  );
 }
 
 // Active / Archived switch for a list page. Used by Projects and Locations.
@@ -395,20 +1493,69 @@ const copySvg = () => SV('<rect x="9" y="9" width="11" height="11" rx="2"/><path
 
 function clearBtn(isSet, onClear) {
   const b = h('button', { class: 'ob2 sm', title: 'Clear the search and put the filters back', onClick: onClear }, 'Clear filters');
-  b.sync = () => { b.style.display = isSet() ? '' : 'none'; };
+  b.sync = () => {
+    b.style.display = isSet() ? '' : 'none';
+  };
   b.sync();
   return b;
 }
 
 function archiveView({ word, listCall, archiveCall, countKey, lv, setAll }) {
-  let chip = 'active', n = 0; const chips = h('div', { class: 'chips' }); const banner = h('div', {});
-  async function load() { const all = await api(listCall, { archived: chip === 'archived' }); setAll(all); n = (await api('archiveCounts'))[countKey];
-    chips.replaceChildren(...[['active', 'Active'], ['archived', 'Archived' + (n ? ` (${n})` : '')]].map(([k, t]) => h('button', { class: 'c' + (k === chip ? ' on' : '') + (k === 'archived' && n ? ' hot' : ''), onClick: () => { chip = k; load(); } }, t)));
-    banner.replaceChildren(...(chip === 'archived' ? [h('div', { class: 'note' }, all.length ? `These ${word} are hidden. Press Restore to bring one back. Nothing here is lost.` : `Nothing is archived. When you archive one, it waits here until you restore it.`)] : []));
-    lv.setAction(chip === 'archived' ? { label: 'Restore', run: async (r) => { await api(archiveCall, r.id, false); toast(r.name + ' is back.'); load(); } } : null); }
-  load(); return { chips, banner, archived: () => chip === 'archived', reload: load };
+  let chip = 'active',
+    n = 0;
+  const chips = h('div', { class: 'chips' });
+  const banner = h('div', {});
+  async function load() {
+    const all = await api(listCall, { archived: chip === 'archived' });
+    setAll(all);
+    n = (await api('archiveCounts'))[countKey];
+    chips.replaceChildren(
+      ...[
+        ['active', 'Active'],
+        ['archived', 'Archived' + (n ? ` (${n})` : '')],
+      ].map(([k, t]) =>
+        h(
+          'button',
+          {
+            class: 'c' + (k === chip ? ' on' : '') + (k === 'archived' && n ? ' hot' : ''),
+            onClick: () => {
+              chip = k;
+              load();
+            },
+          },
+          t
+        )
+      )
+    );
+    banner.replaceChildren(
+      ...(chip === 'archived'
+        ? [
+            h(
+              'div',
+              { class: 'note' },
+              all.length
+                ? `These ${word} are hidden. Press Restore to bring one back. Nothing here is lost.`
+                : `Nothing is archived. When you archive one, it waits here until you restore it.`
+            ),
+          ]
+        : [])
+    );
+    lv.setAction(
+      chip === 'archived'
+        ? {
+            label: 'Restore',
+            run: async (r) => {
+              await api(archiveCall, r.id, false);
+              toast(r.name + ' is back.');
+              load();
+            },
+          }
+        : null
+    );
+  }
+  load();
+  return { chips, banner, archived: () => chip === 'archived', count: () => n, reload: load };
 }
-
 
 // Each page says what belongs in the top bar. go() clears it first, so a page that says
 // nothing simply shows nothing rather than the last page's numbers.
@@ -416,7 +1563,7 @@ function topStats(pairs) {
   const box = $('.tstats');
   if (!box) return;
   const kids = [];
-  for (const [n, label] of (pairs || [])) {
+  for (const [n, label] of pairs || []) {
     if (kids.length) kids.push(h('span', { class: 'tsep' }));
     kids.push(h('span', { class: 'tstat' }, h('b', {}, String(n)), label));
   }

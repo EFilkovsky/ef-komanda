@@ -28,6 +28,48 @@ Waiting on 1.7.1 clearing Microsoft Store certification.
   the password.
 - Fixed: a half-written setting left the Call Sheet screen blank for good.
 - Fixed: a failed safety copy made Undo disappear with nothing said.
+- **Deleting a project can be undone**, and so can an import and a rename
+  across a list. Deleting a project now takes its call sheets with it.
+- **A damaged book no longer stops Komanda from opening.** It is set aside
+  and you are offered a backup to open.
+- **Uninstalling removes the nightly backup task** and the start-up entry.
+- Fixed: on a call sheet, "Pick from People" offers your people again.
+- Fixed: clicking into a pay box and out again set the rate to $0, and a
+  rate typed quickly into the next box was cut short.
+- Fixed: Ctrl+Z after an Undo put the change back. Ctrl+Shift+Z does that.
+- Fixed: Home said "No backup yet" straight after a backup, and greeted
+  everyone as Eyal.
+- Fixed: "Open the call sheet" on Home could open a different project.
+- Fixed: an email could be sent without its call sheet attached if the PDF
+  could not be made. It now stops and says so.
+- Fixed: "Starred only" in Import / Export always found nobody.
+- Fixed: "Maria de la Cruz" became "Maria de LA Cruz", and a city such as
+  Montréal lost its accent as it was typed.
+- Fixed: "today" was taken from London time, so late in the evening Home
+  could show tomorrow's shoot as today's.
+- Fixed: a list imported from a file is brought in whole or not at all, and
+  dates typed as 10/9/2026 or kept as real Excel dates are read.
+- Fixed: buttons that look like links can be reached with Tab and pressed
+  with Enter, and a list row opens with Enter.
+- Safer: the saved email password is only ever sent to the email company it
+  was saved for, and always over an encrypted connection.
+- Safer: only Komanda's own window can ask it to do anything, and it only
+  opens files you picked.
+- The privacy page and About now list every lookup Komanda makes on the
+  internet. A map position that came from Google is kept for 29 days and
+  then looked up again, as Google's terms require.
+
+## 1.7.1
+
+The first version sent to the Microsoft Store.
+
+- **A Microsoft Store version.** The same app, packaged for the Store, which
+  keeps it up to date.
+- Restore and Undo swap the book safely, and the backup schedule says whether
+  it was really set.
+- Backups notice an edit that changes a row without changing how many rows
+  there are.
+- Saved files are named by one rule everywhere.
 
 ## 1.7.0
 

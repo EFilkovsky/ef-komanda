@@ -35,6 +35,7 @@ Eyal's decision: EF Call Sheet Studio, EF Wrangler and EF Komanda share ONE data
 ### 2.2 What is in it
 
 Shared part (all three apps read and write it):
+
 - People: permanent ID, one Name, one Phone, one Email, and a list of jobs (each job is a Department and Position pair). This is what the old shared contacts file held.
 - Productions: permanent ID, name, dates and which apps use it (section 3b).
 - Locations: name, address, notes and location contacts (section 3c).
@@ -42,6 +43,7 @@ Shared part (all three apps read and write it):
 - Unknown fields and tables are kept and left alone, so a newer app can add things without breaking an older one.
 
 Private part (only Komanda opens it):
+
 - Extra contact details, safety info, business info, credit info, photos, private notes and tags, rates, and credit drafts.
 - Linked to the shared part by each person's permanent ID.
 - Encrypted, never plain text. The key comes from the Komanda app password (section 2.7). Call Sheet Studio and Wrangler do not have the password or the key and never ask for it, and their code has no way to read the private part. Another Windows user, or someone who copies the file, cannot read it.
@@ -206,6 +208,7 @@ Fields are fixed for version 1 as listed here. Custom fields are not in version 
 ### 8.3 IMDb category order used by the draft
 
 Cast first (Cast and Self performers), then crew in this order: Directors, Writers, Producers, Composers, Cinematographers, Editors, Accessibility, Animation Department, Art Department, Art Directors, Assistant Director or Second Unit Directors, Camera and Electrical Department, Casting Department, Casting Directors, Choreography, Color Department, Costume Designers, Costume and Wardrobe Department, Craft Services, Dancers, Editorial Department, Health and Safety Department, Intimacy Coordination, Legal Department, Location Managers, Makeup Department, Music Department, Performance and Motion Capture, Production Department, Production Designers, Production Finance and Accounting, Production Managers, Property Department, Publicity, Puppetry, Script and Continuity Department, Set Decorators, Sound Department, Special Effects, Stunts, Thanks, Transportation Department, Visual Effects Department, Additional Crew.
+
 - Empty categories are left out.
 - IMDb may change this list. Keep it in one editable file inside the app, not in the code, and recheck it before each release.
 
@@ -235,6 +238,7 @@ Cast first (Cast and Self performers), then crew in this order: Directors, Write
 ## 10. Import, export and backup
 
 Same menu and words as the other two apps: Contacts > Import, Contacts > Export.
+
 - CSV: opens in Excel and Google Sheets. A person with two jobs exports as two rows.
 - vCard (.vcf): for phones and Outlook.
 - EF backup file (.efcontacts): for the shared basics, to send to another EF user. (The .komanda file below holds everything.)
@@ -418,29 +422,35 @@ Mockups 1 to 13 are approved unless marked open. The look matches EF Wrangler's 
 ### 18.5 Projects, Locations and contacts (mockups 14 to 19, approved 2026-11-29)
 
 Projects list (14):
+
 - Columns: Project, Type, Shooting days, People, Details link. Shooting days are a count of real days, not a range.
 - Search: "Search project, person, place or year". Filters: Type, Year, Used in (which app), Location. Question line: "Which projects did Maria Alvarez work on?". Button: "+ Add project".
 - Project types: Short film, Feature, Music video, Commercial, Documentary, Interview (decided 2026-11-29; the user can still type their own).
 
 Project page (15):
+
 - Header: type, shooting days, people count, app tags (Call Sheet Studio in green, "Wrangler: not used" in gray), Edit, "+ Add person".
 - Five tabs: People, Days and apps, Pay and costs (private), Credits, Places.
 - People tab: search, filters (Department, Cast, Crew), Columns, and columns Name, Job, Days, Phone, Details. A person with two jobs shows twice (for example "22 people on 23 lines").
 
 Locations list (16):
+
 - Columns: Place, City and State, Contact, Last used. Search covers place, address, city, ZIP or contact. Filters: City, Project, Type, Tags. Question line: "Which places did we use for Night Train?". Button: "+ Add place".
 - Note on screen: "A place contact is not a cast or crew person."
 
 Location page (17):
+
 - Name, address, tags, Edit, "Open map" (opens in a new tab).
 - Contact cards, each with a label, phone, note, a Details link, and a small gray trash icon that removes the person from this place only. "+ Add another contact" has no limit.
 - Notes box. "Used on" list with days per project. The place is shared, not private, and the page carries a "Shared with your other apps" label (decided 2026-11-29).
 
 Add a location contact window (18):
+
 - Step 1: "Is this person already in your book?" Search, then "Use this person" or "None of these. Make a new person named ...".
 - Step 2: pick a label (Owner, Manager, Neighbor, Security, Permit office, or Type my own) and an optional short note. Buttons: Cancel, "Add contact".
 
 People list with roles (19):
+
 - Roles column with red-outlined Crew and Cast labels and green-outlined "Location contact: <label>" labels. A person with two roles shows both labels and is listed once (Joe Pruitt).
 - A "Location contacts" filter chip. It lists ONLY people tied to at least one place. A person is a location contact only while tied to a place. Removing them from every place removes the label but keeps the person and any cast or crew roles.
 - Place column: turns on automatically with the Location contacts filter and can be turned on any time in Columns. Shows the place name, or a dash for people with no place. Search includes place names ("Search name, job, project, place, city, state or ZIP"). A contact at two places shows both places in the Place column (decided 2026-11-29).
@@ -448,6 +458,7 @@ People list with roles (19):
 ### 18.6 Credits, other-app windows, Backups, Settings and About (mockups 20 to 28, approved 2026-11-29)
 
 Credits review (20 and 21). Opens from a project. Two tabs: IMDb-style list and End-credits roll. Header text: "Review first. Nothing is sent anywhere. You send it yourself." Buttons: Copy text and Save as file. A count line shows people, how many are left out, and how many to check.
+
 - IMDb-style list: groups in IMDb order (Cast, Directors, Camera and electrical department, Additional crew, and so on). Only cast has drag handles. Crew groups are in ABC order and the screen says so. Job titles are written the IMDb way (lowercase, words spelled out). Each line has a tick box and a Change link. A person with two roles has two lines. A red "Check this" tag marks a job Komanda could not place in a group. "+ Add a credit by hand". Unticked lines stay in the list, dimmed, and are left out of the output.
 - End-credits roll: a list of cards (Title card, Cast, Directed by, department cards, Also in the cast, Special thanks, Place thanks), each with a drag handle, tick box and Edit. The user can order cards freely, because IMDb rules do not apply. "Also in the cast" (no character name) is a card that can be left out. "+ Add a card". A preview shows the selected card on black. Shape options with icons: 16:9 Wide, 9:16 Tall, 1:1 Square, 4:5. The text re-lays itself for each shape. A "Safe area on" line keeps names inside the edges. Style choices: Cards, Scrolling, Names with roles. The card list scrolls when there are many cards.
 
@@ -474,6 +485,7 @@ Remove this role (29). A confirm window that names the role. It says the person 
 Days and apps (30). Real dated days, each with a source tag ("Call Sheet" or "By hand") and a small gray trash icon. "+ Add a day". Days do not need to be in a row. A Call Sheet Studio card with "Open this project" and a Wrangler card with "Link a Wrangler project".
 
 Pay and costs (31). Private. It shows only when private info is unlocked and is never sent to other apps.
+
 - Header: Total cost with a split, People and Locations (example: $41,000, People $36,700, Locations $4,300), and a red "Private" label.
 - A tree in one card with the columns Name, Count, % of total cost and Cost. Click a line to open it, down to the person who gets paid.
 - Departments (Production, Camera, Grip and electric, Sound, Cast, Art) each show a percent bar with the percent number. The bar only appears on department rows.

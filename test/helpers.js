@@ -9,12 +9,30 @@ const noop = async () => null;
 
 function stubUi(onSave) {
   return {
-    pickFile: noop, pickFolder: noop,
-    saveFile: async (o) => { if (onSave) onSave(o.defaultPath); return null; },
-    pdf: async () => {}, printHtml: async () => {},
-    openUrl() {}, openMail() {}, showItem() {}, suggest: noop, quit() {}, relaunch() {}, recent() {},
-    zoomGet: () => 1, zoomSet() {}, fullscreen() {}, loginGet: () => ({}), loginSet() {},
-    updateInfo: () => ({}), updateNow() {}, openApp() {}, documentsDir: () => null,
+    pickFile: noop,
+    pickFolder: noop,
+    saveFile: async (o) => {
+      if (onSave) onSave(o.defaultPath);
+      return null;
+    },
+    pdf: async () => {},
+    printHtml: async () => {},
+    openUrl() {},
+    openMail() {},
+    showItem() {},
+    suggest: noop,
+    quit() {},
+    relaunch() {},
+    recent() {},
+    zoomGet: () => 1,
+    zoomSet() {},
+    fullscreen() {},
+    loginGet: () => ({}),
+    loginSet() {},
+    updateInfo: () => ({}),
+    updateNow() {},
+    openApp() {},
+    documentsDir: () => null,
   };
 }
 
@@ -27,11 +45,17 @@ function freshBook(onSave) {
   const core = require('../src/core');
   const { build } = require('../src/api');
   core.init(dir, { exePath: 'test', safe: null, documentsDir: () => null });
+  const ui = stubUi(onSave);
   return {
-    dir, core,
-    api: build(stubUi(onSave)),
-    D: require('../src/data'), B: require('../src/backup'),
-    BK: require('../src/book'), IO: require('../src/io'), DB: require('../src/db'),
+    dir,
+    core,
+    ui,
+    api: build(ui),
+    D: require('../src/data'),
+    B: require('../src/backup'),
+    BK: require('../src/book'),
+    IO: require('../src/io'),
+    DB: require('../src/db'),
   };
 }
 
@@ -65,8 +89,12 @@ async function book() {
   await t.api.setupPassword(PW);
   return t.api;
 }
-const iso = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const iso = (n) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const komandaFiles = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.komanda'));
 
-module.exports = { PW, freshBook, seeded, withBackupDir, komandaFiles, book, iso };
+module.exports = { PW, stubUi, freshBook, seeded, withBackupDir, komandaFiles, book, iso };

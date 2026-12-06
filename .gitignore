@@ -2,6 +2,18 @@
 node_modules
 dist
 dist-signed
+release/
+store/
+build/appx/
+
+# a real book, a backup or an export: other people's details, never for the repository
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.komanda
+*.efcontacts
 
 # logs and crash files
 *.log

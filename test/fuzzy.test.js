@@ -41,8 +41,8 @@ test('two letters swapped, which is the commonest typo of all', () => {
 test('a longer word is allowed two mistakes, a shorter one only the one', () => {
   assert.strictEqual(names(F.search(book, 'quartermane')), 'quartermaine');
   assert.strictEqual(names(F.search(book, 'quartermayne')), 'quartermaine');
-  assert.strictEqual(F.search(book, 'smiht').rows.length, 1);     // 5 letters, one swap
-  assert.strictEqual(F.search(book, 'sixth').rows.length, 0);     // two off from smith: too far
+  assert.strictEqual(F.search(book, 'smiht').rows.length, 1); // 5 letters, one swap
+  assert.strictEqual(F.search(book, 'sixth').rows.length, 0); // two off from smith: too far
 });
 
 test('very short words are never guessed at, or everyone matches everyone', () => {

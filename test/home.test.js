@@ -20,7 +20,10 @@ test('home shows the next shoot day ahead and never one gone by', async () => {
   assert.equal(H.next.inDays, 4);
   assert.equal(H.next.dayNo, 3, 'numbered within the whole shoot, past days included');
   assert.equal(H.next.dayCount, 4);
-  assert.ok(H.coming.every((c) => c.date >= H.today), 'no day already gone by is listed as coming up');
+  assert.ok(
+    H.coming.every((c) => c.date >= H.today),
+    'no day already gone by is listed as coming up'
+  );
 });
 
 test('an archived project is not what home points you at', async () => {
@@ -40,9 +43,17 @@ test('needs you counts people on the next sheet with no call time, and says it i
   const pid = (await api.projectSave({ name: 'Night Train' })).id;
   await api.dayAdd(pid, iso(2));
   await api.csSave(pid, iso(2), {
-    times: { crew_call: '07:00' }, auto: {}, locations: [{ name: 'The Barn' }],
-    crew: [{ name: 'Ava Stone', call: '07:00' }, { name: 'Marcus Webb', call: '' }],
-    cast: [{ name: 'Nadia Brooks', call: '  ' }], scenes: [], notes: '', safety: '',
+    times: { crew_call: '07:00' },
+    auto: {},
+    locations: [{ name: 'The Barn' }],
+    crew: [
+      { name: 'Ava Stone', call: '07:00' },
+      { name: 'Marcus Webb', call: '' },
+    ],
+    cast: [{ name: 'Nadia Brooks', call: '  ' }],
+    scenes: [],
+    notes: '',
+    safety: '',
   });
   const H = await api.home();
   assert.equal(H.next.noTime, 2, 'blank and whitespace-only both count as no call time');
@@ -54,7 +65,16 @@ test('needs you counts people on the next sheet with no call time, and says it i
   const api2 = await book();
   const p2 = (await api2.projectSave({ name: 'Solo' })).id;
   await api2.dayAdd(p2, iso(2));
-  await api2.csSave(p2, iso(2), { times: {}, auto: {}, locations: [], crew: [{ name: 'Ava Stone', call: '' }], cast: [], scenes: [], notes: '', safety: '' });
+  await api2.csSave(p2, iso(2), {
+    times: {},
+    auto: {},
+    locations: [],
+    crew: [{ name: 'Ava Stone', call: '' }],
+    cast: [],
+    scenes: [],
+    notes: '',
+    safety: '',
+  });
   const only = (await api2.home()).needs.find((x) => x.id === 'notime');
   assert.match(only.text, /person on Solo has no call time/, 'one person reads as one person');
 });

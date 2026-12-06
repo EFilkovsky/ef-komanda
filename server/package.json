@@ -5,11 +5,13 @@
   "description": "Holds the Google Maps key and answers EF Komanda's map requests, so the key is never inside the desktop app.",
   "main": "src/index.js",
   "type": "commonjs",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test test/limit.test.js test/cache.test.js test/proxy.test.js"
+    "test": "node --test test/limit.test.js test/cache.test.js test/proxy.test.js test/worker.test.js"
   },
   "dependencies": {}
 }
