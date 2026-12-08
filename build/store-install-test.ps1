@@ -90,6 +90,17 @@ Check (-not (Test-Path (Join-Path $private 'EF Tools'))) 'nothing of EF Tools we
 Say ""
 
 Say "2. Everything else the Store app writes in AppData stays private"
+# The unattended mode above writes nothing of its own to AppData, so start the app normally,
+# with its window, give it time to write its settings, then close it.
+$gui = Start-Process -FilePath $alias -PassThru
+Start-Sleep -Seconds 25
+Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($pkg.InstallLocation, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force
+Start-Sleep -Seconds 3
+Say "  Store app started with its window and was closed after 25 seconds"
+if (Test-Path $private) {
+  Say "  Written to the private copy ($private):"
+  Get-ChildItem $private -Directory | ForEach-Object { Say "    $($_.Name)" }
+}
 Check (Test-Path (Join-Path $private 'EF Komanda')) "Komanda's own settings folder is in the private copy ($private\EF Komanda)"
 Check (-not (Test-Path $own)) "and NOT in the real $own"
 Say ""
