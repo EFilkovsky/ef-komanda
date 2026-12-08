@@ -23,7 +23,7 @@ Eyal's decision: EF Call Sheet Studio, EF Wrangler and EF Komanda share ONE data
 
 ### 2.1 The file
 
-- One database file, `ef-tools.db`, in `%APPDATA%\EF Tools\`. SQLite-style, so all three apps can open it at the same time on one PC.
+- One database file, `ef-tools.db`, in `%USERPROFILE%\EF Tools\` (the user's own folder; `%APPDATA%\EF Tools\` up to 1.7.2, moved on first start of 1.7.3; a note, `location.json`, is kept in both places so older EF apps follow). Not in AppData, because Windows gives a Microsoft Store app a private copy of what it writes there. SQLite-style, so all three apps can open it at the same time on one PC.
 - Whichever EF app is installed first creates it. If only one app is installed, it uses the database alone. Installing another app later uses the same database. Nothing to set up, and no buttons.
 - Every app carries the same small shared data module built in, so all three read and write in the same way. There is no helper to install and nothing to run in the background. Decided by Eyal 2026-11-28.
 - The data folder belongs to no app. Uninstalling any EF app never deletes it. The uninstaller says "Your saved people and productions stay on this computer," and offers no delete option for the shared database.

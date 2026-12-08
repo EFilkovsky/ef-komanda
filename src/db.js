@@ -7,23 +7,31 @@ const LAYOUT = 1; // this build's layout number
 const NEEDS_AT_LEAST = 1; // oldest layout this build can safely open
 const APP_VERSION = require('../package.json').version;
 
-// Never the current folder: for an installed copy that can be the program folder.
-const defaultDir = () => path.join(process.env.APPDATA || path.join(process.env.HOME || require('os').homedir(), '.config'), 'EF Tools');
+// Where the shared book lives unless the user moved it: "EF Tools" in the user's own folder,
+// C:\Users\<name>\EF Tools. Not in AppData: the Microsoft Store copy of an app gets its own
+// private copy of anything it writes there, so the other EF apps would never see it. Not in
+// Documents: OneDrive often syncs Documents, and a book synced while it is being written can be
+// damaged. Never the current folder: for an installed copy that can be the program folder.
+const home = () => process.env.USERPROFILE || process.env.HOME || require('os').homedir();
+const defaultDir = () => path.join(home(), 'EF Tools');
+// Where it lived up to 1.7.2, %APPDATA%\EF Tools. Older EF apps still read their note there.
+const oldDir = () => path.join(process.env.APPDATA || path.join(home(), '.config'), 'EF Tools');
 // Every EF app reads this small file to learn where the shared book lives.
 const pointerFile = () => path.join(defaultDir(), 'location.json');
+const oldPointerFile = () => path.join(oldDir(), 'location.json');
 // No note at all is normal: it means the book is in the usual place. A note that cannot be
 // read is not the same thing, and must never be treated as one. Falling back quietly used to
 // send Komanda to the default folder and start a brand new empty book, while the real one sat
 // untouched wherever it had been moved to, which looks exactly like losing everything.
-function pointerRead() {
+function pointerRead(file = pointerFile()) {
   let raw;
   try {
-    raw = fs.readFileSync(pointerFile(), 'utf8');
+    raw = fs.readFileSync(file, 'utf8');
   } catch (e) {
     if (e.code === 'ENOENT') return '';
     const err = new Error(
       'Komanda cannot read the note that records where your book is kept (' +
-        pointerFile() +
+        file +
         '). Your book has not been touched. Delete that file to go back to the usual place, or restore it from a backup.'
     );
     err.code = 'POINTER_UNREADABLE';
@@ -42,7 +50,7 @@ function pointerRead() {
   if (!ok) {
     const err = new Error(
       'The note that records where your book is kept is damaged (' +
-        pointerFile() +
+        file +
         '). Your book has not been touched. Delete that file to go back to the usual place, or restore it from a backup.'
     );
     err.code = 'POINTER_UNREADABLE';
@@ -52,9 +60,9 @@ function pointerRead() {
 }
 // Written whole and then moved into place, so losing power halfway cannot leave the note
 // half finished, which is what produced the damaged file above.
-function pointerWrite(dir) {
-  fs.mkdirSync(defaultDir(), { recursive: true });
-  const tmp = pointerFile() + '.' + process.pid + '.part';
+function noteWrite(file, dir) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.' + process.pid + '.part';
   fs.writeFileSync(
     tmp,
     JSON.stringify(
@@ -63,21 +71,115 @@ function pointerWrite(dir) {
       2
     )
   );
-  fs.renameSync(tmp, pointerFile());
+  fs.renameSync(tmp, file);
 }
+function pointerWrite(dir) {
+  noteWrite(pointerFile(), dir);
+  // Older EF apps still read the note in the old place. Keep it pointing at the same book, so
+  // they never quietly open a different one. The Store copy cannot: Windows gives it a private
+  // copy of anything it writes in AppData, which no other app would see.
+  if (!process.windowsStore && fs.existsSync(oldDir())) noteWrite(oldPointerFile(), dir || defaultDir());
+}
+const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+const hasBook = (dir) => fs.existsSync(path.join(dir, 'ef-tools.db'));
 function dataDir(override) {
   if (override) return override;
+  moveFromOldPlace();
   const p = pointerRead();
-  if (p) {
-    if (!fs.existsSync(path.join(p, 'ef-tools.db'))) {
-      const e = new Error('Your book was not found at ' + p);
-      e.code = 'BOOK_MISSING';
-      e.path = p;
-      throw e;
-    }
-    return p;
-  }
+  if (p) return mustHave(p);
+  if (hasBook(defaultDir())) return defaultDir();
+  // Nothing in the new place yet. A book an older version had moved somewhere of the user's
+  // choosing stays exactly where it is.
+  const old = pointerRead(oldPointerFile());
+  if (old && !same(old, oldDir())) return mustHave(old);
   return defaultDir();
+}
+function mustHave(p) {
+  if (!hasBook(p)) {
+    const e = new Error('Your book was not found at ' + p);
+    e.code = 'BOOK_MISSING';
+    e.path = p;
+    throw e;
+  }
+  return p;
+}
+
+// Once, on the first start of 1.7.3 or later: a book still in the old place, %APPDATA%\EF Tools,
+// is copied to the new one. The copy is checked before it is used. The old file is never
+// deleted. The website copy then points the old note at the new place, so older EF apps follow,
+// and renames the old file so nothing opens it by mistake. The Store copy only reads the old
+// place: anything it wrote there would land in its private copy.
+const BUSY =
+  'Your book is still open in another EF app, so it cannot be moved to its new place yet. Close the other EF apps (including EF Komanda from eyalf.com) and start EF Komanda again.';
+function moveFromOldPlace() {
+  if (fs.existsSync(pointerFile()) || hasBook(defaultDir())) return null; // already done
+  const note = pointerRead(oldPointerFile());
+  if (note && !same(note, oldDir())) return null; // the book is somewhere of the user's choosing
+  const from = oldDir();
+  const old = path.join(from, 'ef-tools.db');
+  if (!fs.existsSync(old)) return null; // nothing to bring across
+  const busy = () => fs.existsSync(old + '-wal') || fs.existsSync(old + '-shm');
+  // A book open anywhere has these two files beside it. Closing the last connection removes
+  // them, so the website copy opens and closes it once to tidy up after a crash.
+  if (busy() && !process.windowsStore) {
+    try {
+      const t = new Database(old);
+      t.pragma('busy_timeout = 2000');
+      t.pragma('wal_checkpoint(TRUNCATE)');
+      t.close();
+    } catch {
+      /* reported as busy below */
+    }
+  }
+  if (busy()) {
+    const e = new Error(BUSY);
+    e.code = 'BOOK_BUSY';
+    throw e;
+  }
+  const to = defaultDir();
+  fs.mkdirSync(to, { recursive: true });
+  const dest = path.join(to, 'ef-tools.db');
+  const part = path.join(to, 'ef-tools.moving.db');
+  for (const x of ['', '-wal', '-shm']) fs.rmSync(part + x, { force: true });
+  fs.copyFileSync(old, part);
+  const copied = fs.statSync(part).size;
+  let t = null;
+  try {
+    t = new Database(part);
+    const ok = t.pragma('integrity_check', { simple: true });
+    t.prepare('SELECT COUNT(*) n FROM people').get();
+    t.close();
+    t = null;
+    // The old file is not opened here: in the Store copy that would leave journal files in its
+    // private AppData copy. A byte-for-byte copy of a closed book is checked by its size.
+    const a = fs.statSync(old).size;
+    const b = copied;
+    if (ok !== 'ok' || a !== b) throw new Error('the copy did not match');
+  } catch (e) {
+    if (t) t.close();
+    for (const x of ['', '-wal', '-shm']) fs.rmSync(part + x, { force: true });
+    const err = new Error(
+      'Komanda could not move your book to its new place (' + e.message + '). Your book has not been touched, at ' + old
+    );
+    err.code = 'BOOK_MOVE_FAILED';
+    throw err;
+  }
+  for (const x of ['-wal', '-shm']) fs.rmSync(part + x, { force: true });
+  // The saved sign-in and the safety copies go with it.
+  const rem = path.join(from, 'komanda-remember.bin');
+  if (fs.existsSync(rem)) fs.copyFileSync(rem, path.join(to, 'komanda-remember.bin'));
+  const safety = path.join(from, 'safety copies');
+  if (fs.existsSync(safety)) fs.cpSync(safety, path.join(to, 'safety copies'), { recursive: true, errorOnExist: false, force: false });
+  fs.renameSync(part, dest);
+  if (!process.windowsStore) {
+    noteWrite(oldPointerFile(), to);
+    try {
+      fs.renameSync(old, path.join(from, 'ef-tools.moved.db'));
+    } catch {
+      /* the note already sends every EF app to the new place */
+    }
+  }
+  return { from, to };
 }
 
 const SCHEMA = `
@@ -264,4 +366,19 @@ const getJSON = (db, k, d) => {
 };
 const setJSON = (db, k, v) => setMeta(db, k, JSON.stringify(v));
 
-module.exports = { open, bookRev, REV_TABLES, dataDir, defaultDir, pointerWrite, getMeta, setMeta, getJSON, setJSON, LAYOUT, APP_VERSION };
+module.exports = {
+  open,
+  bookRev,
+  REV_TABLES,
+  dataDir,
+  defaultDir,
+  oldDir,
+  moveFromOldPlace,
+  pointerWrite,
+  getMeta,
+  setMeta,
+  getJSON,
+  setJSON,
+  LAYOUT,
+  APP_VERSION,
+};

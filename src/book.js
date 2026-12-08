@@ -372,9 +372,9 @@ const syncName = (folder) => {
 };
 const NETWORK_NO =
   'That folder is on a network share. A book in use is not safe there. Keep the book on this computer and use backups to carry it to another one.';
-// The Microsoft Store copy shares exactly one AppData folder with other programs, %APPDATA%\EF Tools
-// (build/appx-manifest.js). Anywhere else under AppData, Windows quietly gives a Store app its own
-// private copy of the folder, so the other EF apps would never see a book kept there.
+// Windows gives the Microsoft Store copy its own private copy of anything it writes in AppData,
+// so the other EF apps would never see a book kept there. The usual place, C:\Users\<name>\EF
+// Tools, is outside AppData, and so is any folder the user is likely to pick.
 const STORE_PRIVATE_NO =
   'That folder is inside AppData, which the Microsoft Store version of Komanda keeps private. Pick a folder outside AppData, for example in Documents, so the other EF apps can find your book.';
 const under = (f, dir) => f === dir || f.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);

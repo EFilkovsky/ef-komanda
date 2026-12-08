@@ -1,5 +1,5 @@
 // The shared EF Tools book (ef-tools.db) used by several EF apps at once, each its own process.
-// These are the results quoted to Microsoft for the Store's unvirtualizedResources request, so
+// These are the results kept with the Microsoft Store submission, so
 // with SHAREDBOOK_REPORT=<file> they are also written to a file, and SHAREDBOOK_SCALE=<n>
 // multiplies the amount of work (the Store workflow runs it at 10x on Windows).
 const test = require('node:test');
@@ -170,7 +170,12 @@ test('Store copy: the book cannot be moved into a private part of AppData', () =
     assert.strictEqual(BK.storePrivate(path.join(process.env.APPDATA, 'Other')), true);
     assert.strictEqual(BK.storePrivate(path.join(process.env.LOCALAPPDATA, 'Thing')), true);
     assert.strictEqual(BK.storePrivate(path.join(home, 'AppData', 'LocalLow', 'X')), true);
-    assert.strictEqual(BK.storePrivate(path.join(process.env.APPDATA, 'EF Tools')), false, 'the shared folder itself is fine');
+    assert.strictEqual(
+      BK.storePrivate(path.join(process.env.APPDATA, 'EF Tools')),
+      true,
+      'the pre-1.7.3 place is private to the Store copy too'
+    );
+    assert.strictEqual(BK.storePrivate(path.join(home, 'EF Tools')), false, 'the usual place is fine');
     assert.strictEqual(BK.storePrivate(path.join(home, 'Documents', 'EF Book')), false);
     assert.strictEqual(BK.moveTo(path.join(process.env.APPDATA, 'Other')).ok, false);
     process.windowsStore = false;

@@ -1,7 +1,7 @@
 # Builds the Microsoft Store package (MSIX) for Partner Center.
 # Download it from the run's "Artifacts" section, then upload the .msixbundle in Partner Center.
 # The "store-evidence" artifact holds the test results and the manifest that go with the
-# unvirtualizedResources request in the submission notes.
+# Store submission notes.
 #
 # The package identity below matches EF Komanda in Partner Center (Store ID 9NBZSL43Q3M2).
 # To change it without editing this file, set these repository variables:
