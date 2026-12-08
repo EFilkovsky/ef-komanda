@@ -333,6 +333,7 @@ function redoDo() {
 // Move the book: copy, check the copy, then point every EF app at it. The old file stays.
 function moveTo(folder) {
   if (!folder) return { ok: false, error: 'No folder picked.' };
+  if (storePrivate(folder)) return { ok: false, error: STORE_PRIVATE_NO };
   if (path.resolve(folder) === path.resolve(state.dir)) return { ok: false, error: 'That is where the book already is.' };
   if (onNetwork(folder)) return { ok: false, error: NETWORK_NO };
   const dest = path.join(folder, 'ef-tools.db');
@@ -371,10 +372,26 @@ const syncName = (folder) => {
 };
 const NETWORK_NO =
   'That folder is on a network share. A book in use is not safe there. Keep the book on this computer and use backups to carry it to another one.';
+// The Microsoft Store copy shares exactly one AppData folder with other programs, %APPDATA%\EF Tools
+// (build/appx-manifest.js). Anywhere else under AppData, Windows quietly gives a Store app its own
+// private copy of the folder, so the other EF apps would never see a book kept there.
+const STORE_PRIVATE_NO =
+  'That folder is inside AppData, which the Microsoft Store version of Komanda keeps private. Pick a folder outside AppData, for example in Documents, so the other EF apps can find your book.';
+const under = (f, dir) => f === dir || f.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+function storePrivate(folder) {
+  if (!process.windowsStore) return false;
+  const norm = (p) => path.resolve(p).toLowerCase();
+  const f = norm(folder);
+  if (under(f, norm(D.defaultDir()))) return false;
+  const e = process.env;
+  const roots = [e.APPDATA, e.LOCALAPPDATA, e.USERPROFILE && path.join(e.USERPROFILE, 'AppData')].filter(Boolean).map(norm);
+  return roots.some((r) => under(f, r));
+}
 function useFolder(folder) {
   const file = folder && path.join(folder, 'ef-tools.db');
   if (!file || !fs.existsSync(file)) return { ok: false, error: 'There is no EF book in that folder.' };
   if (onNetwork(folder)) return { ok: false, error: NETWORK_NO };
+  if (storePrivate(folder)) return { ok: false, error: STORE_PRIVATE_NO };
   // Open it before pointing the app at it: a file that is not a book would stop Komanda starting.
   let t = null;
   try {
@@ -408,6 +425,7 @@ module.exports = {
   redoDo,
   moveTo,
   useFolder,
+  storePrivate,
   bump,
   isRead,
   isKept,
