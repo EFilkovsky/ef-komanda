@@ -4,10 +4,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-// db.js reads APPDATA when it loads, so each case gets its own folder and its own copy.
+// db.js reads APPDATA and USERPROFILE when it loads, so each case gets its own folder and its own copy.
 function freshDb() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ptr-'));
   process.env.APPDATA = root;
+  process.env.USERPROFILE = root;
   delete require.cache[require.resolve('../src/db')];
   const D = require('../src/db');
   const dir = path.join(root, 'EF Tools');

@@ -25,7 +25,7 @@ const headless = process.argv.includes('--backup');
 const SYS32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 const POWERSHELL = path.join(SYS32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const UA = 'EFKomanda/' + app.getVersion() + ' (+https://www.eyalf.com)';
-// The book lives under APPDATA. If Windows did not hand that over, ask Electron rather than guess.
+// APPDATA locates the pre-1.7.3 book (src/db.js). If Windows did not hand that over, ask Electron rather than guess.
 if (!process.env.APPDATA) {
   try {
     process.env.APPDATA = app.getPath('appData');

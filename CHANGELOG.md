@@ -5,12 +5,15 @@ What is new.
 
 ## 1.7.3 — unreleased
 
-- **Microsoft Store version: needs Windows 11.** The Store package now asks
-  Windows to share only one folder with the other EF apps, `%APPDATA%\EF Tools`,
-  where the shared book lives. Everything else the Store copy writes stays
-  private to it. Windows only offers that one-folder setting from Windows 11
-  on, so Windows 10 users install Komanda from eyalf.com instead. The website
-  installer is unchanged and still runs on Windows 10.
+- **The book has a new usual place: an "EF Tools" folder in your own Windows
+  user folder** (`C:\Users\<you>\EF Tools`). It used to be hidden in AppData.
+  The first time 1.7.3 starts, it copies your book there by itself, with your
+  saved sign-in and safety copies, checks the copy, and points the other EF
+  apps at it. The old file is kept, renamed, never deleted. A book you had
+  moved somewhere else stays where you put it. If the book is still open in
+  another EF app, Komanda asks you to close it first.
+- **Microsoft Store version runs on Windows 10 and 11.** With the book out of
+  AppData, the Store version needs no special access from Windows.
 
 ## 1.7.2 — unreleased
 

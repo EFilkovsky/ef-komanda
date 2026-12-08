@@ -1,14 +1,15 @@
 # Installs the Store package for real on the build machine and checks what Windows does with it.
-# Run by .github/workflows/store-msix.yml after the package is built. Never run on a real PC:
-# it trusts a throwaway test certificate and deletes %APPDATA%\EF Tools and %APPDATA%\ef-komanda.
+# Run by .github/workflows/store-msix.yml after the package is built. Never run on a real PC: it
+# trusts a throwaway test certificate and deletes %USERPROFILE%\EF Tools, %APPDATA%\EF Tools and
+# %APPDATA%\ef-komanda.
 #
-# What it proves (the results file is attached to the Partner Center resubmission):
-#   1. The installed Store app writes the shared book to the REAL %APPDATA%\EF Tools, where an
-#      ordinary (unpackaged) program can see it, and nothing of it goes to the private copy.
-#   2. Everything else the Store app writes under AppData (its own settings folder, %APPDATA%\ef-komanda)
-#      still goes to the private, virtualized copy: the exception covers one folder only.
-#   3. An outside program and the Store app read and write the same book file, both ways.
-#   4. The two writing at the same time leave the book whole, with nothing lost.
+# What it proves (the results file goes with the Partner Center submission):
+#   1. The package asks Windows for no special file access (no unvirtualizedResources).
+#   2. A book left in the old place (%APPDATA%\EF Tools, up to 1.7.2) is copied by the Store app
+#      to the new usual place, %USERPROFILE%\EF Tools, and the old place is left untouched.
+#   3. The Store app's own settings in AppData go to its private copy, as normal.
+#   4. An ordinary program and the Store app read and write the same book file, both ways,
+#      and at the same time, with nothing lost or damaged.
 #   5. Uninstalling the Store app leaves the shared book in place for the other apps.
 param(
   [Parameter(Mandatory)] [string] $Appx,
@@ -25,9 +26,10 @@ function Check([bool] $ok, [string] $what) {
   if ($ok) { Say "  PASS  $what" } else { Say "  FAIL  $what"; $script:failed++ }
 }
 
-$shared = Join-Path $env:APPDATA 'EF Tools'
+$shared = Join-Path $env:USERPROFILE 'EF Tools'
+$oldPlace = Join-Path $env:APPDATA 'EF Tools'
 $own = Join-Path $env:APPDATA 'ef-komanda' # Electron's settings folder (app name from package.json)
-foreach ($d in $shared, $own) { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
+foreach ($d in $shared, $oldPlace, $own) { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
 
 $os = Get-CimInstance Win32_OperatingSystem
 Say "EF Komanda Store package: installed-package test"
@@ -55,9 +57,13 @@ if (-not $pkg) { throw 'The package did not install.' }
 $private = Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalCache\Roaming"
 Say "Installed: $($pkg.PackageFullName)"
 $manifest = Get-Content -Raw (Join-Path $pkg.InstallLocation 'AppxManifest.xml')
-$virt = [regex]::Match($manifest, '<virtualization:FileSystemWriteVirtualization>[\s\S]*?</virtualization:FileSystemWriteVirtualization>').Value
-Say "Virtualization declaration in the installed manifest:"
-$virt -split "`n" | ForEach-Object { Say ('    ' + $_.TrimEnd()) }
+$caps = [regex]::Matches($manifest, 'Capability Name="([^"]+)"') | ForEach-Object { $_.Groups[1].Value }
+$minv = [regex]::Match($manifest, 'MinVersion="([^"]+)"').Groups[1].Value
+Say "Capabilities in the installed manifest: $($caps -join ', ')"
+Say "Minimum Windows version: $minv"
+Check (-not ($manifest -match 'unvirtualizedResources')) 'the package does not ask for unvirtualizedResources'
+Check (-not ($manifest -match 'Virtualization')) 'the package does not change file or registry virtualization'
+Check ($minv -eq '10.0.18362.0') 'the package installs on Windows 10 (1903) and later'
 Say ""
 
 $alias = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\ef-komanda.exe'
@@ -83,10 +89,21 @@ function Db([string] $js) {
   return $r
 }
 
-Say "1. The Store app makes the shared book in the real %APPDATA%\EF Tools"
+Say "1. A 1.7.2 user's book in the old place moves to the new usual place"
+# Made the way 1.7.2 made it, by an ordinary program, in %APPDATA%\EF Tools.
+$env:OLD_PLACE = $oldPlace
+$f = Join-Path (Get-Location) 'store-seed.tmp.js'
+Set-Content -Encoding utf8 $f 'const { db } = require("./src/db").open(process.env.OLD_PLACE); db.prepare("INSERT INTO people(id,name,first,last) VALUES(''old-place'',''Old Place Probe'',''Old'',''Probe'')").run(); db.close();'
+& $node $f
+Remove-Item $f
+$before = (Get-ChildItem $oldPlace | ForEach-Object { "$($_.Name)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }) -join ';'
 Run-Komanda 'first start'
-Check (Test-Path (Join-Path $shared 'ef-tools.db')) "ef-tools.db is at $shared, visible to an ordinary program"
-Check (-not (Test-Path (Join-Path $private 'EF Tools'))) 'nothing of EF Tools went to the private package copy'
+Check (Test-Path (Join-Path $shared 'ef-tools.db')) "the book is now at $shared, visible to an ordinary program"
+$moved = Db ('console.log(db.prepare("SELECT COUNT(*) n FROM people WHERE id=''old-place''").get().n);')
+Check ("$moved" -eq '1') "the old book's records came with it"
+$after = (Get-ChildItem $oldPlace | ForEach-Object { "$($_.Name)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }) -join ';'
+Check ($before -eq $after) "the old place ($oldPlace) was only read: nothing added, changed or renamed"
+Check (-not (Test-Path (Join-Path $private 'EF Tools'))) 'no book went to the private package copy'
 Say ""
 
 Say "2. Everything else the Store app writes in AppData stays private"

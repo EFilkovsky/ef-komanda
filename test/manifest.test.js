@@ -40,59 +40,50 @@ function sample() {
   return tpl.replace(/\$\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
 }
 
-test('Store manifest: only %APPDATA%\\EF Tools escapes virtualization, Windows 11 minimum', () => {
+test('Store manifest: no special file access, Windows 10 and 11', () => {
   const xml = M.patch(sample());
   assert.doesNotMatch(xml, /\$\{\w+\}/, 'every template field was filled');
-  const dirs = [...xml.matchAll(/<virtualization:ExcludedDirectory>([^<]*)</g)].map((m) => m[1]);
-  assert.deepStrictEqual(dirs, ['$(KnownFolder:RoamingAppData)\\EF Tools']);
-  assert.doesNotMatch(xml, /desktop6:/, 'no all-of-AppData or all-of-HKCU switch');
-  assert.doesNotMatch(xml, /RegistryWriteVirtualization|ExcludedKey/, 'the registry stays virtualized');
-  assert.strictEqual((xml.match(/Name="unvirtualizedResources"/g) || []).length, 1);
-  assert.match(xml, /xmlns:virtualization="http:\/\/schemas\.microsoft\.com\/appx\/manifest\/virtualization\/windows10"/);
-  assert.match(xml, /IgnorableNamespaces="[^"]*\bvirtualization\b/);
-  assert.match(xml, /<TargetDeviceFamily Name="Windows\.Desktop" MinVersion="10\.0\.22000\.0"/);
+  assert.doesNotMatch(xml, /unvirtualizedResources/);
+  assert.doesNotMatch(xml, /virtualization/i, 'no file or registry virtualization settings at all');
+  assert.deepStrictEqual(
+    [...xml.matchAll(/Capability Name="([^"]+)"/g)].map((m) => m[1]),
+    ['runFullTrust']
+  );
+  assert.match(xml, /<TargetDeviceFamily Name="Windows\.Desktop" MinVersion="10\.0\.18362\.0"/);
   assert.match(xml, /Alias="ef-komanda\.exe"/);
   assert.match(xml, /\.komanda<\/uap:FileType>/, 'the file association is kept');
-  // Inside <Properties>, where Windows looks for it.
-  const props = xml.slice(xml.indexOf('<Properties>'), xml.indexOf('</Properties>'));
-  assert.match(props, /<virtualization:FileSystemWriteVirtualization>/);
-  // Running it twice changes nothing.
-  assert.strictEqual(M.patch(xml), xml);
+  assert.strictEqual(M.patch(xml), xml, 'running it twice changes nothing');
 });
 
-test('Store manifest: package.json asks for Windows 11 too', () => {
-  assert.strictEqual(pkg.build.appx.minVersion, M.MIN_VERSION);
-});
-
-test('Store manifest: the check refuses anything wider', () => {
+test('Store manifest: the check refuses any special file access', () => {
   const good = M.patch(sample());
   const wider = [
+    good.replace('</Capabilities>', '<rescap:Capability Name="unvirtualizedResources"/></Capabilities>'),
     good.replace('</Properties>', '<desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization></Properties>'),
     good.replace(
-      '</virtualization:ExcludedDirectories>',
-      '<virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\\Other</virtualization:ExcludedDirectory></virtualization:ExcludedDirectories>'
-    ),
-    good.replace(
       '</Properties>',
-      '<virtualization:RegistryWriteVirtualization><virtualization:ExcludedKeys/></virtualization:RegistryWriteVirtualization></Properties>'
+      '<virtualization:FileSystemWriteVirtualization><virtualization:ExcludedDirectories><virtualization:ExcludedDirectory>$(KnownFolder:RoamingAppData)\\EF Tools</virtualization:ExcludedDirectory></virtualization:ExcludedDirectories></virtualization:FileSystemWriteVirtualization></Properties>'
     ),
-    good.replace('MinVersion="10.0.22000.0"', 'MinVersion="10.0.18362.0"'),
+    good.replace('</Capabilities>', '<rescap:Capability Name="broadFileSystemAccess"/></Capabilities>'),
   ];
   for (const xml of wider) assert.throws(() => M.check(xml), /appx-manifest:/);
 });
 
-test('Store manifest: the folder it names is the folder the book uses', () => {
-  const save = process.env.APPDATA;
-  process.env.APPDATA = path.join('C:', 'Users', 'someone', 'AppData', 'Roaming');
+test('the usual place for the book is outside AppData', () => {
+  const save = { APPDATA: process.env.APPDATA, USERPROFILE: process.env.USERPROFILE };
+  process.env.USERPROFILE = path.join('C:', 'Users', 'someone');
+  process.env.APPDATA = path.join(process.env.USERPROFILE, 'AppData', 'Roaming');
   try {
     delete require.cache[require.resolve('../src/db')];
     const db = require('../src/db');
-    const dir = db.defaultDir ? db.defaultDir() : path.join(process.env.APPDATA, 'EF Tools');
-    assert.strictEqual(path.basename(dir), 'EF Tools');
-    assert.strictEqual(path.dirname(dir), process.env.APPDATA);
+    assert.strictEqual(db.defaultDir(), path.join(process.env.USERPROFILE, 'EF Tools'));
+    assert.ok(!db.defaultDir().toLowerCase().includes('appdata'));
+    assert.strictEqual(db.oldDir(), path.join(process.env.APPDATA, 'EF Tools'));
   } finally {
-    if (save === undefined) delete process.env.APPDATA;
-    else process.env.APPDATA = save;
+    for (const k of Object.keys(save)) {
+      if (save[k] === undefined) delete process.env[k];
+      else process.env[k] = save[k];
+    }
     delete require.cache[require.resolve('../src/db')];
   }
 });

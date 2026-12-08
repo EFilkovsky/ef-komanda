@@ -41,6 +41,7 @@ function stubUi(onSave) {
 function freshBook(onSave) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'komanda-test-'));
   process.env.APPDATA = dir;
+  process.env.USERPROFILE = dir;
   for (const m of Object.keys(require.cache)) if (m.includes(`${path.sep}src${path.sep}`)) delete require.cache[m];
   const core = require('../src/core');
   const { build } = require('../src/api');

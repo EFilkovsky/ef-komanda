@@ -12,6 +12,7 @@ const PW = 'night train demo pass 2026';
 function freshBook() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'komanda-test-'));
   process.env.APPDATA = dir;
+  process.env.USERPROFILE = dir;
   for (const m of Object.keys(require.cache)) if (m.includes('/src/')) delete require.cache[m];
   const core = require('../src/core');
   const { build } = require('../src/api');
