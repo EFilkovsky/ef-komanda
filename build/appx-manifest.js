@@ -7,7 +7,7 @@
 //    files the Store app creates there would go to a private copy that the other EF apps, and the
 //    website (.exe) copy of Komanda, cannot see, and two apps writing one database through
 //    different journal files can damage it. Everything else in AppData stays virtualized,
-//    including Komanda's own settings folder (%APPDATA%\EF Komanda). The registry is untouched.
+//    including Komanda's own settings folder (%APPDATA%\ef-komanda). The registry is untouched.
 //    This uses the Windows 11 per-folder form (virtualization:ExcludedDirectories), which needs
 //    the restricted capability unvirtualizedResources. The old all-of-AppData switch
 //    (desktop6:FileSystemWriteVirtualization) is deliberately NOT used, so the package declares

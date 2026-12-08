@@ -1,11 +1,11 @@
 # Installs the Store package for real on the build machine and checks what Windows does with it.
 # Run by .github/workflows/store-msix.yml after the package is built. Never run on a real PC:
-# it trusts a throwaway test certificate and deletes %APPDATA%\EF Tools and %APPDATA%\EF Komanda.
+# it trusts a throwaway test certificate and deletes %APPDATA%\EF Tools and %APPDATA%\ef-komanda.
 #
 # What it proves (the results file is attached to the Partner Center resubmission):
 #   1. The installed Store app writes the shared book to the REAL %APPDATA%\EF Tools, where an
 #      ordinary (unpackaged) program can see it, and nothing of it goes to the private copy.
-#   2. Everything else the Store app writes under AppData (its own %APPDATA%\EF Komanda folder)
+#   2. Everything else the Store app writes under AppData (its own settings folder, %APPDATA%\ef-komanda)
 #      still goes to the private, virtualized copy: the exception covers one folder only.
 #   3. An outside program and the Store app read and write the same book file, both ways.
 #   4. The two writing at the same time leave the book whole, with nothing lost.
@@ -26,7 +26,7 @@ function Check([bool] $ok, [string] $what) {
 }
 
 $shared = Join-Path $env:APPDATA 'EF Tools'
-$own = Join-Path $env:APPDATA 'EF Komanda'
+$own = Join-Path $env:APPDATA 'ef-komanda' # Electron's settings folder (app name from package.json)
 foreach ($d in $shared, $own) { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
 
 $os = Get-CimInstance Win32_OperatingSystem
@@ -101,7 +101,7 @@ if (Test-Path $private) {
   Say "  Written to the private copy ($private):"
   Get-ChildItem $private -Directory | ForEach-Object { Say "    $($_.Name)" }
 }
-Check (Test-Path (Join-Path $private 'EF Komanda')) "Komanda's own settings folder is in the private copy ($private\EF Komanda)"
+Check (Test-Path (Join-Path $private 'ef-komanda')) "Komanda's own settings folder is in the private copy ($private\ef-komanda)"
 Check (-not (Test-Path $own)) "and NOT in the real $own"
 Say ""
 
