@@ -1,5 +1,7 @@
 # Builds the Microsoft Store package (MSIX) for Partner Center.
 # Download it from the run's "Artifacts" section, then upload the .msixbundle in Partner Center.
+# The "store-evidence" artifact holds the test results and the manifest that go with the
+# unvirtualizedResources request in the submission notes.
 #
 # The package identity below matches EF Komanda in Partner Center (Store ID 9NBZSL43Q3M2).
 # To change it without editing this file, set these repository variables:
@@ -26,6 +28,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      # Nothing goes to the Store from code whose tests fail.
+      - run: npm test
 
       - name: Make Store tile images from assets/icon.png
         run: powershell -NoProfile -File build\make-store-tiles.ps1
@@ -60,11 +64,35 @@ jobs:
       - name: Show the package manifest (for checking)
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force evidence | Out-Null
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $z = [IO.Compression.ZipFile]::OpenRead((Get-ChildItem dist\*x64*.appx | Select-Object -First 1).FullName)
           $e = $z.Entries | Where-Object FullName -eq 'AppxManifest.xml'
-          (New-Object IO.StreamReader($e.Open())).ReadToEnd()
+          $xml = (New-Object IO.StreamReader($e.Open())).ReadToEnd()
           $z.Dispose()
+          $xml
+          $xml | Set-Content -Encoding utf8 evidence\AppxManifest-x64.xml
+
+      # Several EF apps writing the shared book at once, at 10 times the normal test size.
+      - name: Shared book test on Windows (evidence)
+        shell: pwsh
+        env:
+          SHAREDBOOK_SCALE: '10'
+          SHAREDBOOK_REPORT: evidence/shared-book-concurrency.txt
+        run: node --test test/manifest.test.js test/sharedbook.test.js
+
+      # Installs the package on this machine and checks what Windows really does with it.
+      - name: Installed package test (evidence)
+        shell: pwsh
+        run: |
+          $appx = (Get-ChildItem dist\*x64*.appx | Select-Object -First 1).FullName
+          ./build/store-install-test.ps1 -Appx $appx -Publisher $env:ID_PUB -Out evidence\store-install-test.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: store-evidence
+          path: evidence/
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

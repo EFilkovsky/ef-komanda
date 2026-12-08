@@ -12,9 +12,10 @@ exactly what is sent.
 ## Getting it
 
 - **Microsoft Store** — the easiest way, and it keeps itself up to date.
+  Windows 11 or later.
 - **Direct download** — the `.exe` installer on the
   [releases page](https://github.com/EFilkovsky/ef-komanda/releases), for anyone
-  who would rather not use the Store.
+  who would rather not use the Store. Windows 10 or 11.
 
 ## Building it yourself
 

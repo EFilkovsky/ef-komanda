@@ -3,6 +3,15 @@
 Versions people can install. The same notes appear in the app under Help,
 What is new.
 
+## 1.7.3 — unreleased
+
+- **Microsoft Store version: needs Windows 11.** The Store package now asks
+  Windows to share only one folder with the other EF apps, `%APPDATA%\EF Tools`,
+  where the shared book lives. Everything else the Store copy writes stays
+  private to it. Windows only offers that one-folder setting from Windows 11
+  on, so Windows 10 users install Komanda from eyalf.com instead. The website
+  installer is unchanged and still runs on Windows 10.
+
 ## 1.7.2 — unreleased
 
 Waiting on 1.7.1 clearing Microsoft Store certification.
