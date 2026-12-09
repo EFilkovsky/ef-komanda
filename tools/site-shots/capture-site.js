@@ -52,7 +52,7 @@ const tiles = !!process.env.TILES;
   for (const [name, fn, theme] of S) {
     if (only.length && !only.some((o) => name.startsWith(o))) continue;
     if (theme) await a.setTheme(theme);
-    const s = await open(browser, t, { tiles });
+    const s = await open(browser, t, { tiles, w: +process.env.W || 1360, h: +process.env.H || 848 });
     try {
       await fn(s);
       await s.page.evaluate(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (/\/tmp\//.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/\/tmp\/\S*?backups/, 'D:\\EF Tools Backups'); });

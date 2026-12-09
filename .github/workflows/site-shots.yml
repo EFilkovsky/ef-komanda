@@ -27,10 +27,21 @@ jobs:
           GEO: '1'
           ONLY: w09,w10
           TZ: America/New_York
+      - name: Take the Store-size shots
+        run: node tools/site-shots/capture-site.js
+        env:
+          KOMANDA_REPO: ${{ github.workspace }}
+          OUT: ${{ github.workspace }}/tools/site-shots/store-out
+          TILES: '1'
+          GEO: '1'
+          ONLY: w09,w10
+          W: '1366'
+          H: '768'
+          TZ: America/New_York
       - name: Save them to the branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add tools/site-shots/out
+          git add tools/site-shots/out tools/site-shots/store-out
           git commit -m "Map screenshots [skip ci]"
           git push
