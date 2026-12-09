@@ -1,0 +1,36 @@
+# Takes the website's map screenshots on a GitHub runner, where the map tiles can load,
+# and saves them back to this branch. Only runs on the site/screens branch.
+name: Website map screenshots
+on:
+  push:
+    branches: [site/screens]
+    paths: ['tools/site-shots/**', '.github/workflows/site-shots.yml']
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Take the shots
+        run: node tools/site-shots/capture-site.js
+        env:
+          KOMANDA_REPO: ${{ github.workspace }}
+          OUT: ${{ github.workspace }}/tools/site-shots/out
+          TILES: '1'
+          GEO: '1'
+          ONLY: w09,w10
+          TZ: America/New_York
+      - name: Save them to the branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add tools/site-shots/out
+          git commit -m "Map screenshots [skip ci]"
+          git push
