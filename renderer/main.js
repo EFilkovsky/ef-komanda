@@ -15,6 +15,7 @@ const PAGES = {
   dupes: pageDupes,
   mkcs: pageMakeSheet,
   mkcr: pageMakeCredits,
+  medals: pageMedals,
 };
 const NAVS = [
   ['home', 'Home'],
@@ -23,6 +24,7 @@ const NAVS = [
   ['crew', 'Crew', 'sub'],
   ['places', 'Locations'],
   ['projects', 'Projects'],
+  ['medals', 'Medals'],
   ['settings', 'Settings'],
 ];
 let navToken = 0;
@@ -56,6 +58,7 @@ async function go(page, param) {
   if (tok !== navToken) return;
   host.replaceChildren(node);
   refreshNavCounts();
+  medalsAnnounce();
   document
     .querySelectorAll('.n')
     .forEach((n) =>
@@ -186,6 +189,12 @@ async function start() {
   await shell();
   await loadLists();
   applySide();
+  try {
+    K.medalsOn = (await api('medals')).on !== false;
+  } catch {
+    K.medalsOn = true;
+  }
+  applyMedalsNav();
   if (!K.page || ['person', 'project', 'place'].includes(K.page)) K.page = localStorage.getItem('last_page') || 'home';
   go(PAGES[K.page] ? K.page : 'people');
   afterStart();

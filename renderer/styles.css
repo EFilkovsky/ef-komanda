@@ -4137,3 +4137,242 @@ label {
 .dragout:active {
   cursor: grabbing;
 }
+/* 1.8: Medals and rank */
+.mbadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  color: var(--mute);
+}
+.mbadge.on {
+  border-color: var(--accent);
+  color: var(--txt);
+}
+.mtoasts {
+  position: fixed;
+  right: 22px;
+  bottom: 46px;
+  z-index: 71;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.mtoast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--panel);
+  border: 1px solid #5a2a21;
+  border-radius: 8px;
+  padding: 11px 16px;
+  color: var(--txt);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.mtoast small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.11em;
+  color: var(--red);
+  font-weight: 600;
+}
+.mtoast b {
+  font:
+    600 15px Fraunces,
+    Georgia,
+    serif;
+}
+.medalsp {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.medalsp .mhead {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.medalsp .mhead h2 {
+  margin: 0;
+}
+.medalsp .hcard,
+.hmedals {
+  min-width: 0;
+}
+.medalsp .hcard {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.medalsp .hcard .ch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  letter-spacing: 0.11em;
+  color: var(--mute);
+}
+.medalsp .hcard .ch .more {
+  margin-left: auto;
+  letter-spacing: 0;
+  font-size: 11.5px;
+  color: var(--soft);
+}
+.medalsp .mhero {
+  border-color: #5a2a21;
+  background: linear-gradient(180deg, rgba(200, 65, 43, 0.1), var(--glass));
+}
+.mrank {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.mrank b {
+  font:
+    600 34px Fraunces,
+    Georgia,
+    serif;
+}
+.mrank span {
+  color: var(--mute);
+  font-size: 13px;
+}
+.mbar {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+  flex: none;
+}
+.mbar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.mladder {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--mute);
+  text-align: center;
+}
+.mladder > div > div + div {
+  margin-top: 2px;
+}
+.mladder .on {
+  color: var(--red);
+  font-weight: 600;
+}
+.mgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+.mcard {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mcard.on {
+  border-color: #5a2a21;
+}
+.mcard .mtop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.mcard .mtag {
+  text-align: right;
+  font-size: 11px;
+  color: var(--mute);
+}
+.mcard .mtag > div:first-child {
+  font-size: 10px;
+  letter-spacing: 0.11em;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.mcard .mtag .got {
+  color: var(--red);
+}
+.mcard .mname {
+  font:
+    600 16px Fraunces,
+    Georgia,
+    serif;
+  color: var(--soft);
+}
+.mcard.on .mname {
+  color: var(--txt);
+}
+.home .hrow.b .hcard:nth-child(3) {
+  overflow: auto;
+}
+.home .hmedals .mch {
+  display: flex;
+  align-items: center;
+}
+.home .hmedals .mch .more {
+  margin-left: auto;
+  letter-spacing: 0;
+  font-size: 11.5px;
+  color: var(--red);
+  cursor: pointer;
+}
+.home .hmedals {
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.home .hmedals .hmrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0;
+}
+.home .hmedals .hmrow .hint {
+  margin: 0;
+  letter-spacing: 0;
+  font-size: 11.5px;
+}
+.home .hmedals .hmrow b {
+  font:
+    600 19px Fraunces,
+    Georgia,
+    serif;
+}
+.home .hmedals .micons {
+  display: flex;
+  gap: 6px;
+}
+.mshare {
+  display: block;
+  width: min(420px, 100%);
+  aspect-ratio: 1;
+  margin: 6px auto 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.mcap {
+  width: 100%;
+  resize: none;
+}

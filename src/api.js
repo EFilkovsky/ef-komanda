@@ -12,6 +12,7 @@ const CSV = require('./csvio');
 const A = require('./apps');
 const DB = require('./db');
 const BK = require('./book');
+const MD = require('./medals');
 const { safeName } = require('./names');
 const { state } = core;
 // Today, by the clock on this PC. toISOString() gives the date in UTC, which is tomorrow's
@@ -145,6 +146,7 @@ function build(ui) {
       if (ext === 'txt') fs.writeFileSync(file, kind === 'imdb' ? CR.imdbText(id) : CR.rollText(id));
       else if (ext === 'docx') fs.writeFileSync(file, CR.creditsDocx(id, kind));
       else await ui.pdf(CR.creditsHtml(id, kind), file);
+      if (ext !== 'txt') MD.noteSaved();
       return { ok: true, file };
     },
     creditsFlat: (id) => CR.flat(id),
@@ -203,6 +205,7 @@ function build(ui) {
     mailSend: async (o) => {
       for (const f of (o && o.files) || []) need(f);
       const r = await ML.sendSmtp(api, o);
+      if (r && r.ok) MD.noteSent(o && o.sheet, o);
       return r;
     },
     mailTest: async (smtp, me) => {
@@ -248,6 +251,8 @@ function build(ui) {
       const r = await ui.openMail(m.url);
       if (!r || r.ok === false)
         return { ok: false, noMailApp: true, saved, error: (r && r.error) || 'Windows could not open an email app.' };
+      // Handed to the person's own email app, ready to go: Komanda counts that as sent.
+      MD.noteSent(o && o.sheet, o);
       return { ok: true, trimmed: m.trimmed, saved, to: m.to, bcc: m.bcc };
     },
     // call sheets
@@ -255,7 +260,11 @@ function build(ui) {
     csSave: (pid, date, data) => CS.save(pid, date, data),
     csDays: (pid) => CS.days(pid),
     csHtml: (pid, date, data, o) => CS.html(pid, date, data, o),
-    csCopy: (pid, from, to) => CS.copy(pid, from, to),
+    csCopy: (pid, from, to) => {
+      const r = CS.copy(pid, from, to);
+      if (!(r && r.ok === false)) MD.noteCopied(pid, from);
+      return r;
+    },
     csLookup: async (pid, date, data) => {
       const r = await CS.lookup(pid, date, data);
       // Why the hospital did not come back goes in komanda.log, so that it can be found out.
@@ -272,6 +281,7 @@ function build(ui) {
       if (!file) return { ok: false, cancelled: true };
       if (ext === 'docx') fs.writeFileSync(file, CS.docx(pid, date, data, o));
       else await ui.pdf(CS.html(pid, date, data, { ...o, print: true }), file);
+      MD.noteSaved();
       return { ok: true, file };
     },
     // backups
@@ -478,7 +488,7 @@ function build(ui) {
       }
     },
     prefSet: (k, v) => {
-      if (k === 'recent') return { ok: false, error: 'Komanda keeps that list itself.' };
+      if (k === 'recent' || k === 'medals') return { ok: false, error: 'Komanda keeps that list itself.' };
       DB.setMeta(state.db, 'ui_' + String(k), JSON.stringify(v));
       return { ok: true };
     },
@@ -488,11 +498,16 @@ function build(ui) {
         return { ok: true, count: dates.length };
       }),
     // Shoot days taken off, one or several, as one change: one Ctrl+Z brings them all back.
-    daysRemoveMany: (ids) =>
-      D.tx(() => {
+    daysRemoveMany: (ids) => {
+      // Which days these were, for Rain Day: read before they go.
+      const gone = (ids || []).map((id) => D.one('SELECT production_id AS pid, date FROM prod_days WHERE id=?', id)).filter(Boolean);
+      const r = D.tx(() => {
         for (const id of ids) D.dayRemove(id);
         return { ok: true, count: ids.length };
-      }),
+      });
+      MD.noteDaysRemoved(gone);
+      return r;
+    },
     projectIcs: async (id) => {
       const P = D.projectGet(id);
       if (!P.dayRows.length) return { ok: false, error: 'Add shoot days first.' };
@@ -579,6 +594,13 @@ function build(ui) {
     otherApps: () => A.detect(),
     home: () => HOME.home(),
     navCounts: () => HOME.navCounts(),
+    // medals (1.8)
+    medals: () => MD.summary(),
+    medalsCheck: () => {
+      MD.noteOpened();
+      return MD.check();
+    },
+    medalsSetOn: (on) => MD.setOn(!!on),
     openApp: (id) => {
       const a = A.detect().find((x) => x.id === id && x.found);
       return a ? ui.openApp(a.path) : { ok: false, error: 'That app is not on this PC.' };

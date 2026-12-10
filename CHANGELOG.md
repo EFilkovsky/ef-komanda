@@ -3,6 +3,20 @@
 Versions people can install. The same notes appear in the app under Help,
 What is new.
 
+## 1.8.0 — unreleased
+
+- **Medals and rank, just for fun.** Every call sheet you send, person you add
+  and location you map earns feet of film. Climb ten ranks from PA to Producer,
+  each one a real length of 35mm film, and earn 20 medals with film set names
+  like Rolling!, The Martini Shot and Turnaround Violation. See your rank on
+  Home and everything on the new Medals page.
+- **Share my card.** A square picture made to look like a clapperboard, with
+  your rank, feet of film, newest medal and a few counts, ready to post. It
+  never shows names, phone numbers or places from your book. Save it, copy it,
+  or copy a ready-made caption.
+- **Not your thing? Turn it off** in Settings, Look, Medals and rank. Komanda
+  keeps counting quietly, so nothing is lost if you turn it back on.
+
 ## 1.7.3 — unreleased
 
 - **The book has a new usual place: an "EF Tools" folder in your own Windows

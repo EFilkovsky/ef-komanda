@@ -806,6 +806,7 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
       html,
       files: a.files,
       fromName: sigName(P),
+      sheet: { pid: proj.id, date }, // for medals: which call sheet went out
     };
     if (S.how === 'direct') {
       msg.textContent = 'Sending...';

@@ -1,5 +1,6 @@
 // Desktop habits and little helpers: side bar, shortcuts, command palette, drag in, updates, what is new, report a problem.
 const VERSION_NOTES = [
+  'New in 1.8.0: medals and rank, just for fun. Earn medals and climb from PA to Producer as you work, see them on Home and the new Medals page, and share a card on social media. Turn them off in Settings, Look.',
   'New in 1.7.2: Redo. Press Ctrl+Shift+Z, or the Redo button on the message after an undo, to put a change back.',
   'New in 1.7.2: every password box has an eye, so you can check a long password before pressing Enter.',
   'New in 1.7.2: drag a finished file straight out of Komanda onto your desktop or into an email. Settings, This computer, Recent files.',

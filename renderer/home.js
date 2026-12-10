@@ -6,6 +6,7 @@ async function pageHome() {
   // The backup line and the greeting are not part of status(); ask the two places that know.
   const bo = (await api('backupOverview')) || {};
   const me = (await api('profileGet')) || {};
+  const medalsNow = await api('medals').catch(() => null);
   const bplaces = bo.places || [];
   const backup = {
     ok: bplaces.length > 0 && !!bo.lastAny && !bplaces.some((p) => p.color === 'red'),
@@ -228,7 +229,8 @@ async function pageHome() {
       { class: 'sub2' },
       h('div', { class: 'hint' }, 'THIS MONTH'),
       h('div', { class: 'srow' }, stat(H.month.days, 'shoot day', 'shoot days'), stat(H.month.added, 'person added', 'people added'))
-    )
+    ),
+    homeMedals(medalsNow)
   );
 
   const needs = H.needs.reduce((a, x) => a + x.n, 0);

@@ -510,6 +510,24 @@ async function pageSettings(tab0) {
       ),
       sec('Look', 'Pick the colors for the app.', look),
       sec(
+        'Medals and rank',
+        'Just for fun. Earn medals and climb from PA to Producer as you use Komanda. Off hides them everywhere; Komanda keeps counting quietly, so nothing is lost.',
+        h(
+          'label',
+          { class: 'cb' },
+          h('input', {
+            type: 'checkbox',
+            checked: K.medalsOn !== false ? true : null,
+            onChange: async (e) => {
+              await api('medalsSetOn', e.target.checked);
+              K.medalsOn = e.target.checked;
+              applyMedalsNav();
+            },
+          }),
+          'Show medals and rank'
+        )
+      ),
+      sec(
         'Time',
         'How times look on call sheets. It changes right away.',
         seg(
