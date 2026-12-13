@@ -61,7 +61,13 @@
         }
       ],
       "icon": "assets/icon.ico",
-      "artifactName": "EF-Komanda-Setup-${version}.exe"
+      "artifactName": "EF-Komanda-Setup-${version}.exe",
+      "signtoolOptions": {
+        "sign": "build/sign-hook.js",
+        "signingHashAlgorithms": [
+          "sha256"
+        ]
+      }
     },
     "nsis": {
       "oneClick": false,

@@ -1,0 +1,6 @@
+{
+  "endpoint": "https://eus.codesigning.azure.net/",
+  "account": "eftools-signing",
+  "profile": "eftools-public",
+  "timestampUrl": "http://timestamp.acs.microsoft.com"
+}

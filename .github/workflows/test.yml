@@ -51,6 +51,8 @@ jobs:
       - run: npm ci
       - name: Package the app into a folder
         run: npx electron-builder --win --x64 --dir --publish never
+        env:
+          EF_SIGN: '0' # a test package, never published; signing needs Eyal's PC
       - name: Start the packaged app
         run: npm run test:app
         env:

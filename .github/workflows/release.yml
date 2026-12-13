@@ -19,7 +19,13 @@ jobs:
       - run: npm ci
       # Nothing is built, signed or published from code whose tests fail.
       - run: npm test
+      # Signing needs Eyal's PC (build/sign-hook.js). A test build from the Actions page is made
+      # unsigned and is only for testing. A tag build tries to sign, cannot here, and stops before
+      # anything is published, so no unsigned release can go out. Releases are built and signed on
+      # Eyal's PC and uploaded from there.
       - run: npx electron-builder --win --publish never
+        env:
+          EF_SIGN: ${{ startsWith(github.ref, 'refs/tags/') && '1' || '0' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         id: upload
         with:
