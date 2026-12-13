@@ -747,12 +747,7 @@ async function pageSettings(tab0) {
             'div',
             { class: 'pl' },
             h('span', { class: 'dot ' + (a.found ? '' : 'amber') }),
-            h(
-              'div',
-              { class: 't' },
-              h('b', {}, a.name),
-              h('span', { class: 'p' }, a.note ? a.note : a.found ? 'Found on this PC' : 'Not found on this PC')
-            ),
+            h('div', { class: 't' }, h('b', {}, a.name), h('span', { class: 'p' }, a.found ? 'Found on this PC' : 'Not found on this PC')),
             a.found ? h('a', { onClick: () => api('openApp', a.id) }, 'Open') : h('a', { onClick: () => api('openUrl', a.page) }, 'Get it')
           )
         )

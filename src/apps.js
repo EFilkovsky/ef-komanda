@@ -2,20 +2,31 @@
 const fs = require('fs');
 const path = require('path');
 // EF Call Sheet Studio is retired - its work lives inside Komanda now - so it is not listed.
+// released: shown whether installed or not. Not released: shown only when found on this PC, and
+// otherwise left out completely, so an app that is not out yet is never named.
 const APPS = [
   {
     id: 'imagetool',
     name: 'EF Image Tool',
+    released: true,
     folders: ['EF Image Tool', 'EF ImageTool'],
     exes: ['EF Image Tool.exe', 'EF ImageTool.exe'],
     page: 'https://www.eyalf.com',
   },
   {
-    id: 'wrangler',
-    name: 'EF Wrangler',
-    note: 'In development',
-    folders: ['EF Wrangler', 'EF Data Wrangle'],
-    exes: ['EF Wrangler.exe', 'EF Data Wrangle.exe'],
+    id: 'dubldit',
+    name: 'EF Dubldit',
+    released: false,
+    folders: ['EF Dubldit'],
+    exes: ['EF Dubldit.exe'],
+    page: 'https://www.eyalf.com',
+  },
+  {
+    id: 'opys',
+    name: 'EF Opys',
+    released: false,
+    folders: ['EF Opys'],
+    exes: ['EF Opys.exe'],
     page: 'https://www.eyalf.com',
   },
 ];
@@ -39,7 +50,7 @@ function detect() {
         }
         if (found) break;
       }
-    return { id: a.id, name: a.name, note: a.note || '', found: !!found, path: found, page: a.page };
-  });
+    return { id: a.id, name: a.name, found: !!found, path: found, page: a.page, released: a.released };
+  }).filter((a) => a.released || a.found);
 }
 module.exports = { detect };
