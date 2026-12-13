@@ -3,7 +3,21 @@
 Versions people can install. The same notes appear in the app under Help,
 What is new.
 
-## 1.7.3 — unreleased
+## 1.7.4 — unreleased
+
+- **Uninstalling no longer deletes other EF apps' files.** Answering No to
+  "Keep your EF Komanda book?" now removes only the files Komanda made: the
+  book, its safety copies, the saved sign-in and the note saying where the book
+  is, plus Komanda's own settings. The shared EF Tools folder goes only when
+  nothing else is left in it. A book moved to a folder of your own is not
+  touched, as before.
+- **Boxes that delete something, or cannot be undone, start on Cancel.** Enter
+  and Esc cancel. A click on the button still does it.
+- **The list of your other EF apps** shows an app that is not out yet only when
+  it is installed on this PC.
+- Some lines in About and on the Donate page were taken out.
+
+## 1.7.3 — December 8, 2026
 
 - **The book has a new usual place: an "EF Tools" folder in your own Windows
   user folder** (`C:\Users\<you>\EF Tools`). It used to be hidden in AppData.

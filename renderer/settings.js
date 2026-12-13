@@ -140,7 +140,7 @@ async function pageSettings(tab0) {
     const msg = used.length
       ? `${plural(used.length, 'one', 'of them')} still in use. Deleting takes the word off everything carrying it.`
       : 'These are only suggestions, so nothing else changes.';
-    if (!(await confirmBox(`Delete ${plural(xs.length, 'entry', 'entries')}?`, msg, 'Delete'))) return;
+    if (!(await confirmBox(`Delete ${plural(xs.length, 'entry', 'entries')}?`, msg, 'Delete', 'Cancel', { danger: true }))) return;
     for (const x of xs) {
       if (cnt[x]) await api('listRetag', k, x, '');
       else await api('listRemove', k, x);
@@ -355,7 +355,8 @@ async function pageSettings(tab0) {
             'Reset all settings?',
             'This puts the look, saving choices and table column layouts back the way they were at the start. Your people, projects, locations, password, backups and My lists stay as they are.',
             'Reset settings',
-            'Cancel'
+            'Cancel',
+            { danger: true }
           ))
         )
           return;
@@ -1021,7 +1022,7 @@ async function pageSettings(tab0) {
           h(
             'p',
             { class: 'sub' },
-            'A free crew, cast and locations book for people who make films. Everything lives on your own computer. There is no server, no account and no subscription, and there never will be.'
+            'A free crew, cast and locations book for people who make films. Everything lives on your own computer. There is no account and no subscription.'
           ),
           h(
             'div',
@@ -1103,11 +1104,6 @@ async function pageSettings(tab0) {
             { class: 'sub' },
             'EF Komanda is the middle of a set of tools, not the whole of it. The crew book is the part everything else leans on.'
           ),
-          grp('In the works', [
-            'EF Wrangler, for DITs on set: offloads with checksums that prove the copy matches the card, and reports you can hand to production. In development.',
-            'EF Image Tool converts and resizes whole folders of photos on your PC, offline.',
-            'A pro option later on, with a phone app and a web page that stay in step with the desktop, for people who want their book on set in their pocket. The free desktop app stays free and stays working with no internet.',
-          ]),
           h('p', { class: 'hint' }, 'Suggestions are welcome and get read. Report a problem is above, or write from eyalf.com.')
         ),
       ];
