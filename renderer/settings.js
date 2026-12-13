@@ -665,7 +665,7 @@ async function pageSettings(tab0) {
                 if (
                   !(await confirmBox(
                     'Move your book?',
-                    'Komanda copies your book into the folder you pick. It checks the copy. Then it restarts and uses the copy. The old file stays put until you delete it. EF Wrangler looks in the old place, so it may ask you to find the book.',
+                    'Komanda copies your book into the folder you pick. It checks the copy. Then it restarts and uses the copy. The old file stays put until you delete it.',
                     'Pick a folder',
                     'Cancel'
                   ))
@@ -1089,17 +1089,6 @@ async function pageSettings(tab0) {
             'A safety copy is taken before anything destructive, and Undo puts the book back as it was.',
             'The book can be moved to another folder - a NAS, a synced drive - and the other EF tools follow it.',
           ])
-        ),
-
-        sec(
-          'Where this is going',
-          null,
-          h(
-            'p',
-            { class: 'sub' },
-            'EF Komanda is the middle of a set of tools, not the whole of it. The crew book is the part everything else leans on.'
-          ),
-          h('p', { class: 'hint' }, 'Suggestions are welcome and get read. Report a problem is above, or write from eyalf.com.')
         ),
       ];
     },

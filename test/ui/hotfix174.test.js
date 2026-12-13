@@ -153,13 +153,30 @@ screen('C: the text cuts in About and on the Donate page, in every look', async 
     assert.match(about, /Everything lives on your own computer\. There is no account and no subscription\./, look);
     assert.doesNotMatch(about, /no server, no account|never will be/, look);
     assert.doesNotMatch(about, /In the works|EF Wrangler|pro option|phone app/i, look);
+    assert.doesNotMatch(about, /Where this is going|middle of a set of tools|Suggestions are welcome/, look);
     await s.page.evaluate(() => donateBox());
     await s.page.waitForSelector('.modal');
     const donate = await s.page.$eval('.modal', (e) => e.textContent.replace(/\s+/g, ' '));
-    assert.match(donate, /No advert, no account, nothing counting what you do\./, look);
+    assert.match(donate, /EF Komanda is free\. No advert, no account, nothing counting what you do\./, look);
+    assert.doesNotMatch(donate, /stays free/, look);
     assert.doesNotMatch(donate, /paid tier/i, look);
     await s.page.keyboard.press('Escape');
     await until('the Donate box closes', async () => !(await boxOpen(s)));
   }
   assert.deepEqual(await s.errors(), []);
+});
+
+screen('C: the Move your book box no longer names another app', async (show) => {
+  const t = await screenBook();
+  const s = await show(t);
+  await s.go('settings', 'pc');
+  await s.page
+    .locator('.page button', { hasText: /^Move my book/ })
+    .first()
+    .click();
+  await s.page.waitForSelector('.modal');
+  const text = await s.page.$eval('.modal', (e) => e.textContent.replace(/\s+/g, ' '));
+  assert.match(text, /The old file stays put until you delete it\./);
+  assert.doesNotMatch(text, /Wrangler|old place/);
+  await s.page.keyboard.press('Escape');
 });

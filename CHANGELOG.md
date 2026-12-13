@@ -13,9 +13,9 @@ What is new.
   touched, as before.
 - **Boxes that delete something, or cannot be undone, start on Cancel.** Enter
   and Esc cancel. A click on the button still does it.
-- **The list of your other EF apps** shows an app that is not out yet only when
-  it is installed on this PC.
-- Some lines in About and on the Donate page were taken out.
+- **The list of your other EF apps is up to date.**
+- Some lines in About, on the Donate page and in the Move your book box were
+  taken out.
 
 ## 1.7.3 — December 8, 2026
 
@@ -29,9 +29,7 @@ What is new.
 - **Microsoft Store version runs on Windows 10 and 11.** With the book out of
   AppData, the Store version needs no special access from Windows.
 
-## 1.7.2 — unreleased
-
-Waiting on 1.7.1 clearing Microsoft Store certification.
+## 1.7.2 — December 5, 2026
 
 - **Redo.** Undo was a one-way door. Ctrl+Shift+Z or Ctrl+Y, or the Redo
   button on the message that appears after an undo.

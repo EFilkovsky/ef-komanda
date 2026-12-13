@@ -143,7 +143,7 @@ function donateBox() {
       h(
         'p',
         { class: 'sub' },
-        'EF Komanda is free and it stays free. No advert, no account, nothing counting what you do. If it has saved you an afternoon on a shoot, here are three ways to put something back.'
+        'EF Komanda is free. No advert, no account, nothing counting what you do. If it has saved you an afternoon on a shoot, here are three ways to put something back.'
       ),
       h('label', {}, 'Amount'),
       amt,
