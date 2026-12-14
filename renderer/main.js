@@ -74,9 +74,9 @@ async function go(page, param) {
       )
     );
 }
-const APP_ICON = { callsheet: 'EF_Call_Sheet_Studio_512.png', wrangler: 'EF_Wrangler_512.png', imagetool: 'EF_Image_Tool_512.png' };
+const APP_ICON = { imagetool: 'EF_Image_Tool_512.png', dubldit: 'EF_Dubldit_512.png', opys: 'EF_Opys_512.png' };
 async function sideBits() {
-  const apps = (await api('otherApps')).filter((a) => a.id === 'imagetool');
+  const apps = await api('otherApps');
   const bo = await api('backupOverview');
   const worst = bo.places.find((p) => p.color === 'red') || bo.places.find((p) => p.color === 'amber');
   return [

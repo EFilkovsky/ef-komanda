@@ -512,7 +512,9 @@ async function pageProject(id, tab0) {
                       await confirmBox(
                         'Remove this role?',
                         `${l.name} as ${l.position || l.dept || 'this role'} will be taken off ${P.name}. The person stays in your book.`,
-                        'Remove'
+                        'Remove',
+                        'Cancel',
+                        { danger: true }
                       )
                     ) {
                       await api('historyRemove', l.id);
@@ -957,7 +959,9 @@ async function pageProject(id, tab0) {
                         await confirmBox(
                           'Remove this location?',
                           `${x.name} will be taken off ${P.name}. The location stays on your Locations page.`,
-                          'Remove'
+                          'Remove',
+                          'Cancel',
+                          { danger: true }
                         )
                       ) {
                         await api('projectPlaceRemove', x.id);
@@ -1352,7 +1356,9 @@ async function pageProject(id, tab0) {
               await confirmBox(
                 'Delete this project?',
                 `${P.name} will be removed with its days, roles, pay, call sheets and credits. The people stay in your book. Right after, you can press Undo.`,
-                'Delete'
+                'Delete',
+                'Cancel',
+                { danger: true }
               )
             ) {
               const r = await api('projectDelete', id);

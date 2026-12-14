@@ -270,7 +270,9 @@ async function restoreFlow(given) {
                 await confirmBox(
                   'Replace what you have?',
                   `This backup was made ${fdate(p.created)}. It has ${plural(p.people, 'person', 'people')}, ${plural(p.projects, 'project')} and ${plural(p.locations, 'location')}. Your current book is saved to a safety copy first.`,
-                  'Replace'
+                  'Replace',
+                  'Cancel',
+                  { danger: true }
                 )
               ) {
                 const r = await api('restoreApply', f.file, sec.value, rec);
@@ -357,7 +359,9 @@ function placeRow(p, redraw, { compact } = {}) {
       await confirmBox(
         'Stop using this location?',
         'Komanda stops saving backups there. The files already in the folder stay.',
-        'Stop using'
+        'Stop using',
+        'Cancel',
+        { danger: true }
       )
     ) {
       await api('backupPlaceRemove', p.id);

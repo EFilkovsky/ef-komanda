@@ -7,3 +7,5 @@ docs/site
 server/public/map.html
 # the script behind the Microsoft Store package: left byte for byte as it is
 build/appx-manifest.js
+# EF Opys signing step, copied unchanged from D:\EF Opys\ef-opys\build\sign.js
+build/sign.js

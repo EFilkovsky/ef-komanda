@@ -785,7 +785,8 @@ async function bulkDeletePeople(ids, done) {
       `Delete ${plural(ids.length, 'person', 'people')} for good?`,
       'They are taken off every project and location. Their pictures, jobs, private notes and pay go too. Right after, you can press Undo. A backup is also saved first if you have a password and a backup location. Archive hides them and keeps everything.',
       'Delete for good',
-      'Cancel'
+      'Cancel',
+      { danger: true }
     ))
   )
     return;
@@ -842,7 +843,8 @@ function bulkFor(kind, call, isArch, reload) {
               `Delete ${plural(ids.length, word.slice(0, -1), word)} for good?`,
               'Everything inside goes too. Right after, you can press Undo. A backup is also saved first if you have a password and a backup location. Archive hides them and keeps everything.',
               'Delete for good',
-              'Cancel'
+              'Cancel',
+              { danger: true }
             ))
           )
             return;
@@ -1192,7 +1194,11 @@ async function pagePeople(listArg) {
             },
             onContextmenu: async (e) => {
               e.preventDefault();
-              if (await confirmBox('Remove this view?', `"${v.name}" will be removed. Your people are not touched.`, 'Remove')) {
+              if (
+                await confirmBox('Remove this view?', `"${v.name}" will be removed. Your people are not touched.`, 'Remove', 'Cancel', {
+                  danger: true,
+                })
+              ) {
                 views = views.filter((x) => x !== v);
                 await api('prefSet', 'views.people', views);
                 drawViews();
@@ -1952,7 +1958,9 @@ async function pagePerson(id) {
         await confirmBox(
           `Remove from ${plural(ids.length, 'project')}?`,
           `${shownName()} will be taken off ${ids.length === 1 ? 'it' : 'them'}. The person stays in your book.`,
-          'Remove'
+          'Remove',
+          'Cancel',
+          { danger: true }
         )
       ) {
         for (const x of ids) await api('historyRemove', x);
@@ -2203,6 +2211,7 @@ async function pagePerson(id) {
           ]
         : [];
     let close;
+    const cancel = h('a', { class: 'lnk', onClick: () => close() }, 'Cancel');
     const body = h(
       'div',
       {},
@@ -2248,10 +2257,12 @@ async function pagePerson(id) {
           },
           'Archive instead'
         ),
-        h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')
+        cancel
       )
     );
-    close = modal(`Delete ${shownName()}?`, body, { wide: true });
+    // It deletes, so it starts on Cancel and Enter cancels (the same as confirmBox's danger boxes).
+    close = modal(`Delete ${shownName()}?`, body, { wide: true, enterCancels: true });
+    cancel.focus();
   }
   const headEl = h(
     'div',
@@ -2453,7 +2464,9 @@ async function pageDupes() {
                     !(await confirmBox(
                       `Merge ${plural(pairs.length, 'pair')}?`,
                       'In each pair, the fuller card is kept and the other one is folded into it.',
-                      'Merge'
+                      'Merge',
+                      'Cancel',
+                      { danger: true }
                     ))
                   )
                     return;

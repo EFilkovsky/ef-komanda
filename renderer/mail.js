@@ -559,7 +559,8 @@ async function profileTab(sec) {
                     'Disconnect your email?',
                     'Komanda forgets the app password and the server details. Call sheets can still be sent by opening your own email app.',
                     'Disconnect',
-                    'Keep it'
+                    'Keep it',
+                    { danger: true }
                   ))
                 )
                   return;

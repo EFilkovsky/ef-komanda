@@ -527,7 +527,9 @@ test('I01 "No" in the uninstaller deletes from the user\'s own folders, also for
   const at = (s) => no.indexOf(s);
   assert.ok(at('${if} $installMode == "all"') > 0);
   assert.ok(at('SetShellVarContext current') > 0, "the user's own AppData\\Roaming, not C:\\ProgramData");
-  assert.ok(at('SetShellVarContext current') < at('RMDir /r "$APPDATA\\EF Tools"'));
+  // 1.7.4: only Komanda's own files go from the shared EF Tools folder (test/uninstall.test.js).
+  assert.ok(at('SetShellVarContext current') < at('!insertmacro komandaDeleteOwnFiles "$APPDATA\\EF Tools"'));
+  assert.ok(at('!insertmacro komandaDeleteOwnFiles "$APPDATA\\EF Tools"') > 0);
   assert.ok(at('RMDir /r "$APPDATA\\ef-komanda"') > 0, "Komanda's own settings go too");
   assert.ok(at('SetShellVarContext all') > at('RMDir /r "$APPDATA\\ef-komanda"'), 'and the setting is put back afterwards');
   assert.match(nsh, /\/SD IDYES IDYES keepbook/, 'a silent uninstall still keeps the book');

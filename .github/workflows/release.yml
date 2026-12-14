@@ -19,55 +19,18 @@ jobs:
       - run: npm ci
       # Nothing is built, signed or published from code whose tests fail.
       - run: npm test
+      # Signing needs Eyal's PC (build/sign-hook.js). A test build from the Actions page is made
+      # unsigned and is only for testing. A tag build tries to sign, cannot here, and stops before
+      # anything is published, so no unsigned release can go out. Releases are built and signed on
+      # Eyal's PC and uploaded from there.
       - run: npx electron-builder --win --publish never
+        env:
+          EF_SIGN: ${{ startsWith(github.ref, 'refs/tags/') && '1' || '0' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         id: upload
         with:
           name: installer
           path: dist/*.exe
-      # Signing. Dormant until SIGNPATH_ORGANIZATION_ID is set as a repository variable,
-      # which happens once SignPath Foundation approves the project, so this file is safe
-      # to merge today and starts signing by itself the moment that variable appears.
-      - name: Sign the installer
-        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
-        uses: signpath/github-action-submit-signing-request@ced31329c0317e779dad2eec2a7c3bb46ea1343e # v1
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ef-komanda
-          signing-policy-slug: release-signing
-          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
-          wait-for-completion: true
-          output-artifact-directory: dist-signed
-
-      # Signing rewrites the .exe, so the checksum electron-builder recorded in latest.yml
-      # stops matching it. Left alone, every installed copy would refuse its own update with
-      # a checksum error. So the signed file replaces the unsigned one and latest.yml is
-      # brought back into agreement with it.
-      - name: Put the signed installer in place and correct latest.yml
-        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
-        shell: pwsh
-        run: |
-          Copy-Item dist-signed\*.exe dist\ -Force
-          $exe  = Get-ChildItem dist\*.exe | Select-Object -First 1
-          $sha  = [Convert]::ToBase64String(
-                    [System.Security.Cryptography.SHA512]::Create().ComputeHash(
-                      [IO.File]::ReadAllBytes($exe.FullName)))
-          $size = $exe.Length
-          $yml  = Get-Content dist\latest.yml -Raw
-          $yml  = $yml -replace '(?m)^(\s*)sha512: .*$', "`$1sha512: $sha"
-          $yml  = $yml -replace '(?m)^(\s*)size: \d+$',  "`$1size: $size"
-          Set-Content dist\latest.yml $yml -NoNewline
-          Write-Host "signed $($exe.Name), latest.yml updated"
-
-      # The block map lets an installed copy download only what changed. It describes the
-      # unsigned file, so once signing has rewritten the installer it no longer fits: leave it
-      # out then, and updates are full downloads as before.
-      - name: Drop the block map of a re-signed installer
-        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
-        shell: pwsh
-        run: Remove-Item dist\*.blockmap -ErrorAction SilentlyContinue
-
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         if: startsWith(github.ref, 'refs/tags/')
         with:

@@ -36,6 +36,8 @@ jobs:
 
       - name: Build x64 and arm64 packages
         shell: pwsh
+        env:
+          EF_SIGN: '0' # the Store signs its packages itself
         run: |
           $test = -not ($env:ID_NAME -and $env:ID_PUB -and $env:ID_PUBNAME)
           if ($test) {

@@ -283,7 +283,7 @@ function closeTopModal() {
   const c = MODALS[MODALS.length - 1];
   if (c) c();
 }
-function modal(title, body, { wide, onClose } = {}) {
+function modal(title, body, { wide, onClose, enterCancels } = {}) {
   const prev = document.activeElement;
   const shade = h('div', { class: 'shade' });
   const box = h(
@@ -335,6 +335,14 @@ function modal(title, body, { wide, onClose } = {}) {
       const tag = t && t.tagName;
       if (tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A' || tag === 'SELECT') return;
       if (t && t.isContentEditable) return;
+      // A box that deletes something, or cannot be undone, starts on Cancel, and Enter anywhere
+      // else in it cancels too. Only a click, or Enter on the button itself, does the action.
+      if (enterCancels) {
+        e.preventDefault();
+        e.stopPropagation();
+        dismiss();
+        return;
+      }
       const go = box.querySelector('button.go:not([disabled])') || box.querySelector('button:not([disabled])');
       if (go && go.offsetParent !== null) {
         e.preventDefault();
@@ -374,9 +382,12 @@ function modal(title, body, { wide, onClose } = {}) {
   }, 30);
   return close;
 }
-function confirmBox(title, text, yes = 'Yes', no = 'Cancel') {
+// danger: the box deletes something or cannot be undone. Keyboard focus then starts on Cancel,
+// so Enter cancels. Esc cancels in every box. The button order stays: the action, then Cancel.
+function confirmBox(title, text, yes = 'Yes', no = 'Cancel', { danger = false } = {}) {
   return new Promise((res) => {
     let close;
+    let cancel;
     const body = h(
       'div',
       {},
@@ -395,7 +406,7 @@ function confirmBox(title, text, yes = 'Yes', no = 'Cancel') {
           },
           yes
         ),
-        h(
+        (cancel = h(
           'a',
           {
             class: 'lnk',
@@ -405,10 +416,11 @@ function confirmBox(title, text, yes = 'Yes', no = 'Cancel') {
             },
           },
           no
-        )
+        ))
       )
     );
-    close = modal(title, body, { onClose: () => res(false) });
+    close = modal(title, body, { onClose: () => res(false), enterCancels: danger });
+    if (danger) cancel.focus();
   });
 }
 // A box with more than two answers. choices: [key, label, look], where look is 'go' for the main

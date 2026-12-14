@@ -837,7 +837,9 @@ async function pagePlace(id) {
             await confirmBox(
               'Delete this location?',
               `${L.name} will be removed for good${L.usedOn.length ? ' and taken off ' + plural(L.usedOn.length, 'project') + ': ' + L.usedOn.map((u) => u.name).join(', ') : ''}. The contacts stay in your book.`,
-              'Delete for good'
+              'Delete for good',
+              'Cancel',
+              { danger: true }
             )
           ) {
             await api('locationDelete', id);
