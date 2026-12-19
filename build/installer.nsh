@@ -109,9 +109,21 @@ LangString komandaUpdateJustMe 1033 "EF Komanda is already installed just for yo
     Pop $0
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.eyalf.komanda"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "com.eyalf.komanda"
-    ; Piece 8's question, word for word (DEC-126 R004 approval 20). No is the default, so Enter and
-    ; a silent uninstall both keep the book. It is never asked during an update.
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your EF Komanda book and settings?$\r$\n$\r$\nYour book holds your people, projects and locations. Any other EF app that uses your book loses it too.$\r$\n$\r$\nChoose No to keep it." /SD IDNO IDNO keepbook
+    ; Komanda's own note for the other EF apps (other-apps-list.md, section 7). It says where
+    ; Komanda is installed, so it goes with the program, whatever the answer below. The apps
+    ; folder itself goes only if nothing is left in it; another app's note is never touched.
+    ${if} $installMode == "all"
+      SetShellVarContext current
+    ${endif}
+    Delete "$PROFILE\EF Tools\apps\komanda.json"
+    Delete "$PROFILE\EF Tools\apps\komanda.json.tmp"
+    RMDir "$PROFILE\EF Tools\apps"
+    ${if} $installMode == "all"
+      SetShellVarContext all
+    ${endif}
+    ; Piece 8's question, word for word (DEC-126 R004 approval 20; "them", DEC-140 item 7). No is
+    ; the default, so Enter and a silent uninstall both keep the book. It is never asked during an update.
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your EF Komanda book and settings?$\r$\n$\r$\nYour book holds your people, projects and locations. Any other EF app that uses your book loses them too.$\r$\n$\r$\nChoose No to keep it." /SD IDNO IDNO keepbook
       ; The book (in the user's own folder) and Komanda's settings (in AppData\Roaming) belong to this Windows user.
       ; Installed for everyone on the PC, the uninstaller works with the folders of all users, where
       ; $APPDATA is C:\ProgramData, and the delete used to find nothing there: the book, the saved

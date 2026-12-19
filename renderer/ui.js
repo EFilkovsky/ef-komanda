@@ -74,8 +74,19 @@ async function doRedo() {
   navCountsNow();
   go(K.page, K.param);
 }
+// A box that is waiting for the work it just started (confirmBox, below). The next call to
+// Komanda is that work: when it comes back, whether it worked or not, the box is closed, before
+// the screen that asked goes on to show its own message.
+let whenWorkDone = null;
 const api = async (name, ...a) => {
-  const r = await window.komanda.call(name, ...a);
+  const after = whenWorkDone;
+  whenWorkDone = null;
+  let r;
+  try {
+    r = await window.komanda.call(name, ...a);
+  } finally {
+    if (after) after();
+  }
   // Something broke inside Komanda (not an ordinary "that name is taken"). Say so here, once,
   // so a screen that never looks at the answer cannot carry on as though it had worked.
   if (r && r.ok === false && r.thrown && !r.cancelled) {
@@ -384,10 +395,19 @@ function modal(title, body, { wide, onClose, enterCancels } = {}) {
 }
 // danger: the box deletes something or cannot be undone. Keyboard focus then starts on Cancel,
 // so Enter cancels. Esc cancels in every box. The button order stays: the action, then Cancel.
+// What a delete box's button says while it works: "Delete for good" gives "Deleting...". A verb
+// that is not on the list gives nothing, and the box then closes at once, as before.
+const WORKING = { Delete: 'Deleting...', Erase: 'Erasing...', Remove: 'Removing...', Replace: 'Replacing...', Restore: 'Restoring...' };
+const workingWord = (yes) => WORKING[String(yes).split(' ')[0]] || '';
 function confirmBox(title, text, yes = 'Yes', no = 'Cancel', { danger = false } = {}) {
   return new Promise((res) => {
     let close;
     let cancel;
+    let go;
+    // A box that deletes, erases or removes: while the work runs, the button says so and can't be
+    // pressed again, and the box stays until the work comes back (delete-box.md, section 7). If
+    // it fails, the box closes just the same and the screen that asked says what went wrong.
+    const working = danger ? workingWord(yes) : '';
     const body = h(
       'div',
       {},
@@ -395,17 +415,32 @@ function confirmBox(title, text, yes = 'Yes', no = 'Cancel', { danger = false } 
       h(
         'div',
         { class: 'btns' },
-        h(
+        (go = h(
           'button',
           {
             class: 'go',
             onClick: () => {
-              close();
+              if (!working) {
+                close();
+                return res(true);
+              }
+              if (go.disabled) return;
+              go.disabled = true;
+              go.textContent = working;
+              go.setAttribute('aria-label', working);
+              whenWorkDone = close;
+              // Work that asks nothing of Komanda is over by the next turn.
+              setTimeout(() => {
+                if (whenWorkDone === close) {
+                  whenWorkDone = null;
+                  close();
+                }
+              }, 0);
               res(true);
             },
           },
           yes
-        ),
+        )),
         (cancel = h(
           'a',
           {

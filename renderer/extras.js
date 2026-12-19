@@ -5,7 +5,8 @@ const VERSION_NOTES = [
   'New in 1.8.0: sort by up to three columns. Press a heading for A to Z, again for Z to A, again to go back. Hold Shift to add a column. Dates start newest first.',
   'New in 1.8.0: the menu bar shows when you press Alt. Every shortcut works as before.',
   'New in 1.8.0: a click beside a box no longer closes it, so nothing you typed is lost. Esc, Cancel or Close closes it.',
-  'New in 1.8.0: Calm animations starts off. If Windows is set to reduce motion, Komanda follows it.',
+  'New in 1.8.0: Calm animations is off at first. If Windows is set to reduce motion, Komanda follows it.',
+  'New in 1.8.0: Report a problem saves one file with the app\u2019s version, your Windows version and Komanda\u2019s own log. You attach it to an email yourself.',
   'New in 1.8.0: one word for check boxes, "selected", the same in every EF app. Text links are no longer red.',
   'New in 1.7.2: Redo. Press Ctrl+Shift+Z, or the Redo button on the message after an undo, to put a change back.',
   'New in 1.7.2: every password box has an eye, so you can check a long password before pressing Enter.',
@@ -65,96 +66,108 @@ function shortcutsSheet() {
     )
   );
 }
-// Three ways to give, each with the QR code from eyalf.com so a phone can take over.
-// The codes are fixed at $5, which is what they encode; the buttons carry whatever amount
-// is picked, so the chips change the buttons and not the codes.
+// The Donate page, as design-specs\donate.md (Piece 3) says it, word for word. Three ways to give,
+// each with its QR code from eyalf.com so a phone can take over. The codes are fixed at $5; the
+// buttons carry the amount picked, and "Other" opens each page with no amount.
 const DONATE_WAYS = [
   {
     id: 'paypal',
     name: 'PayPal',
     handle: '@filkove',
-    sub: 'Card or PayPal balance',
-    note: 'Works from any country.',
+    line: 'Card or PayPal balance',
     qr: 'img/qr-paypal.png',
-    url: (a) => `https://paypal.me/filkove/${a}USD`,
+    plain: 'paypal.me/filkove',
+    url: (a) => (a ? `https://paypal.me/filkove/${a}USD` : 'https://paypal.me/filkove'),
   },
   {
     id: 'venmo',
     name: 'Venmo',
     handle: '@EyalF',
-    sub: 'US accounts only',
-    note: 'No fee taken out.',
+    line: 'US accounts only',
     qr: 'img/qr-venmo.png',
-    url: (a) => `https://venmo.com/?txn=pay&recipients=EyalF&amount=${a}&note=${encodeURIComponent('EF Komanda')}`,
+    plain: 'venmo.com/u/EyalF',
+    url: (a) => `https://venmo.com/?txn=pay&recipients=EyalF${a ? '&amount=' + a : ''}&note=${encodeURIComponent('EF Komanda')}`,
   },
   {
     id: 'cashapp',
     name: 'Cash App',
     handle: '$EyalF',
-    sub: 'US accounts only',
-    note: 'One tap if you already have it.',
+    line: 'US accounts only',
     qr: 'img/qr-cashapp.png',
-    url: (a) => `https://cash.app/$EyalF/${a}`,
+    plain: 'cash.app/$EyalF',
+    url: (a) => (a ? `https://cash.app/$EyalF/${a}` : 'https://cash.app/$EyalF'),
   },
 ];
+const DONATE_AMOUNTS = [3, 5, 10, 0]; // 0 is "Other"
+const donateLine = (pick) =>
+  pick === 5
+    ? 'Scan a code with your phone, or press a button to open it in your web browser.'
+    : pick
+      ? `The codes are for $5. To give $${pick}, press a button.`
+      : 'The codes are for $5. For your own amount, press a button and type it there.';
 
 function donateBox() {
   let pick = 5;
-  const amt = h('div', { class: 'chips' });
-  const cards = h('div', { class: 'dways' });
-  const qrNote = h('div', { class: 'hint' });
-
-  const draw = () => {
-    amt.replaceChildren(
-      ...[5, 10, 25, 50].map((v) =>
-        h(
-          'button',
-          {
-            class: 'c' + (pick === v ? ' on' : ''),
-            onClick: () => {
-              pick = v;
-              draw();
-            },
-          },
-          '$' + v
-        )
-      )
-    );
-    qrNote.textContent =
-      pick === 5
-        ? 'Scan a code with your phone, or press a button to open it here.'
-        : `Scan a code with your phone to give $5, or press a button to give $${pick}.`;
-    cards.replaceChildren(
-      ...DONATE_WAYS.map((w) =>
-        h(
-          'div',
-          { class: 'dway' },
-          h('b', {}, w.name),
-          h('div', { class: 'hint' }, w.sub),
-          h('img', { src: w.qr, alt: `QR code for ${w.name}`, width: 128, height: 128 }),
-          h('div', { class: 'hnd' }, w.handle),
-          h('div', { class: 'hint' }, w.note),
-          h('button', { class: 'ob2', onClick: () => api('openUrl', w.url(pick)) }, `Open ${w.name}`)
-        )
-      )
-    );
+  const line = h('div', { class: 'hint dline' }, donateLine(pick));
+  const chips = DONATE_AMOUNTS.map((v) =>
+    h(
+      'button',
+      {
+        class: 'c' + (pick === v ? ' on' : ''),
+        type: 'button',
+        'aria-pressed': String(pick === v),
+        onClick: () => {
+          pick = v;
+          // The chips stay where they are, so the keyboard stays on the one just picked.
+          chips.forEach((c, i) => {
+            c.classList.toggle('on', DONATE_AMOUNTS[i] === v);
+            c.setAttribute('aria-pressed', String(DONATE_AMOUNTS[i] === v));
+          });
+          line.textContent = donateLine(v);
+        },
+      },
+      v ? '$' + v : 'Other'
+    )
+  );
+  // The page stays open after a press, so a person can come back to it. If the web browser does
+  // not open, a message gives the address and a way to copy it.
+  const give = async (w) => {
+    const r = await api('openUrl', w.url(pick));
+    if (r && r.ok) return;
+    toast(`Komanda could not open your web browser. The address is ${w.plain}.`, 12000, {
+      label: 'Copy address',
+      run: () => navigator.clipboard.writeText(w.plain).then(() => toast('Copied.')),
+    });
   };
-  draw();
-
+  const cards = h(
+    'div',
+    { class: 'dways' },
+    DONATE_WAYS.map((w) =>
+      h(
+        'div',
+        { class: 'dway' },
+        h('b', {}, w.name),
+        h('img', { src: w.qr, alt: `QR code for ${w.name}`, width: 128, height: 128 }),
+        h('div', { class: 'hnd' }, w.handle),
+        h('div', { class: 'hint' }, w.line),
+        h('button', { class: 'ob2', type: 'button', onClick: () => give(w) }, `Give with ${w.name}`)
+      )
+    )
+  );
   let close;
   close = modal(
-    'Chip in for EF Komanda',
+    'Donate to EF Komanda',
     h(
       'div',
-      {},
+      { class: 'donate' },
       h(
         'p',
         { class: 'sub' },
-        'EF Komanda is free. No advert, no account, nothing counting what you do. If it has saved you an afternoon on a shoot, here are three ways to put something back.'
+        'EF Komanda is free. If it has saved you time on a shoot, you can give something back here. A donation unlocks nothing.'
       ),
-      h('label', {}, 'Amount'),
-      amt,
-      qrNote,
+      h('div', { class: 'hint dlab', id: 'donate-amount' }, 'Amount'),
+      h('div', { class: 'chips', role: 'group', 'aria-labelledby': 'donate-amount' }, chips),
+      line,
       cards,
       h(
         'div',
@@ -162,13 +175,16 @@ function donateBox() {
         h(
           'span',
           { class: 'hint', style: { flex: '1' } },
-          'Whichever you pick handles the payment itself, so your card details never touch this app. Nothing about you is recorded here either way.'
+          'PayPal, Venmo and Cash App handle the payment, so your card details do not pass through EF Komanda.'
         ),
-        h('a', { class: 'lnk', onClick: () => close() }, 'Maybe later')
+        h('a', { class: 'lnk', onClick: () => close() }, 'Close')
       )
     ),
     { wide: true }
   );
+  // The keyboard starts on $5. Every stop in the box is a button or a link, so Enter presses what
+  // it is on and never closes the page.
+  chips[1].focus();
 }
 
 // Restart into the new version, after the usual question about changes that are not saved yet.
@@ -216,44 +232,95 @@ function whatsNew() {
     )
   );
 }
+// Report a problem, as design-specs\report-a-problem.md (Piece 4) says it, word for word. One box:
+// it lists what goes in the file, saves the zip in Downloads, shows it in its folder and opens an
+// email to EF Tools support. The keyboard starts on Cancel, and nothing is saved until the person
+// presses the button.
+const REPORT_TO = 'eftoolssupport@eyalfilkovsky.com';
 async function reportProblem() {
-  const about = await api('about');
-  const box = h('textarea', { placeholder: 'What happened? What did you expect?' });
-  let close;
-  const text = () =>
-    `EF Komanda ${about.version}\n${navigator.userAgent.replace(/\s+Electron\/\S+/, '')}\nPage: ${K.page}\n\n${box.value.trim()}\n\n(No names, phones, emails, pay or notes are in this report.)`;
+  const info = await api('reportInfo');
+  const err = h('div', { class: 'rperr', role: 'alert', hidden: true });
+  const save = h('button', { class: 'go', type: 'button' }, 'Save file and write email');
+  const next = h(
+    'p',
+    { class: 'rpline' },
+    'Next, Komanda shows the file in its folder and opens a new email. Attach the file, say what happened, and send it.'
+  );
+  let cancel, close;
+  const fail = (why) => {
+    // What went wrong, and what to do. The button then tries again.
+    const words =
+      why === 'full'
+        ? 'The file could not be saved, because the Downloads folder is full. Free some space, then try again.'
+        : why === 'locked'
+          ? 'The file could not be saved, because Windows would not let Komanda write in the Downloads folder. Check the folder, then try again.'
+          : 'The file could not be saved in the Downloads folder. Try again.';
+    err.replaceChildren(h('span', { class: 'rpdot', 'aria-hidden': 'true' }), h('span', {}, words));
+    err.hidden = false;
+    next.hidden = true; // the error line takes the place of the "Next" line, as drawn
+    save.textContent = 'Try again';
+    save.disabled = false;
+    save.focus();
+  };
+  save.addEventListener('click', async () => {
+    save.disabled = true;
+    save.textContent = 'Saving...';
+    err.hidden = true;
+    const r = await api('reportSave');
+    if (!r || !r.ok) return fail(r && r.why);
+    close();
+    if (!r.mailed) noEmailProgram(r.name);
+  });
   close = modal(
     'Report a problem',
     h(
       'div',
-      {},
+      { class: 'rp' },
+      h('p', { class: 'sub' }, 'EF Komanda saves one file for you to attach to an email to EF Tools support.'),
       h(
-        'p',
-        { class: 'sub' },
-        'Tell me what went wrong. The report has your version and Windows version, and what you type here. It never has names, phones, emails, pay or notes.'
+        'div',
+        { class: 'rpbox' },
+        h('div', { class: 'rplab' }, 'IN THE FILE'),
+        h(
+          'ul',
+          {},
+          h('li', {}, `EF Komanda version ${info.version}`),
+          h('li', {}, `Windows version: ${info.windows}`),
+          h(
+            'li',
+            {},
+            'Komanda\u2019s own log of the last 14 days: what it did, and any errors. The log holds counts and kinds of errors only, such as "a backup could not be made: ENOSPC". No file names, paths, people\u2019s names or project names'
+          )
+        )
       ),
-      box,
+      h('p', { class: 'rpline' }, 'The file holds none of your book, contacts, footage, file names or project names.'),
+      next,
+      err,
+      h('div', { class: 'btns' }, save, (cancel = h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')))
+    )
+  );
+  cancel.focus();
+}
+// No email program opened: the file is saved, so say where it is and who to send it to.
+function noEmailProgram(name) {
+  let copy, close;
+  close = modal(
+    'No email program opened',
+    h(
+      'div',
+      { class: 'rp' },
+      h('p', { class: 'sub' }, `The file is saved in your Downloads folder as ${name}.`),
+      h('p', { class: 'sub' }, `Send it from any email you use, to ${REPORT_TO}. Say what happened in the email.`),
       h(
         'div',
         { class: 'btns' },
-        h(
-          'button',
-          {
-            class: 'go',
-            onClick: () => {
-              copyText(text());
-              api('openUrl', 'https://www.eyalf.com/#contact');
-              close();
-            },
-          },
-          'Copy report and open contact page'
-        ),
-        h('button', { class: 'ob2', onClick: () => copyText(text()) }, 'Copy only'),
-        h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')
+        (copy = h('button', { class: 'ob2', type: 'button', onClick: () => copyText(REPORT_TO) }, 'Copy the address')),
+        h('button', { class: 'ob2', type: 'button', onClick: () => api('reportShow', name) }, 'Show the file'),
+        h('a', { class: 'lnk', onClick: () => close() }, 'Close')
       )
     )
   );
-  setTimeout(() => box.focus(), 30);
+  copy.focus();
 }
 // ---- side bar ----
 let slimUser = localStorage.getItem('side_slim');

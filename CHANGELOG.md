@@ -20,8 +20,16 @@ What is new.
   works as before.
 - **A click beside a box no longer closes it**, so nothing you typed in it is
   lost. Esc, Cancel or Close closes it.
-- **Calm animations starts off.** If Windows is set to reduce motion, Komanda
-  follows it and says so in Settings.
+- **Calm animations is off at first.** If Windows is set to reduce motion,
+  Komanda follows it and says so in Settings.
+- **Donate has a new page.** Pick an amount, then PayPal, Venmo or Cash App. A
+  donation unlocks nothing.
+- **Report a problem saves one file.** It holds the app's version, your Windows
+  version and Komanda's own log, with no file names, paths, people's names or
+  project names. Komanda shows the file and opens an email for you to attach it
+  to.
+- **The list of other apps has round icons**, and says which ones are not
+  installed.
 - **The installer picks Everyone on this PC first.** An update keeps the way
   Komanda was first installed. Uninstalling asks whether to also delete your
   book and settings, and No keeps them. Uninstalling for everyone now leaves no

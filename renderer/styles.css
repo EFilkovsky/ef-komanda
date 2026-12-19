@@ -28,6 +28,7 @@
   --err: #ff2a2a;
   --glass: rgba(20, 20, 23, 0.8);
   --side: rgba(11, 11, 12, 0.72);
+  --side-solid: #0a0a0b;
   --bg:
     radial-gradient(760px 420px at 100% 100%, rgba(200, 65, 43, 0.34), transparent 62%),
     radial-gradient(620px 360px at 0% 0%, rgba(36, 46, 78, 0.55), transparent 64%), linear-gradient(180deg, #0e0e11, #09090a);
@@ -43,6 +44,7 @@ body.light {
   --line: #d8d3ca;
   --glass: rgba(255, 255, 255, 0.9);
   --side: rgba(255, 255, 255, 0.8);
+  --side-solid: #fdfcfb;
   --red: #b3321e;
   /* Light's own ok and warn (DEC-104, Q1) */
   --ok: #4a8a5d;
@@ -58,6 +60,7 @@ body.dark {
   --bg: #1c1d21;
   --glass: #26282d;
   --side: #16171a;
+  --side-solid: #16171a;
   --txt: #e9ebef;
   --soft: #c5c9d0;
   --mute: #949aa4;
@@ -3041,10 +3044,25 @@ ul.ab li {
 }
 
 /* Donate: three ways side by side, each with the QR code from eyalf.com */
+/* The Donate page (design-specs\donate.md, Piece 3). */
+.donate .sub {
+  font-size: 13px;
+  color: var(--soft);
+  margin: 0 0 10px;
+}
+.donate .dlab {
+  margin-bottom: 5px;
+}
+.donate .dline {
+  margin-top: 6px;
+}
+.donate .btns {
+  margin-top: var(--mt-btn);
+}
 .dways {
   display: flex;
-  gap: 11px;
-  margin: 12px 0 4px;
+  gap: var(--gap-card);
+  margin: 12px 0 0;
   align-items: stretch;
 }
 .dway {
@@ -3057,8 +3075,8 @@ ul.ab li {
   text-align: center;
   background: var(--deep);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 15px 13px;
+  border-radius: 8px;
+  padding: var(--pad-card);
 }
 .dway b {
   font-family: Fraunces, Georgia, serif;
@@ -3080,8 +3098,8 @@ ul.ab li {
 .dway .hint {
   line-height: 1.45;
 }
+/* The button is as wide as its words, centered like the rest of the card (donate.md section 3). */
 .dway button {
-  width: 100%;
   margin-top: auto;
 }
 
@@ -4274,4 +4292,167 @@ label {
 .r > div.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* Report a problem (design-specs\report-a-problem.md, Piece 4). */
+.rp .sub {
+  font-size: 13px;
+  color: var(--soft);
+  margin: 0;
+}
+.rp .sub + .sub {
+  margin-top: 8px;
+}
+.rp .rpbox {
+  background: var(--deep);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 9px 12px;
+  margin: 10px 0 8px;
+}
+.rp .rplab {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--mute);
+  margin-bottom: 4px;
+}
+.rp .rpbox ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--txt);
+}
+.rp .rpbox li + li {
+  margin-top: 4px;
+}
+.rp .rpline {
+  font-size: 12.5px;
+  color: var(--soft);
+  margin: 0;
+}
+.rp .rpline + .rpline {
+  margin-top: 6px;
+}
+/* The error line: an error dot, and the words in error in Eyal's Theme only. In Light and Dark
+   the words are in text, because error is too faint to read as words there. */
+.rp .rperr {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 12.5px;
+  color: var(--err);
+  margin-top: 6px;
+}
+.rp .rperr[hidden] {
+  display: none;
+}
+body.light .rp .rperr,
+body.dark .rp .rperr {
+  color: var(--txt);
+}
+.rp .rpdot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--err);
+}
+.rp .btns {
+  margin-top: var(--mt-btn);
+  gap: var(--gap-btn);
+}
+
+/* The other-apps list (design-specs\other-apps-list.md, Piece 5): a tile per app at the foot of
+   the sidebar, 6 apart. The icon is round already and is drawn as it is, 24 px. A tile for an app
+   that is not installed keeps its name at full strength, shows its icon at 55% and says so on a
+   second line. In the slim sidebar the tiles are 42 by 38 and that line becomes a down arrow. */
+.ob.oapp {
+  width: 100%;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--txt);
+}
+.ob.oapp.off {
+  opacity: 1;
+}
+.ob.oapp .oic {
+  position: relative;
+  flex: none;
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+.ob.oapp img {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 0;
+}
+.ob.oapp.off img {
+  opacity: 0.55;
+}
+.ob.oapp .otx {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ob.oapp .osub {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--mute);
+}
+.ob.oapp .oarrow {
+  display: none;
+}
+.side.slim .ob.oapp {
+  width: 42px;
+  height: 38px;
+  padding: 0;
+  justify-content: center;
+  align-self: center;
+}
+.side.slim .ob.oapp .otx {
+  display: none;
+}
+.side.slim .ob.oapp .oic {
+  display: block;
+}
+.side.slim .ob.oapp.off .oarrow {
+  display: block;
+  position: absolute;
+  right: -7px;
+  bottom: -6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--side-solid);
+  color: var(--mute);
+}
+.ob.oapp .oarrow svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Measured against the specs (R007 Job 3).
+   Dialog text is 13 (brand sheet "dialog-text"; delete-box.md section 4). It was 14. */
+.modal > div > p.sub {
+  font-size: 13px;
+}
+/* The top bar's buttons come out 24 high, which makes the bar 41 (window-frame.md section 3):
+   4 of padding, a 14 line and a 1 border, twice. They were 26.7, and the bar 43.7. */
+.topbar .ob2.sm {
+  line-height: 14px;
+}
+/* The QR picture is 128 by 128, on a tile with 7 around it (donate.md section 3). The 7 used to
+   come out of the 128. */
+.dway img {
+  box-sizing: content-box;
 }

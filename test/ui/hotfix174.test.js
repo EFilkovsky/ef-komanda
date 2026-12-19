@@ -159,7 +159,13 @@ screen('C: the text cuts in About and on the Donate page, in every look', async 
     await s.page.evaluate(() => donateBox());
     await s.page.waitForSelector('.modal');
     const donate = await s.page.$eval('.modal', (e) => e.textContent.replace(/\s+/g, ' '));
-    assert.match(donate, /EF Komanda is free\. No advert, no account, nothing counting what you do\./, look);
+    // 1.8.0: the Donate page is the family's (donate.md, Piece 3). "No advert" went with it.
+    assert.match(
+      donate,
+      /EF Komanda is free\. If it has saved you time on a shoot, you can give something back here\. A donation unlocks nothing\./,
+      look
+    );
+    assert.doesNotMatch(donate, /No advert|never touch this app|nothing counting what you do/, look);
     assert.doesNotMatch(donate, /stays free/, look);
     assert.doesNotMatch(donate, /paid tier/i, look);
     await s.page.keyboard.press('Escape');

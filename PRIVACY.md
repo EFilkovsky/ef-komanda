@@ -1,15 +1,16 @@
 # Privacy
 
-Short version: EF Komanda keeps your work on your own computer. There is no
-account, and the app collects no usage data and runs no analytics.
+Short version: EF Komanda keeps your work on your own computer. It needs no
+account and shows no ads. The app collects no usage data and runs no analytics.
 
 ## What stays on your computer
 
 Everything you put into Komanda — people, projects, locations, call sheets,
 credits, pay, notes and photos — is stored in a single file on your own
-computer, in your EF Tools book. Your book is never uploaded. Only the lookups
-listed below leave your computer. Pay and private notes are encrypted with your
-password.
+computer, in your EF Tools book. EF Komanda never uploads that file. Only the
+lookups listed below leave your computer. A person's pay, home address, union
+status, tags, private notes and safety details are encrypted with your
+password. Names, phone numbers and emails are not.
 
 ## What leaves your computer, and when
 
@@ -46,8 +47,8 @@ Overpass service.
 People's names, phone numbers, pay and notes are never part of any lookup.
 
 **Update checks.** Komanda asks GitHub whether a newer version exists. That
-request carries nothing about you or your data. It can be turned off in
-Settings, This computer.
+request carries nothing from your book. As with any web request, GitHub can see
+your internet address. It can be turned off in Settings, This computer.
 
 **Email.** If you send a call sheet from Komanda, it goes through your own
 email account, which you set up in Settings. Komanda does not relay mail
@@ -55,12 +56,18 @@ through anyone else's server.
 
 The Microsoft Store version is updated by the Store, not by Komanda.
 
+**Problem reports.** Help, Report a problem saves one file in your Downloads
+folder. It holds the app's version, your Windows version, and Komanda's own log
+of what it did and any errors. The log holds no file names, paths, people's
+names or project names. Nothing is sent unless you attach the file to an email
+and send it.
+
 ## What is never collected
 
-No analytics, no crash reporting, no usage statistics, no advertising
-identifiers, no contact list uploads, and no profile of you anywhere. Your
-book is never sent to a server. The only server EF Komanda runs is the map
-service described above.
+The app collects no usage data and runs no analytics. It has no crash reporting
+and no advertising identifiers, and it never uploads your contact list. EF
+Komanda never uploads your book. The only service it runs is the map service
+described above.
 
 ## Children
 

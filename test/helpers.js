@@ -17,7 +17,10 @@ function stubUi(onSave) {
     },
     pdf: async () => {},
     printHtml: async () => {},
-    openUrl() {},
+    openUrl: () => ({ ok: true }),
+    reportInfo: () => ({ version: '1.8.0', windows: 'Windows 11 24H2' }),
+    reportSave: async () => ({ ok: true, name: 'EF Komanda - Problem report - 2026-12-19 11-42.zip', mailed: true }),
+    reportShow: () => ({ ok: true }),
     openMail() {},
     showItem() {},
     suggest: noop,
@@ -31,7 +34,7 @@ function stubUi(onSave) {
     loginSet() {},
     updateInfo: () => ({}),
     updateNow() {},
-    openApp() {},
+    openApp: () => ({ ok: true }),
     documentsDir: () => null,
   };
 }

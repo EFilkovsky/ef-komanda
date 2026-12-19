@@ -84,25 +84,55 @@ async function go(page, param) {
       )
     );
 }
-const APP_ICON = { imagetool: 'EF_Image_Tool_512.png', dubldit: 'EF_Dubldit_512.png', opys: 'EF_Opys_512.png' };
+// One tile of the other-apps list (design-specs\other-apps-list.md, Piece 5). The icon is round
+// already, in three files: Branding's 24 px at 100% screen scale, Design's 36 at 150% and 48 at
+// 200%. At a larger text size the browser takes the next file up and scales it down.
+function otherAppTile(a) {
+  const img = h('img', { src: `appicons/${a.id}-24.png`, alt: '', width: 24, height: 24 });
+  img.srcset = `appicons/${a.id}-24.png 1x, appicons/${a.id}-36.png 1.5x, appicons/${a.id}-48.png 2x`;
+  const open = async () => {
+    if (!a.found) return api('openUrl', a.page);
+    const r = await api('openApp', a.id);
+    if (!r || !r.ok) toast(`${a.name} could not open. Try opening it from the Start menu.`, 6000);
+  };
+  return h(
+    'button',
+    {
+      class: 'ob oapp' + (a.found ? '' : ' off'),
+      type: 'button',
+      title: a.found ? `Open ${a.name}` : `${a.name} is not on this PC. Opens its page on eyalf.com.`,
+      'aria-label': a.found ? `Open ${a.name}` : `${a.name}, not installed`,
+      onClick: open,
+    },
+    h('span', { class: 'oic' }, img, a.found ? null : h('span', { class: 'oarrow', 'aria-hidden': 'true' }, downArrow())),
+    h(
+      'span',
+      { class: 'otx' },
+      h('span', { class: 'onm' }, a.name.replace('EF ', '')),
+      a.found ? null : h('span', { class: 'osub' }, 'Not installed')
+    )
+  );
+}
+// The slim sidebar's mark on a tile that is not installed: a 14 px arrow pointing down.
+function downArrow() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(NS, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('width', '14');
+  s.setAttribute('height', '14');
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', 'M12 5v14M6 13l6 6 6-6');
+  s.append(p);
+  return s;
+}
 async function sideBits() {
   const apps = await api('otherApps');
   const bo = await api('backupOverview');
   const worst = bo.places.find((p) => p.color === 'red') || bo.places.find((p) => p.color === 'amber');
+  K.otherApps = apps.map((a) => a.id + (a.found ? '+' : '-')).join(' ');
   return [
-    h('h4', {}, 'Open'),
-    ...apps.map((a) =>
-      h(
-        'button',
-        {
-          class: 'ob' + (a.found ? '' : ' off'),
-          title: a.found ? 'Open ' + a.name + ' (or bring it to the front)' : a.name + ' is not on this PC. Click to get it.',
-          onClick: () => (a.found ? api('openApp', a.id) : api('openUrl', a.page)),
-        },
-        h('img', { src: 'appicons/' + APP_ICON[a.id], alt: '' }),
-        h('span', {}, a.name.replace('EF ', ''))
-      )
-    ),
+    h('h4', {}, 'OTHER APPS'),
+    ...apps.map(otherAppTile),
     h(
       'div',
       { class: 'stat' },
@@ -120,6 +150,17 @@ async function refreshSide() {
   const o = $('.open');
   if (o) o.replaceChildren(...(await sideBits()));
 }
+// The apps folder is read at start, and again whenever Komanda's window comes to the front, so an
+// app installed or removed meanwhile shows without a restart. The list is only redrawn if it changed.
+window.addEventListener('focus', async () => {
+  if (!$('.open')) return;
+  try {
+    const apps = await api('otherApps');
+    if (apps.map((a) => a.id + (a.found ? '+' : '-')).join(' ') !== K.otherApps) refreshSide();
+  } catch {
+    /* the list stays as it was */
+  }
+});
 async function lockNow(forget) {
   if (!(await leaveOk())) return;
   await api('lockNow', forget);
@@ -168,7 +209,7 @@ async function shell() {
         )
       : h('button', { class: 'ob2 sm', onClick: () => go('settings') }, 'Make a password'),
     hasPw ? h('button', { class: 'ob2 sm', title: 'Lock and forget my saved sign in', onClick: () => lockNow(true) }, 'Log out') : null,
-    h('button', { class: 'ob2 sm acc', title: 'EF Komanda is free. Chip in if it helps you.', onClick: () => donateBox() }, 'Donate')
+    h('button', { class: 'ob2 sm acc', title: 'Ways to give', onClick: () => donateBox() }, 'Donate')
   );
   const foot = h(
     'div',

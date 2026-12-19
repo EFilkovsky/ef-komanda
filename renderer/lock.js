@@ -3,7 +3,7 @@
 // the backups to the cloud on its own, so the step says so (DEC-125 item 10).
 const BACKUP_ONEDRIVE_LINE = 'If OneDrive backs up your Documents folder, it uploads these backups too.';
 const RK_WORDS =
-  "EF Komanda does not store this key, so it can't reset a password. If both the password and the key are lost, the backup can't be opened.";
+  "EF Komanda keeps no copy of this key. If you lose both your password and this key, your pay, private notes and backups can't be opened.";
 function strengthMeter() {
   const bar = h('i', { style: { width: '0%' } });
   const lab = h('div', { class: 'hint' }, ' ');

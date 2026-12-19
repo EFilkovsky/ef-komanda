@@ -21,9 +21,11 @@ that ships with it.
 ## What EF Komanda does with your data
 
 Everything lives in one file on your own computer, in your EF Tools book. There
-is no account, and your book is never sent to a server. Pay and private notes are encrypted
+is no account, and EF Komanda never uploads your book. A person's pay, home
+address, union status, tags, private notes and safety details are encrypted
 with your password; the key is wrapped with that password and with a recovery
-key, and neither is stored anywhere.
+key, and neither is stored anywhere. Names, phone numbers and emails are not
+encrypted.
 
 What leaves the computer is address and map lookups (through EF Komanda's map
 service to Google Maps, or to OpenStreetMap services when Google maps are
@@ -34,7 +36,8 @@ number, never a name, a phone number, pay or notes. See
 
 ## Known limits, by design
 
-- A lost password **and** a lost recovery key means the book cannot be opened.
-  There is no reset, because there is nobody holding a second key.
+- A lost password **and** a lost recovery key means the private part of the
+  book (pay, private notes and backups) cannot be opened. There is no reset,
+  because there is nobody holding a second key.
 - Anyone with your Windows account and your password has your book. Komanda
   protects data at rest, not from somebody already signed in as you.

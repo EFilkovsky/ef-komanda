@@ -226,22 +226,81 @@ test('README, SECURITY and PRIVACY carry Public\u2019s words (R006 Job 5; DEC-07
     /## Credit If you share this app or build on its code, please give visible credit to Eyal Filkovsky and EF Tools\. This is a request, not a condition of the license\./
   );
   assert.doesNotMatch(readme, /release\.yml|never on anyone's own machine/);
-  // SECURITY (A3).
+  // SECURITY (A3, then Public's R008 check, section 3).
   assert.match(sec, /\*\*Email:\*\* eftoolssupport@eyalfilkovsky\.com/);
   assert.match(
     sec,
-    /Everything lives in one file on your own computer, in your EF Tools book\. There is no account, and your book is never sent to a server\./
-  );
-  // PRIVACY (A4, and the short version from the 1.8.0 words).
-  assert.match(
-    priv,
-    /Short version: EF Komanda keeps your work on your own computer\. There is no account, and the app collects no usage data and runs no analytics\./
+    /Everything lives in one file on your own computer, in your EF Tools book\. There is no account, and EF Komanda never uploads your book\./
   );
   assert.match(
-    priv,
-    /stored in a single file on your own computer, in your EF Tools book\. Your book is never uploaded\. Only the lookups listed below leave your computer\./
+    sec,
+    /A lost password \*\*and\*\* a lost recovery key means the private part of the book \(pay, private notes and backups\) cannot be opened\./
   );
-  assert.match(priv, /Your book is never sent to a server\. The only server EF Komanda runs is the map service described above\./);
+  // PRIVACY (A4, then Public's R008 check, section 3).
+  assert.match(
+    priv,
+    /Short version: EF Komanda keeps your work on your own computer\. It needs no account and shows no ads\. The app collects no usage data and runs no analytics\./
+  );
+  assert.match(
+    priv,
+    /stored in a single file on your own computer, in your EF Tools book\. EF Komanda never uploads that file\. Only the lookups listed below leave your computer\./
+  );
+  assert.match(priv, /That request carries nothing from your book\. As with any web request, GitHub can see your internet address\./);
+  assert.match(priv, /EF Komanda never uploads your book\. The only service it runs is the map service described above\./);
   assert.match(priv, /not linked to your name or to your book/, 'kept as it was');
-  assert.match(priv, /No analytics, no crash reporting, no usage statistics/, 'kept as it was');
+  // "Your book is never sent/uploaded" is a claim about every program on the PC (OneDrive can
+  // upload it). The words say what EF Komanda does.
+  for (const [name, t] of [
+    ['README.md', readme],
+    ['SECURITY.md', sec],
+    ['PRIVACY.md', priv],
+  ])
+    assert.doesNotMatch(t, /book is never (sent|uploaded)|no tracking/i, name);
+});
+
+test('CODE_SIGNING_POLICY.md says who signs, and nothing that is not confirmed (R007 Job 5; DEC-147, DEC-151)', () => {
+  const t = read('CODE_SIGNING_POLICY.md').replace(/\s+/g, ' ');
+  assert.match(
+    t,
+    /From version 1\.7\.4, the direct-download installer is signed by Eyal Filkovsky with Microsoft Artifact Signing\. Earlier versions are not signed\. The Microsoft Store version is checked by Microsoft and is not covered by this policy\./
+  );
+  assert.match(t, /The program \(`EF Komanda\.exe`\), its uninstaller and the installer \(`EF-Komanda-Setup-<version>\.exe`\)\./);
+  assert.match(
+    t,
+    /The project has one maintainer, Eyal Filkovsky \(\[@EFilkovsky\]\(https:\/\/github\.com\/EFilkovsky\)\)\. He reviews, merges, builds and signs\./
+  );
+  assert.match(t, /The installer's SHA-256 checksum is published on eyalf\.com\./);
+  assert.match(t, /The app collects no usage data and runs no analytics\./);
+  // SignPath is out, "self-signed" is never said, and two-step sign-in is not confirmed.
+  assert.doesNotMatch(t, /SignPath|self-signed|self signed|certificate provided by/i);
+  assert.doesNotMatch(t, /multi-factor|two-factor|two-step|2FA|MFA/i);
+  assert.doesNotMatch(t, /telemetry|no tracking|no server|nothing is uploaded|works offline|zero data/i);
+  assert.doesNotMatch(t, /Approve a signing request|Nothing else is signed|never on anyone's own machine/);
+  assert.doesNotMatch(t, /other EF (apps|tools)/i);
+  assert.doesNotMatch(t, /\b(Dubldit|Opys|Wrangler|Kartka)\b/);
+  assert.doesNotMatch(t, /eyal@eyalfilkovsky\.com/);
+  // The README points at it with the same sentence.
+  assert.match(read('README.md').replace(/\s+/g, ' '), /signed by Eyal Filkovsky with Microsoft Artifact Signing/);
+});
+
+test('the screens carry Public\u2019s corrections (R007 Job 5, R008 check section 2)', () => {
+  const s = read('renderer/settings.js');
+  const key =
+    "EF Komanda keeps no copy of this key. If you lose both your password and this key, your pay, private notes and backups can't be opened.";
+  assert.ok(read('renderer/lock.js').includes(key));
+  assert.ok(read('renderer/extras2.js').includes(key));
+  assert.ok(s.includes('Names, phone numbers, call times and the rest of your book are never sent to the map service.'));
+  assert.ok(
+    s.includes(
+      'Komanda also checks for a new version in the background. You can turn that off in Settings, This computer. It sends an email only when you press Send. The Microsoft Store version is updated by the Store.'
+    )
+  );
+  assert.ok(s.includes('can read the private part without the password or the recovery key.'));
+  assert.ok(s.includes('A recovery key is made at setup. It is the only way back in if you lose your password.'));
+  for (const f of renderer) {
+    const t = read(f);
+    assert.doesNotMatch(t, /Nothing else leaves this computer|never go anywhere|made once, at setup|can't reset a password/, f);
+  }
+  // The Store sentence is true: the Store copy does not run Komanda's own update check.
+  assert.match(read('main.js'), /process\.windowsStore/);
 });

@@ -69,7 +69,7 @@ const HELP = {
   ],
   recovery: [
     'What is the recovery key?',
-    "EF Komanda does not store this key, so it can't reset a password. If both the password and the key are lost, the backup can't be opened.",
+    "EF Komanda keeps no copy of this key. If you lose both your password and this key, your pay, private notes and backups can't be opened.",
   ],
 };
 function helpFor(k) {

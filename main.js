@@ -20,6 +20,8 @@ const core = require('./src/core');
 const B = require('./src/backup');
 const { build } = require('./src/api');
 const { createLook, splashLook, SPLASH_PAGE, defaultFile: defaultLookFile } = require('./src/look');
+const OtherApps = require('./src/apps');
+const Report = require('./src/report');
 const { makeDispatch } = require('./src/dispatch');
 
 const headless = process.argv.includes('--backup');
@@ -152,9 +154,11 @@ function setDamagedBookAside(err) {
     initCore();
     startAction = ['open-backup'];
     logLine('start-up: damaged book set aside as ef-tools.damaged-' + stamp + '.db');
+    note('book_set_aside');
     return true;
   } catch (e) {
     logLine('set aside: ' + (e.stack || e.message));
+    note('book_set_aside_failed', { err: e });
     return false;
   }
 }
@@ -219,11 +223,43 @@ const ui = {
     return r.filePath;
   },
   // https pages, one plain email address, one plain phone number. Nothing else leaves the app.
-  openUrl: (u) => {
+  // The answer says whether Windows opened it, so a page can say so when no web browser opens.
+  openUrl: async (u) => {
     u = String(u || '');
     const ok = /^https:\/\//i.test(u) || /^mailto:[^\s?&#%]+@[^\s?&#%]+$/i.test(u) || /^tel:\+?[0-9]{3,15}$/.test(u);
     if (!ok) return { ok: false, error: 'That link cannot be opened from here.' };
-    shell.openExternal(u).catch((e) => logLine('openUrl: ' + e.message));
+    try {
+      await shell.openExternal(u);
+      return { ok: true };
+    } catch (e) {
+      logLine('openUrl: ' + (e && e.code ? e.code : 'failed'));
+      note('browser_failed', { err: e });
+      return { ok: false, failed: true };
+    }
+  },
+  // Report a problem (design-specs\report-a-problem.md). The order of steps is the spec's: save the
+  // zip in Downloads, show it in File Explorer, then open the email. The zip holds about.txt and
+  // the report log, never komanda.log, and nothing from the book.
+  reportInfo: () => ({ version: app.getVersion(), windows: Report.windowsVersion() }),
+  reportSave: async () => {
+    const r = Report.save({ folder: app.getPath('downloads'), logFile: reportLogFile(), version: app.getVersion() });
+    if (!r.ok) return r;
+    note('report_saved');
+    shell.showItemInFolder(r.file);
+    let mailed = true;
+    try {
+      await shell.openExternal(r.mail.url);
+    } catch {
+      mailed = false;
+    }
+    return { ok: true, name: r.name, mailed };
+  },
+  // Only a report this app made, by its exact name, in Downloads.
+  reportShow: (name) => {
+    if (!/^EF Komanda - Problem report - \d{4}-\d{2}-\d{2} \d{2}-\d{2}\.zip$/.test(String(name || ''))) return { ok: false };
+    const f = path.join(app.getPath('downloads'), name);
+    if (!fs.existsSync(f)) return { ok: false };
+    shell.showItemInFolder(f);
     return { ok: true };
   },
   // shell.openExternal rejects when Windows has no handler for mailto:, which is common when
@@ -386,15 +422,25 @@ const ui = {
         await Promise.race([B.runNow({ force: false, reason: 'close' }), new Promise((r) => setTimeout(r, CLOSE_BACKUP_MS))]);
     } catch (e) {
       logLine('backup before update: ' + e.message);
+      note('backup_before_update_failed', { err: e });
     }
     closeBook();
     updater.quitAndInstall(false, true);
     return { ok: true };
   },
   // If the other app is already running, bring its window to the front. Otherwise start it.
-  openApp: (p) =>
+  // A Store copy is started by its Windows app ID (appId), since its program file can't be run
+  // directly. The answer never carries Windows' own error text: the page shows the family's words.
+  openApp: (p, appId) =>
     new Promise((resolve) => {
-      const start = () => shell.openPath(p).then((e) => resolve({ ok: !e, error: e }));
+      const start = () => {
+        if (appId && process.platform === 'win32')
+          return execFile('explorer.exe', ['shell:AppsFolder\\' + appId], { windowsHide: true }, () => resolve({ ok: true }));
+        return shell.openPath(p).then(
+          (e) => resolve({ ok: !e }),
+          () => resolve({ ok: false })
+        );
+      };
       if (process.platform !== 'win32') return start();
       const ps = `$n=[IO.Path]::GetFileNameWithoutExtension($env:EF_APP_EXE);$p=Get-Process -Name $n -ErrorAction SilentlyContinue|Where-Object{$_.MainWindowHandle -ne 0}|Select-Object -First 1;
 if(-not $p){'none';exit};Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")]public static extern bool ShowWindowAsync(IntPtr h,int c);[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h);';
@@ -506,6 +552,10 @@ function logLine(text) {
     /* a machine that cannot write its own log is past helping here */
   }
 }
+// The report log: the only log that may go in a problem report (src/report.js). A line is a time,
+// a fixed label and at most a count and an error's code or class name. Nothing else can be put in.
+const reportLogFile = () => path.join(app.getPath('userData'), 'komanda-report.log');
+const note = (label, opts) => Report.note(reportLogFile(), label, opts);
 function loadState() {
   try {
     return JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
@@ -524,6 +574,7 @@ function closeBook() {
     }
   } catch (e) {
     logLine('close: ' + e.message);
+    note('close_failed', { err: e });
   }
 }
 const CLOSE_BACKUP_MS = 20000; // how long a backup on the way out may take before we leave anyway
@@ -665,7 +716,11 @@ function startUpdates() {
         }
       });
     });
-    updater.on('error', (e) => logLine('update: ' + ((e && e.message) || e))); // quiet on screen, but written down
+    // quiet on screen, but written down
+    updater.on('error', (e) => {
+      logLine('update: ' + ((e && e.message) || e));
+      note('update_failed', { err: e });
+    });
     const check = () => {
       if (!core.state.db || (api && api.prefGet('update_off'))) return;
       updater.checkForUpdates().catch(() => {});
@@ -860,7 +915,10 @@ if (!process.windowsStore) {
     /* not Windows */
   }
 }
-const logCrash = (what, err) => logLine(what + ' ' + ((err && (err.stack || err.message)) || String(err)));
+const logCrash = (what, err) => {
+  logLine(what + ' ' + ((err && (err.stack || err.message)) || String(err)));
+  note('crash', { err: err instanceof Error ? err : null });
+};
 process.on('unhandledRejection', (reason) => logCrash('unhandledRejection', reason));
 if (headless) {
   // No window and nobody watching: write it down and leave with a failure code.
@@ -879,6 +937,7 @@ if (headless) {
     } catch (e) {
       failed = e;
       logLine('scheduled backup failed: ' + e.message);
+      note('backup_failed', { err: e });
     }
     // A scheduled backup runs with no window, so a failure used to reach nobody but a log file.
     if (failed) {
@@ -932,6 +991,7 @@ if (headless) {
       opened = true;
     } catch (e) {
       logLine('start-up: ' + (e.stack || e.message));
+      note('start_failed', { err: e });
       if (!headless && setDamagedBookAside(e)) opened = true;
       else
         dialog.showErrorBox(
@@ -953,7 +1013,19 @@ if (headless) {
       ui.look.watch((t) => send('look', t));
     } catch (e) {
       logLine('shared look: ' + e.message);
+      note('look_failed', { err: e });
     }
+    // Komanda's note for the other EF apps (design-specs\other-apps-list.md, section 7), written
+    // on every start of an installed copy. A copy run from the source folder writes none.
+    if (app.isPackaged) {
+      const exe = process.execPath;
+      const r = OtherApps.writeOwn({ version: app.getVersion(), program: exe, launch: OtherApps.storeAppId(exe) || exe });
+      if (!r.ok) {
+        logLine('apps note: ' + r.code);
+        note('apps_note_failed', { err: r.code });
+      }
+    }
+    note('started', { version: app.getVersion() });
     api = build(ui);
     // Dragging a finished file out to the desktop, or into an email. This has to be a
     // one-way send rather than the usual invoke: startDrag must run while the mouse is
@@ -986,6 +1058,7 @@ if (headless) {
     );
     createWindow().catch((e) => {
       logLine('window: ' + (e.stack || e.message));
+      note('window_failed', { err: e });
       dialog.showErrorBox('EF Komanda', 'Komanda could not open its window. Reinstalling usually fixes this.');
       app.exit(1);
     });
@@ -1014,15 +1087,22 @@ if (headless) {
       const stop = new Promise((r) => setTimeout(r, CLOSE_BACKUP_MS));
       const run = B.runNow({ force: false, reason: 'close' })
         .then((r) => {
-          if (r && r.ok === false) logLine('backup on close failed: ' + (r.error || JSON.stringify(r.results || [])));
+          if (r && r.ok === false) {
+            logLine('backup on close failed: ' + (r.error || JSON.stringify(r.results || [])));
+            note('backup_failed');
+          }
         })
-        .catch((e) => logLine('backup on close failed: ' + e.message));
+        .catch((e) => {
+          logLine('backup on close failed: ' + e.message);
+          note('backup_failed', { err: e });
+        });
       Promise.race([run, stop]).finally(() => app.quit());
     }
   });
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => {
     if (ui.look) ui.look.stop();
+    note('closed');
     closeBook();
   });
 }

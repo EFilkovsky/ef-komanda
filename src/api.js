@@ -595,9 +595,12 @@ function build(ui) {
     navCounts: () => HOME.navCounts(),
     openApp: (id) => {
       const a = A.detect().find((x) => x.id === id && x.found);
-      return a ? ui.openApp(a.path) : { ok: false, error: 'That app is not on this PC.' };
+      return a ? ui.openApp(a.path, a.launch) : { ok: false, error: 'That app is not on this PC.' };
     },
     openUrl: (u) => ui.openUrl(u),
+    reportInfo: () => ui.reportInfo(),
+    reportSave: () => ui.reportSave(),
+    reportShow: (name) => ui.reportShow(name),
     about: () => ({ version: DB.APP_VERSION, layout: DB.LAYOUT, file: state.file, dataDir: state.dir }),
     showData: () => ui.showItem(state.file),
     quit: () => ui.quit(),

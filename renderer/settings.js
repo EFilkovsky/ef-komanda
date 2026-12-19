@@ -995,7 +995,7 @@ async function pageSettings(tab0) {
           h(
             'div',
             { class: 'hint', style: { marginTop: '14px', lineHeight: '1.55' } },
-            'The addresses you type are sent to the map service and on to Google, so they can be checked and put on the map. Nothing else leaves this computer: names, numbers, call times and the rest of your book never go anywhere. If the map service cannot be reached, the app quietly falls back to free OpenStreetMap maps and carries on.'
+            'The addresses you type are sent to the map service and on to Google, so they can be checked and put on the map. Names, phone numbers, call times and the rest of your book are never sent to the map service. If the map service cannot be reached, the app quietly falls back to free OpenStreetMap maps and carries on.'
           )
         );
       })();
@@ -1085,12 +1085,12 @@ async function pageSettings(tab0) {
             'No account and no ads. The app collects no usage data and runs no analytics.',
             'A few things are looked up on the internet for you, without a button: an address you type (to suggest it and to put it on the map), the map pictures, and, on a call sheet, sunrise, weather and the nearest hospital for the shoot location.',
             'What goes out for a lookup is the address (or the location’s name when it has no address) and the shoot date, with a random install number that lets the map service limit heavy use. People’s names, phone numbers, pay and notes are never sent.',
-            'Komanda also checks for a new version in the background (This computer has the switch), and sends an email only when you press Send.',
+            'Komanda also checks for a new version in the background. You can turn that off in Settings, This computer. It sends an email only when you press Send. The Microsoft Store version is updated by the Store.',
           ]),
           grp('The private half of the book', [
-            'Pay rates, addresses, union status and personal notes are encrypted with AES-256-GCM and unlocked by your password.',
-            'The password is turned into a key with scrypt and is never stored, so nobody - including the app - can read the private part without it.',
-            'A printed recovery key is made once, at setup, as the only way back in if the password is lost.',
+            'Pay rates, home addresses, union status and personal notes are encrypted with AES-256-GCM and unlocked by your password.',
+            'The password is turned into a key with scrypt and is never stored, so nobody, including the app, can read the private part without the password or the recovery key.',
+            'A recovery key is made at setup. It is the only way back in if you lose your password.',
             'Lock the book from the menu or let it lock itself; the private fields go dark and the rest keeps working.',
           ]),
           grp('Not losing the work', [
