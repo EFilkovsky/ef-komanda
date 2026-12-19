@@ -264,8 +264,21 @@ screen('Calm animations is off at first start; Windows\u2019 reduce motion locks
       calm: document.body.classList.contains('calm'),
       dim: getComputedStyle(l.querySelector('input')).opacity,
       hintDim: getComputedStyle(l.querySelector('.rmhint')).opacity,
+      words: l.querySelector('.calmw').textContent,
+      name: l.querySelector('input').getAttribute('aria-label'),
     }));
-  assert.deepEqual(await box(), { checked: false, disabled: false, hint: '', calm: false, dim: '1', hintDim: '1' });
+  // The label is the brand sheet's, and it is the box's name too (DEC-140 item 8).
+  const WORDS = 'Calm animations (turn off movement)';
+  assert.deepEqual(await box(), {
+    checked: false,
+    disabled: false,
+    hint: '',
+    calm: false,
+    dim: '1',
+    hintDim: '1',
+    words: WORDS,
+    name: null,
+  });
   await s.page.emulateMedia({ reducedMotion: 'reduce' });
   await settle(s);
   assert.deepEqual(await box(), {
@@ -275,11 +288,15 @@ screen('Calm animations is off at first start; Windows\u2019 reduce motion locks
     calm: true,
     dim: '0.45',
     hintDim: '1',
+    // Locked, a screen reader says "Calm animations, checked, unavailable", then the hint.
+    words: WORDS,
+    name: 'Calm animations',
   });
   assert.equal(await s.page.$eval('.calmbox input', (i) => i.getAttribute('aria-describedby')), 'calm-hint');
   await s.page.emulateMedia({ reducedMotion: 'no-preference' });
   await settle(s);
   assert.equal((await box()).checked, false, 'back to the person\u2019s own choice');
+  assert.equal((await box()).name, null, 'unlocked, the name is the label again');
   await s.page.click('.calmbox input');
   await settle(s);
   assert.equal((await box()).calm, true, 'the person can turn it on');

@@ -6,8 +6,10 @@ What is new.
 ## 1.8.0 — unreleased
 
 - **One look for every EF app.** Pick Eyal's Theme, Light, Dark or Match
-  Windows in Settings, and every EF app on this PC changes with it. Match
-  Windows follows Windows' own light or dark setting.
+  Windows in Settings, and the other EF apps that share the look follow it.
+  Match Windows follows Windows' own light or dark setting.
+- **The splash stays still.** It shows the app's name and version, in the look
+  you picked, and closes the moment the window is ready.
 - **Sort by more than one column.** Press a heading to sort A to Z, again for
   Z to A, and again to go back. Hold Shift and press another heading to sort by
   up to three. Dates start newest first. The headings work from the keyboard

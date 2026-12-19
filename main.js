@@ -10,6 +10,7 @@ const {
   powerMonitor,
   nativeImage,
   Notification,
+  nativeTheme,
 } = require('electron');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -18,7 +19,7 @@ const os = require('os');
 const core = require('./src/core');
 const B = require('./src/backup');
 const { build } = require('./src/api');
-const { createLook } = require('./src/look');
+const { createLook, splashLook, SPLASH_PAGE, defaultFile: defaultLookFile } = require('./src/look');
 const { makeDispatch } = require('./src/dispatch');
 
 const headless = process.argv.includes('--backup');
@@ -698,38 +699,44 @@ function argAction(argv) {
   return null;
 }
 
-// Launching Electron, opening the book and reading it takes a moment, and until the main
-// window can paint there is nothing on screen at all, so a double-click looks ignored.
-// This only appears if that wait actually runs long: on a quick machine the main window
-// is up before the timer fires and nobody ever sees it, which is better than a flash.
+// The splash (design-specs\splash.md, Piece 7): a small still window that says which app is
+// starting. It is up from the moment the main window starts loading until that window is ready,
+// with no minimum time, and it is centered on the screen the main window will open on. It reads
+// the shared look file itself, takes no keyboard input and cannot be focused.
 let splash = null,
   splashTimer = null;
-function openSplash() {
+function openSplash(place) {
   if (process.argv.includes('--hidden-start')) return; // started with Windows: stay out of the way
-  splashTimer = setTimeout(() => {
-    splashTimer = null;
-    if (!win || win.isDestroyed() || win.isVisible()) return;
-    try {
-      splash = new BrowserWindow({
-        width: 300,
-        height: 190,
-        frame: false,
-        resizable: false,
-        movable: false,
-        center: true,
-        show: true,
-        skipTaskbar: true,
-        alwaysOnTop: true,
-        backgroundColor: '#09090a',
-        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
-      });
-      splash.loadFile(path.join(__dirname, 'renderer', 'splash.html'));
-      // If the main window never arrives, this must not be left on screen on its own.
-      setTimeout(closeSplash, 30000);
-    } catch {
-      splash = null;
-    }
-  }, 600);
+  if (!win || win.isDestroyed() || win.isVisible()) return;
+  try {
+    const look = splashLook(defaultLookFile(), nativeTheme.shouldUseDarkColors);
+    const W = 300,
+      H = 190;
+    const on = place && typeof place.x === 'number' ? screen.getDisplayMatching(place) : screen.getPrimaryDisplay();
+    const a = on.workArea;
+    splash = new BrowserWindow({
+      width: W,
+      height: H,
+      x: Math.round(a.x + (a.width - W) / 2),
+      y: Math.round(a.y + (a.height - H) / 2),
+      frame: false,
+      resizable: false,
+      movable: false,
+      focusable: false,
+      show: true,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      backgroundColor: SPLASH_PAGE[look],
+      // No preload and no access to anything: its one script reads the look and version below.
+      // zoomFactor 1: it does not change with the app's text size.
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, zoomFactor: 1 },
+    });
+    splash.loadFile(path.join(__dirname, 'renderer', 'splash.html'), { query: { look, v: app.getVersion() } });
+    // If the main window never arrives, this must not be left on screen on its own.
+    splashTimer = setTimeout(closeSplash, 30000);
+  } catch {
+    splash = null;
+  }
 }
 function closeSplash() {
   if (splashTimer) {
@@ -770,7 +777,7 @@ async function createWindow() {
   });
   buildMenu();
   if (st.max) win.maximize();
-  openSplash();
+  openSplash(pl);
   win.once('ready-to-show', () => {
     closeSplash();
     if (!process.argv.includes('--hidden-start')) win.show();

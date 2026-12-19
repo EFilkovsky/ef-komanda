@@ -65,6 +65,18 @@ function write(file, look, data) {
   }
 }
 
+// The splash reads the shared file itself (design-specs\splash.md, section 7): the look the person
+// picked, Light or Dark for Match Windows, and Eyal's Theme when there is no file or it can't be
+// read. windowsIsDark says which way Windows is set.
+function splashLook(file, windowsIsDark) {
+  const r = readOnce(file);
+  if (r.state !== 'ok') return 'eyal';
+  if (r.look === 'windows') return windowsIsDark ? 'dark' : 'light';
+  return r.look;
+}
+// The page color of each look, for the splash window before its page has painted.
+const SPLASH_PAGE = { eyal: '#09090a', light: '#f4f1ec', dark: '#1c1d21' };
+
 /**
  * @param {{ file?: string, pause?: (ms: number) => Promise<any>, fallback?: () => string, log?: (line: string) => void }} [options]
  */
@@ -187,4 +199,4 @@ function createLook({ file = defaultFile(), pause = wait, fallback = () => 'eyal
   };
 }
 
-module.exports = { LOOKS, RETRY_MS, defaultFile, readOnce, read, write, createLook };
+module.exports = { LOOKS, RETRY_MS, defaultFile, readOnce, read, write, createLook, splashLook, SPLASH_PAGE };

@@ -1,6 +1,6 @@
 // Desktop habits and little helpers: side bar, shortcuts, command palette, drag in, updates, what is new, report a problem.
 const VERSION_NOTES = [
-  'New in 1.8.0: one look for every EF app. Pick Eyal\u2019s Theme, Light, Dark or Match Windows in Settings, and every EF app on this PC changes with it.',
+  'New in 1.8.0: one look for every EF app. Pick Eyal\u2019s Theme, Light, Dark or Match Windows in Settings, and the other EF apps that share the look follow it.',
   'New in 1.8.0: sort by up to three columns. Press a heading for A to Z, again for Z to A, again to go back. Hold Shift to add a column. Dates start newest first.',
   'New in 1.8.0: the menu bar shows when you press Alt. Every shortcut works as before.',
   'New in 1.8.0: a click beside a box no longer closes it, so nothing you typed is lost. Esc, Cancel or Close closes it.',
@@ -295,9 +295,13 @@ function applyLook() {
   document.body.classList.add('d-' + d);
   document.body.classList.toggle('calm', calmOn());
 }
+const CALM_LABEL = 'Calm animations (turn off movement)';
 function calmBox() {
-  const inp = h('input', { type: 'checkbox', 'aria-label': 'Calm animations', 'aria-describedby': 'calm-hint' });
-  const words = h('span', { class: 'calmw' }, 'Calm animations');
+  // The label is the brand sheet's (DEC-140 item 8). Only while Windows locks the box does it get a
+  // short name, so a screen reader says "Calm animations, checked, unavailable" and then the hint
+  // (reduce-motion-hint.md, section 5). The words on screen never change.
+  const inp = h('input', { type: 'checkbox', 'aria-describedby': 'calm-hint' });
+  const words = h('span', { class: 'calmw' }, CALM_LABEL);
   const hint = h('span', { class: 'rmhint', id: 'calm-hint' });
   const label = h('label', { class: 'cb calmbox', style: { marginTop: '10px' } }, inp, h('span', { class: 'calmtx' }, words, hint));
   const sync = () => {
@@ -305,6 +309,8 @@ function calmBox() {
     inp.checked = rm || localStorage.getItem('calm') === '1';
     inp.disabled = rm;
     label.classList.toggle('locked', rm);
+    if (rm) inp.setAttribute('aria-label', 'Calm animations');
+    else inp.removeAttribute('aria-label');
     hint.textContent = rm ? REDUCE_MOTION_LINE : '';
     hint.hidden = !rm;
   };

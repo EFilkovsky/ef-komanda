@@ -160,6 +160,7 @@ test('Calm animations is off at first start, and Windows\u2019 reduce motion loc
   const x = read('renderer/extras.js');
   assert.match(x, /const calmOn = \(\) => reduceMotion\(\) \|\| localStorage\.getItem\('calm'\) === '1';/);
   assert.match(x, /'On, because Windows is set to reduce motion\. You can change that in Windows Settings\.'/);
+  assert.match(x, /const CALM_LABEL = 'Calm animations \(turn off movement\)';/, 'the brand sheet\u2019s label (DEC-140 item 8)');
   for (const f of renderer) assert.doesNotMatch(read(f), /getItem\('calm'\) !== '0'/, f + ' does not treat no answer as on');
 });
 
@@ -180,6 +181,10 @@ test('the version is 1.8.0, and What is new names no unreleased app and makes no
   const part = log.slice(log.indexOf('## 1.8.0'), log.indexOf('## 1.7.4'));
   for (const t of [part, ...notes.map((n) => n.text)]) {
     assert.doesNotMatch(t, /\b(Dubldit|Opys|Wrangler|Kartka|coming soon|will be|always|never)\b/i);
+    // DEC-140 item 10: true whichever EF apps are installed.
+    assert.doesNotMatch(t.replace(/\s+/g, ' '), /every EF app on this PC changes with it/);
   }
+  assert.match(part.replace(/\s+/g, ' '), /the other EF apps that share the look follow it\./);
+  assert.ok(notes.some((n) => /the other EF apps that share the look follow it\./.test(n.text)));
   assert.match(log, /## 1\.7\.4 — December 14, 2026/);
 });
