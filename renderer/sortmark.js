@@ -155,9 +155,11 @@ function sortChevron(d) {
 // are sorted, the tooltip, the screen-reader words and aria-sort. tab says whether it is the row's
 // one Tab stop.
 function sortHeading(el, heading, kind, st, tab) {
+  const SortMark = /** @type {any} */ (globalThis).SortMark;
   const words = document.createElement('span');
   words.className = 'shw';
   words.textContent = heading;
+  /** @type {Element[]} */
   const kids = [words];
   if (st.d) kids.push(sortChevron(st.d));
   if (st.place) {

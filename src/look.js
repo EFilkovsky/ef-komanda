@@ -65,6 +65,9 @@ function write(file, look, data) {
   }
 }
 
+/**
+ * @param {{ file?: string, pause?: (ms: number) => Promise<any>, fallback?: () => string, log?: (line: string) => void }} [options]
+ */
 function createLook({ file = defaultFile(), pause = wait, fallback = () => 'eyal', log = () => {} } = {}) {
   let pick = null; // the look in use
   let failed = false; // a save failed: keep our own pick, and don't follow the other apps

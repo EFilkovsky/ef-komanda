@@ -106,8 +106,10 @@ test('No: the EF Tools folder goes only when nothing else is left in it', () => 
 });
 
 test('the uninstaller never deletes an EF Tools folder as a whole, in either place', () => {
+  // GitHub's Windows test run checks files out with CRLF line ends. "." stops at "\r", so the
+  // "\r" goes first, or no comment would be taken out there.
   const code = NSH.split('\n')
-    .map((l) => l.replace(/;.*$/, ''))
+    .map((l) => l.replace(/\r$/, '').replace(/;.*$/, ''))
     .join('\n');
   assert.doesNotMatch(code, /RMDir \/r "\$(PROFILE|APPDATA)\\EF Tools"/);
   assert.doesNotMatch(code, /ef-tools-settings\.json/, 'the shared look file is not named in any delete');
