@@ -1,6 +1,6 @@
 // Desktop habits and little helpers: side bar, shortcuts, command palette, drag in, updates, what is new, report a problem.
 const VERSION_NOTES = [
-  'New in 1.8.0: one look for every EF app. Pick Eyal\u2019s Theme, Light, Dark or Match Windows in Settings, and the other EF apps that share the look follow it.',
+  'New in 1.8.0: one look for every EF app. Pick Eyal\u2019s Theme, Light, Dark or Match Windows in Settings.',
   'New in 1.8.0: a new icon. A thin line across the top of the window and a badge on the mask mark show which EF app you are in.',
   'New in 1.8.0: sort by up to three columns. Press a heading for A to Z, again for Z to A, again to go back. Hold Shift to add a column. Dates start newest first.',
   'New in 1.8.0: the menu bar shows when you press Alt. Every shortcut works as before.',
@@ -134,8 +134,11 @@ function donateBox() {
   const give = async (w) => {
     const r = await api('openUrl', w.url(pick));
     if (r && r.ok) return;
-    toast(`Komanda could not open your web browser. The address is ${w.plain}.`, 12000, {
+    // It answers a press on this page, so it shows at once, above the shade. It stays the 9
+    // seconds of a message with a link, and "Copied." shows under it (tour-stops.md, last section).
+    toast(`Komanda could not open your web browser. The address is ${w.plain}.`, 9000, {
       label: 'Copy address',
+      keep: true,
       run: () => navigator.clipboard.writeText(w.plain).then(() => toast('Copied.')),
     });
   };

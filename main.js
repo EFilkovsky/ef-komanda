@@ -429,13 +429,20 @@ const ui = {
     return { ok: true };
   },
   // If the other app is already running, bring its window to the front. Otherwise start it.
-  // A Store copy is started by its Windows app ID (appId), since its program file can't be run
-  // directly. The answer never carries Windows' own error text: the page shows the family's words.
+  // Windows' Start menu list of EF apps, as text (other-apps-list.md, section 7c). Hidden, no window.
+  startList: () => OtherApps.runList(),
+  // A Store copy, and a copy found in Windows' Start menu list, is started by its Windows app ID
+  // (appId), through Explorer (other-apps-list.md, section 7c, part 3). Windows doesn't say whether
+  // the app opened, so the only failure that can be told is Explorer itself not starting. The
+  // answer never carries Windows' own error text: the page shows the family's words.
   openApp: (p, appId) =>
     new Promise((resolve) => {
       const start = () => {
         if (appId && process.platform === 'win32')
-          return execFile('explorer.exe', ['shell:AppsFolder\\' + appId], { windowsHide: true }, () => resolve({ ok: true }));
+          return execFile('explorer.exe', ['shell:AppsFolder\\' + appId], { windowsHide: true }, (err) =>
+            // Explorer ends with code 1 even when it worked. A text code (ENOENT) means it never started.
+            resolve({ ok: !(err && typeof err.code === 'string') })
+          );
         return shell.openPath(p).then(
           (e) => resolve({ ok: !e }),
           () => resolve({ ok: false })

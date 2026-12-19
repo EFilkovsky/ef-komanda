@@ -184,8 +184,11 @@ test('the version is 1.8.0, and What is new names no unreleased app and makes no
     // DEC-140 item 10: true whichever EF apps are installed.
     assert.doesNotMatch(t.replace(/\s+/g, ' '), /every EF app on this PC changes with it/);
   }
-  assert.match(part.replace(/\s+/g, ' '), /the other EF apps that share the look follow it\./);
-  assert.ok(notes.some((n) => /the other EF apps that share the look follow it\./.test(n.text)));
+  // DEC-155 item 4: the released EF Image Tool does not read the shared look yet, so nothing
+  // says the other apps follow it.
+  for (const t of [part, ...notes.map((n) => n.text)]) assert.doesNotMatch(t.replace(/\s+/g, ' '), /follow it|share the look/);
+  assert.match(part.replace(/\s+/g, ' '), /Pick Eyal's Theme, Light, Dark or Match Windows in Settings\. Match Windows follows/);
+  assert.ok(notes.some((n) => /Pick Eyal.{1,6}s Theme, Light, Dark or Match Windows in Settings\.$/.test(n.text)));
   assert.match(log, /## 1\.7\.4 — December 14, 2026/);
 });
 

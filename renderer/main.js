@@ -152,16 +152,19 @@ async function refreshSide() {
   if (o) o.replaceChildren(...(await sideBits()));
 }
 // The apps folder is read at start, and again whenever Komanda's window comes to the front, so an
-// app installed or removed meanwhile shows without a restart. The list is only redrawn if it changed.
-window.addEventListener('focus', async () => {
+// app installed or removed meanwhile shows without a restart. Windows' Start menu list is read
+// then too, when it is needed and at most once a minute (other-apps-list.md, section 7c); the
+// sidebar never waits for it. The list is only redrawn if it changed.
+async function followOtherApps() {
   if (!$('.open')) return;
   try {
-    const apps = await api('otherApps');
+    const apps = await api('otherAppsFresh');
     if (apps.map((a) => a.id + (a.found ? '+' : '-')).join(' ') !== K.otherApps) refreshSide();
   } catch {
     /* the list stays as it was */
   }
-});
+}
+window.addEventListener('focus', followOtherApps);
 async function lockNow(forget) {
   if (!(await leaveOk())) return;
   await api('lockNow', forget);
@@ -250,6 +253,9 @@ async function start() {
   go(PAGES[K.page] ? K.page : 'people');
   afterStart();
   api('backupAuto').catch(() => {});
+  // The first read of Windows' Start menu list, in the background: the sidebar is already up,
+  // and the tiles change when the answer comes, if it changes anything.
+  followOtherApps();
 }
 window.addEventListener('DOMContentLoaded', start);
 

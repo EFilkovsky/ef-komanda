@@ -272,29 +272,90 @@ function placeToasts() {
     .filter((e) => !box.contains(e) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden')
     .map((e) => e.getBoundingClientRect())
     .filter((r) => r.width > 0 && r.height > 0);
-  let bottom = TOAST_FROM_BOTTOM;
-  for (let i = 0; i < 60; i++) {
-    box.style.bottom = bottom + 'px';
-    const b = box.getBoundingClientRect();
-    if (b.top < 0) {
-      // No clear place at all (a very small window): the usual place is the least bad.
-      box.style.bottom = '';
-      return;
-    }
-    const under = things.filter((r) => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top);
-    if (!under.length) return;
-    bottom = Math.ceil(window.innerHeight - Math.min(...under.map((r) => r.top)) + TOAST_CLEAR);
+  const H = window.innerHeight;
+  box.style.bottom = TOAST_FROM_BOTTOM + 'px';
+  const at18 = box.getBoundingClientRect();
+  const tall = at18.height;
+  // Only what the column could ever cover matters: things in its own width.
+  const near = things.filter((r) => r.left < at18.right && r.right > at18.left);
+  const covered = (bottom) => {
+    const top = H - bottom - tall;
+    return near.filter((r) => r.top < H - bottom && r.bottom > top);
+  };
+  // The places to try, lowest first: the usual one, then 8 above each thing in the way. The
+  // column moves no higher than the lower half of the window (DEC-156).
+  const places = [TOAST_FROM_BOTTOM, ...near.map((r) => Math.ceil(H - r.top + TOAST_CLEAR))]
+    .filter((b) => b >= TOAST_FROM_BOTTOM && H - b - tall >= H / 2)
+    .sort((a, b) => a - b);
+  if (!places.length) return; // a window too small to have a lower half: the usual place
+  const clear = places.find((b) => !covered(b).length);
+  if (clear !== undefined) {
+    box.style.bottom = clear + 'px';
+    return;
   }
+  // No clear place. The lowest place that covers the fewest, and never the bottom row of buttons:
+  // the lowest thing in the column's way and whatever stands in a row with it.
+  const lowest = near.reduce((a, r) => (r.bottom > a.bottom ? r : a), near[0]);
+  const bottomRow = near.filter((r) => r.top < lowest.bottom && r.bottom > lowest.top);
+  const allowed = places.filter((b) => !covered(b).some((r) => bottomRow.includes(r)));
+  const pool = allowed.length ? allowed : places;
+  let best = pool[0];
+  for (const b of pool) if (covered(b).length < covered(best).length) best = b;
+  box.style.bottom = best + 'px';
 }
 function dropToast(t) {
   if (!t.isConnected) return;
   t.remove();
   placeToasts();
 }
+// A message while a box is open (brand sheet, Message row; tour-stops.md, last section; DEC-156).
+// One that answers a press inside the open box shows at once. Every other one waits until the
+// last box closes, and gets its full time from then.
+//
+// "Answers a press inside the box": the person's latest press, key or change was in the top box,
+// or on a message's own link, after that box opened and a short while ago. A message from the
+// page under the box or from work in the background has no such press before it, and waits.
+const TOAST_ANSWER_MS = 15000;
+const toastsWaiting = [];
+let lastPress = null; // { at, shade }: where the person last did something
+for (const ev of ['pointerdown', 'keydown', 'input', 'change', 'paste', 'drop'])
+  document.addEventListener(
+    ev,
+    (e) => {
+      const el = e.target && e.target.closest ? e.target : null;
+      const inMessage = !!(el && el.closest('.toasts'));
+      // A press on a message's link keeps the place of the press that brought the message.
+      if (inMessage && lastPress) lastPress = { at: Date.now(), shade: lastPress.shade };
+      else lastPress = { at: Date.now(), shade: el ? el.closest('.shade') : null };
+    },
+    true
+  );
+const topBox = () => [...document.querySelectorAll('.shade')].pop() || null;
+function answersThePress() {
+  const top = topBox();
+  return !!(top && lastPress && lastPress.shade === top && Date.now() - lastPress.at < TOAST_ANSWER_MS);
+}
+// Called when a box closes: once the last one has gone, the waiting messages show in the order
+// they came, each with its full time.
+function showWaitingToasts() {
+  if (topBox() || !toastsWaiting.length) return;
+  for (const w of toastsWaiting.splice(0)) showToast(w.msg, w.ms, w.action);
+}
 function toast(msg, ms = 2600, action) {
+  // A message with something to press stays 9 seconds (brand sheet, Message row).
+  if (action) ms = 9000;
+  if (topBox() && !answersThePress()) {
+    const same = toastsWaiting.findIndex((w) => w.msg === String(msg));
+    if (same >= 0) toastsWaiting.splice(same, 1); // the same words wait once
+    toastsWaiting.push({ msg: String(msg), ms, action });
+    return;
+  }
+  showToast(msg, ms, action);
+}
+function showToast(msg, ms, action) {
   let box = document.querySelector('.toasts');
   if (!box) {
-    box = h('div', { class: 'toasts' });
+    box = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
     document.body.append(box);
   }
   for (const old of [...box.children]) if (old.dataset.msg === String(msg)) old.remove(); // the same words are not shown twice
@@ -308,7 +369,9 @@ function toast(msg, ms = 2600, action) {
           {
             style: { marginLeft: '12px', fontWeight: 600 },
             onClick: () => {
-              dropToast(t);
+              // An Undo is used up by its press. A link such as Copy address can be pressed
+              // again, so its message stays for the rest of its time (action.keep).
+              if (!action.keep) dropToast(t);
               action.run();
             },
           },
@@ -360,6 +423,7 @@ function modal(title, body, { wide, onClose, enterCancels } = {}) {
     if (at >= 0) MODALS.splice(at, 1);
     shade.remove();
     placeToasts();
+    showWaitingToasts(); // the last box has gone: what waited shows now, with its full time
     document.removeEventListener('keydown', key, true);
     if (prev && prev.isConnected)
       try {

@@ -59,8 +59,8 @@ The Microsoft Store version is updated by the Store, not by Komanda.
 **Problem reports.** Help, Report a problem saves one file in your Downloads
 folder. It holds the app's version, your Windows version, and Komanda's own log
 of what it did and any errors. The log holds no file names, paths, people's
-names or project names. Nothing is sent unless you attach the file to an email
-and send it.
+names or project names. Komanda then opens an email window for you to attach
+the file to. Nothing is sent unless you attach the file and send the email.
 
 ## What is never collected
 

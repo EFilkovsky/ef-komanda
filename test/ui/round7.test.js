@@ -254,7 +254,7 @@ const tiles = (s) =>
 
 screen('Other apps: heading, order, second line, tooltips, names for a screen reader and the round icons, in every look', async (show) => {
   const t = await screenBook();
-  t.api.otherApps = () => APPS_BOTH;
+  t.api.otherApps = t.api.otherAppsFresh = () => APPS_BOTH;
   const s = await show(t);
   for (const l of LOOKS) {
     await look(s, l);
@@ -320,7 +320,7 @@ screen('Other apps: every icon file loads at its own size (24, 36 and 48)', asyn
 
 screen('Other apps: the slim sidebar shows the icon alone, 42 by 38, with a down arrow when not installed', async (show) => {
   const t = await screenBook();
-  t.api.otherApps = () => APPS_BOTH;
+  t.api.otherApps = t.api.otherAppsFresh = () => APPS_BOTH;
   const s = await show(t);
   await s.page.evaluate(() => {
     if (!document.querySelector('.side').classList.contains('slim')) toggleSide();
@@ -345,7 +345,7 @@ screen('Other apps: the slim sidebar shows the icon alone, 42 by 38, with a down
 
 screen('Other apps: an installed app opens, one that is not opens its own page, and a failed start says what to do', async (show) => {
   const t = await screenBook();
-  t.api.otherApps = () => APPS_BOTH;
+  t.api.otherApps = t.api.otherAppsFresh = () => APPS_BOTH;
   let asked = [];
   let answer = { ok: true };
   t.api.openApp = (id) => {
@@ -383,7 +383,7 @@ screen(
   async (show) => {
     const t = await screenBook();
     let list = [APPS_BOTH[1]]; // what detect() gives when Dubldit is not on the PC: it is left out
-    t.api.otherApps = () => list;
+    t.api.otherApps = t.api.otherAppsFresh = () => list;
     const s = await show(t);
     await s.page.evaluate(() => refreshSide());
     await s.page.waitForTimeout(200);

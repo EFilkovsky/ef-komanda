@@ -590,12 +590,23 @@ function build(ui) {
       return r;
     },
     // apps and about
+    // otherApps answers at once, from the apps folder and the last Start menu list that was read.
+    // otherAppsFresh first reads Windows' Start menu list, when it is needed and not read in the
+    // last minute, then answers (other-apps-list.md, section 7c).
     otherApps: () => A.detect(),
+    otherAppsFresh: async () => {
+      // Asking Windows is the main program's job (ui.startList); without it nothing is read.
+      if (ui.startList) await A.refresh({ run: ui.startList });
+      return A.detect();
+    },
     home: () => HOME.home(),
     navCounts: () => HOME.navCounts(),
     openApp: (id) => {
       const a = A.detect().find((x) => x.id === id && x.found);
-      return a ? ui.openApp(a.path, a.launch) : { ok: false, error: 'That app is not on this PC.' };
+      // A copy found by its file's program is started as a program. A Store copy, and one found
+      // in Windows' Start menu list, is started by its app ID; its program's name is passed only
+      // so that a window already open can be brought to the front.
+      return a ? ui.openApp(a.path || a.exe, a.launch) : { ok: false, error: 'That app is not on this PC.' };
     },
     openUrl: (u) => ui.openUrl(u),
     reportInfo: () => ui.reportInfo(),

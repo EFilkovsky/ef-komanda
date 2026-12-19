@@ -6,8 +6,8 @@ What is new.
 ## 1.8.0 — unreleased
 
 - **One look for every EF app.** Pick Eyal's Theme, Light, Dark or Match
-  Windows in Settings, and the other EF apps that share the look follow it.
-  Match Windows follows Windows' own light or dark setting.
+  Windows in Settings. Match Windows follows Windows' own light or dark
+  setting.
 - **A new icon.** A thin line across the top of the window and a badge on the
   mask mark show which EF app you are in.
 - **The splash stays still.** It shows the app's name and version, in the look

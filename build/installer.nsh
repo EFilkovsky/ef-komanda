@@ -99,6 +99,19 @@ LangString komandaUpdateJustMe 1033 "EF Komanda is already installed just for yo
 !macroend
 
 !macro customUnInstall
+  ; Komanda's own note for the other EF apps (other-apps-list.md, section 7b). It says where
+  ; Komanda is installed, so it goes on every uninstall: whatever the answer below, a quiet one,
+  ; and the one an update runs. Komanda writes it again at its next start. Only Komanda's own
+  ; file goes: never another app's note, and never the apps folder, also when it is left empty
+  ; (DEC-078, DEC-156).
+  ${if} $installMode == "all"
+    SetShellVarContext current
+  ${endif}
+  Delete "$PROFILE\EF Tools\apps\komanda.json"
+  Delete "$PROFILE\EF Tools\apps\komanda.json.tmp"
+  ${if} $installMode == "all"
+    SetShellVarContext all
+  ${endif}
   ${ifNot} ${isUpdated}
     ; What the app set up outside its own folder: the nightly backup task and the "start with
     ; Windows" entry. Deleting the program does not remove either. Removing one that is not
@@ -109,18 +122,6 @@ LangString komandaUpdateJustMe 1033 "EF Komanda is already installed just for yo
     Pop $0
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.eyalf.komanda"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "com.eyalf.komanda"
-    ; Komanda's own note for the other EF apps (other-apps-list.md, section 7). It says where
-    ; Komanda is installed, so it goes with the program, whatever the answer below. The apps
-    ; folder itself goes only if nothing is left in it; another app's note is never touched.
-    ${if} $installMode == "all"
-      SetShellVarContext current
-    ${endif}
-    Delete "$PROFILE\EF Tools\apps\komanda.json"
-    Delete "$PROFILE\EF Tools\apps\komanda.json.tmp"
-    RMDir "$PROFILE\EF Tools\apps"
-    ${if} $installMode == "all"
-      SetShellVarContext all
-    ${endif}
     ; Piece 8's question, word for word (DEC-126 R004 approval 20; "them", DEC-140 item 7). No is
     ; the default, so Enter and a silent uninstall both keep the book. It is never asked during an update.
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your EF Komanda book and settings?$\r$\n$\r$\nYour book holds your people, projects and locations. Any other EF app that uses your book loses them too.$\r$\n$\r$\nChoose No to keep it." /SD IDNO IDNO keepbook

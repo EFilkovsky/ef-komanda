@@ -128,9 +128,27 @@ test('1.8.0: Piece 8 question, No is the safe answer, a silent uninstall keeps e
     un,
     /MessageBox MB_YESNO\|MB_ICONQUESTION\|MB_DEFBUTTON2 "Also delete your EF Komanda book and settings\?\$\\r\$\\n\$\\r\$\\nYour book holds your people, projects and locations\. Any other EF app that uses your book loses them too\.\$\\r\$\\n\$\\r\$\\nChoose No to keep it\." \/SD IDNO IDNO keepbook/
   );
-  // Everything is inside ${ifNot} ${isUpdated}, so an update touches no data and asks nothing.
-  assert.match(un, /^\$\{ifNot\} \$\{isUpdated\}/);
+  // Everything but Komanda's note in the apps folder (the next test) is inside
+  // ${ifNot} ${isUpdated}, so an update touches no data and asks nothing.
+  const start = un.indexOf('${ifNot} ${isUpdated}');
+  assert.ok(start >= 0);
   assert.match(un, /\$\{endIf\}$/);
+  const before = un
+    .slice(0, start)
+    .split('\n')
+    .filter((l) => l.trim());
+  assert.deepEqual(before, [
+    '${if} $installMode == "all"',
+    'SetShellVarContext current',
+    '${endif}',
+    'Delete "$PROFILE\\EF Tools\\apps\\komanda.json"',
+    'Delete "$PROFILE\\EF Tools\\apps\\komanda.json.tmp"',
+    '${if} $installMode == "all"',
+    'SetShellVarContext all',
+    '${endif}',
+  ]);
+  for (const d of ['schtasks.exe', 'DeleteRegValue', 'MessageBox', 'komandaDeleteOwnFiles', 'RMDir'])
+    assert.ok(un.indexOf(d) > start, d + ' is not reached during an update');
   // The deletes sit between the question and the keepbook label, which No jumps to.
   const q = un.indexOf('MessageBox'),
     keep = un.indexOf('keepbook:');
@@ -144,22 +162,75 @@ test('1.8.0: uninstalling takes Komanda\u2019s own note out of the apps folder, 
   const lines = macro('customUnInstall');
   const un = lines.join('\n');
   const q = un.indexOf('MessageBox');
-  // The note says where Komanda is installed, so it goes with the program: before the question.
-  for (const d of [
-    'Delete "$PROFILE\\EF Tools\\apps\\komanda.json"',
-    'Delete "$PROFILE\\EF Tools\\apps\\komanda.json.tmp"',
-    'RMDir "$PROFILE\\EF Tools\\apps"',
-  ]) {
+  // The note says where Komanda is installed, so it goes on every uninstall: before the question,
+  // and before the line that skips the rest during an update (section 7b: "also a quiet one, one
+  // an update runs"). Komanda writes it again at its next start.
+  const update = un.indexOf('${ifNot} ${isUpdated}');
+  assert.ok(update > 0 && update < q);
+  for (const d of ['Delete "$PROFILE\\EF Tools\\apps\\komanda.json"', 'Delete "$PROFILE\\EF Tools\\apps\\komanda.json.tmp"']) {
     const at = un.indexOf(d);
-    assert.ok(at >= 0 && at < q, d + ' runs whatever the answer');
+    assert.ok(at >= 0 && at < update, d + ' runs on every uninstall');
   }
-  // The folder goes only when empty (no /r), and nothing else in it is named.
-  assert.doesNotMatch(un, /RMDir \/r "\$PROFILE\\EF Tools\\apps"/);
-  const named = lines.filter((l) => /\\apps\\/.test(l));
+  // Only Komanda's own file. The apps folder stays, also when it is left empty, and so does the
+  // EF Tools folder (DEC-078, DEC-156 item 2): no line removes a folder there.
+  for (const l of lines) assert.doesNotMatch(l, /^RMDir\b.*\\EF Tools(\\apps)?"\s*$/, l);
+  const named = lines.filter((l) => /\\apps\b/.test(l));
   assert.equal(named.length, 2, 'only komanda.json and its .tmp: ' + named.join(' | '));
   assert.doesNotMatch(un, /apps\\(dubldit|imagetool|opys)|apps\\\*/);
-  // And not during an update, when the note is still true.
-  assert.match(un, /^\$\{ifNot\} \$\{isUpdated\}/);
+});
+
+test('1.8.0: the build keeps a copy of the signed uninstaller, so Windows\u2019 check can read it without an install (R009 Job 5)', () => {
+  const os = require('os');
+  const { keepUninstaller } = require('../build/sign-hook');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dist '));
+  const was = process.env.EF_SIGN;
+  try {
+    delete process.env.EF_SIGN;
+    // The uninstaller, under the name electron-builder gives it while it builds.
+    const un = path.join(dir, '__uninstaller-nsis-ef-komanda.exe');
+    fs.writeFileSync(un, 'signed uninstaller');
+    keepUninstaller(un);
+    const kept = path.join(dir, 'uninstaller-as-built', 'Uninstall EF Komanda.exe');
+    assert.equal(fs.readFileSync(kept, 'utf8'), 'signed uninstaller', 'byte for byte');
+    // The program and the installer are not uninstallers: nothing more is kept.
+    for (const f of ['EF Komanda.exe', 'EF-Komanda-Setup-1.8.0.exe']) {
+      fs.writeFileSync(path.join(dir, f), 'x');
+      keepUninstaller(path.join(dir, f));
+    }
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'uninstaller-as-built')), ['Uninstall EF Komanda.exe']);
+    // An unsigned build keeps nothing, so an unsigned copy can never pass for a signed one.
+    fs.rmSync(path.join(dir, 'uninstaller-as-built'), { recursive: true });
+    process.env.EF_SIGN = '0';
+    keepUninstaller(un);
+    assert.equal(fs.existsSync(path.join(dir, 'uninstaller-as-built')), false);
+    // A copy that can't be made stops nothing.
+    delete process.env.EF_SIGN;
+    assert.doesNotThrow(() => keepUninstaller(path.join(dir, 'gone', '__uninstaller-nsis-ef-komanda.exe')));
+  } finally {
+    if (was === undefined) delete process.env.EF_SIGN;
+    else process.env.EF_SIGN = was;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  // The copy is made after the signing, never before.
+  const hook = fs.readFileSync(path.join(__dirname, '..', 'build', 'sign-hook.js'), 'utf8');
+  assert.ok(hook.indexOf('signFiles([configuration.path]);') < hook.indexOf('keepUninstaller(configuration.path);'));
+});
+
+test('1.8.0: GitHub never tries to sign: the build run is by hand only, unsigned, and can publish nothing (R009 Job 5; DEC-155 item 8)', () => {
+  const dir = path.join(__dirname, '..', '.github', 'workflows');
+  for (const f of fs.readdirSync(dir)) {
+    const y = fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n');
+    const code = y.replace(/^\s*#.*$/gm, '');
+    // No run starts on a tag, so a v tag shows no failed run.
+    assert.doesNotMatch(code, /^\s*tags:/m, f + ' does not run on tags');
+    // Wherever a run builds the installer, it says so: unsigned.
+    if (/electron-builder/.test(code)) assert.match(code, /EF_SIGN: '0'/, f + ' builds unsigned');
+    // Nothing on GitHub can make a release or upload to one.
+    assert.doesNotMatch(code, /gh release|softprops\/action-gh-release|--publish (always|onTag|onTagOrDraft)|contents: write/, f);
+  }
+  const rel = fs.readFileSync(path.join(dir, 'release.yml'), 'utf8');
+  assert.match(rel, /workflow_dispatch:/);
+  assert.match(rel, /electron-builder --win --publish never/);
 });
 
 test('1.8.0: an Everyone uninstall works from the temp folder, so the program folder can go (R003 Finding 1)', () => {
