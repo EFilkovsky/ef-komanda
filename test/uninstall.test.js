@@ -10,7 +10,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const NSH = fs.readFileSync(path.join(__dirname, '..', 'build', 'installer.nsh'), 'utf8');
+// On Windows the file is checked out with CRLF line ends; they are taken off, so a comment line is
+// seen as one there too.
+const NSH = fs.readFileSync(path.join(__dirname, '..', 'build', 'installer.nsh'), 'utf8').replace(/\r\n/g, '\n');
 
 // The lines of one macro, without comments.
 function macro(name) {
