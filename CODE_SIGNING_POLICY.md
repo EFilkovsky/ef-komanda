@@ -4,17 +4,9 @@ This policy covers the Windows installer published from this repository.
 
 ## Status
 
-EF Komanda has applied to the SignPath Foundation open-source programme. Once
-the application is approved, Windows release builds will carry:
-
-> Free code signing provided by [SignPath.io](https://about.signpath.io/),
-> certificate by [SignPath Foundation](https://signpath.org/).
-
-Certificates under that programme name SignPath Foundation as the publisher, so
-that is the name Windows shows.
-
-The Microsoft Store version is signed by Microsoft as part of Store
-certification and is not covered by this policy.
+From version 1.7.4, the direct-download installer is signed by Eyal Filkovsky
+with Microsoft Artifact Signing. Earlier versions are not signed. The Microsoft
+Store version is checked by Microsoft and is not covered by this policy.
 
 ## What gets signed
 
@@ -33,17 +25,16 @@ app are not EF Komanda's code and are not represented as such.
 | Reviewer | Eyal Filkovsky ([@EFilkovsky](https://github.com/EFilkovsky)) | Review and merge changes.  |
 | Approver | Eyal Filkovsky ([@EFilkovsky](https://github.com/EFilkovsky)) | Approve a signing request. |
 
-The project has one maintainer. Multi-factor authentication is required on both
-the GitHub account and the SignPath account.
+The project has one maintainer.
 
 ## How a release is signed
 
-1. A release starts from a tag (`v*`) on this repository.
-2. GitHub Actions builds the installer on a GitHub-hosted runner. Nothing is
-   built on a personal machine, and no unreviewed code reaches a release.
-3. The build is submitted to SignPath for signing, and the signed installer is
-   attached to the GitHub release.
-4. Every signing request is approved by hand by the approver named above.
+1. A release starts from a tagged commit of this repository.
+2. The automatic checks must pass first.
+3. The installer is signed by Eyal Filkovsky with Microsoft Artifact Signing.
+4. Windows' own signature check runs on each signed file. A release is
+   published only when every file reports Valid.
+5. The installer's SHA-256 checksum is published on eyalf.com.
 
 ## Privacy
 

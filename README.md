@@ -55,13 +55,10 @@ repository, never on anyone's own machine. See
 
 ## Code signing
 
-EF Komanda has applied to the SignPath Foundation open-source programme. Once
-approved, the Windows installer will carry:
-
-> Free code signing provided by [SignPath.io](https://about.signpath.io/),
-> certificate by [SignPath Foundation](https://signpath.org/).
-
-See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+From version 1.7.4, the direct-download installer is signed by Eyal Filkovsky
+with Microsoft Artifact Signing. Earlier versions are not signed. The Microsoft
+Store version is checked by Microsoft. See
+[CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
 ## Privacy
 
