@@ -1,5 +1,11 @@
 // Desktop habits and little helpers: side bar, shortcuts, command palette, drag in, updates, what is new, report a problem.
 const VERSION_NOTES = [
+  'New in 1.8.0: one look for every EF app. Pick Eyal\u2019s Theme, Light, Dark or Match Windows in Settings, and every EF app on this PC changes with it.',
+  'New in 1.8.0: sort by up to three columns. Press a heading for A to Z, again for Z to A, again to go back. Hold Shift to add a column. Dates start newest first.',
+  'New in 1.8.0: the menu bar shows when you press Alt. Every shortcut works as before.',
+  'New in 1.8.0: a click beside a box no longer closes it, so nothing you typed is lost. Esc, Cancel or Close closes it.',
+  'New in 1.8.0: Calm animations starts off. If Windows is set to reduce motion, Komanda follows it.',
+  'New in 1.8.0: one word for check boxes, "selected", the same in every EF app. Text links are no longer red.',
   'New in 1.7.2: Redo. Press Ctrl+Shift+Z, or the Redo button on the message after an undo, to put a change back.',
   'New in 1.7.2: every password box has an eye, so you can check a long password before pressing Enter.',
   'New in 1.7.2: drag a finished file straight out of Komanda onto your desktop or into an email. Settings, This computer, Recent files.',
@@ -273,13 +279,57 @@ function toggleSide() {
 }
 window.addEventListener('resize', debounce(applySide, 100));
 // ---- look: density and calm motion ----
+// Calm animations is off at first start (DEC-087, from 1.8.0), so only a person's own choice turns
+// it on. Windows' reduce motion always wins: the box is then selected and locked, with the family
+// line under it (reduce-motion-hint.md), and goes back to the person's choice when Windows lets go.
+const REDUCE_MOTION_LINE = 'On, because Windows is set to reduce motion. You can change that in Windows Settings.';
+const reduceMotionQuery = () => (window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null);
+const reduceMotion = () => {
+  const q = reduceMotionQuery();
+  return !!(q && q.matches);
+};
+const calmOn = () => reduceMotion() || localStorage.getItem('calm') === '1';
 function applyLook() {
   const d = localStorage.getItem('density') || 'comfortable';
   document.body.classList.remove('d-snug', 'd-comfortable', 'd-roomy');
   document.body.classList.add('d-' + d);
-  document.body.classList.toggle('calm', localStorage.getItem('calm') !== '0');
+  document.body.classList.toggle('calm', calmOn());
 }
-document.addEventListener('DOMContentLoaded', applyLook);
+function calmBox() {
+  const inp = h('input', { type: 'checkbox', 'aria-label': 'Calm animations', 'aria-describedby': 'calm-hint' });
+  const words = h('span', { class: 'calmw' }, 'Calm animations');
+  const hint = h('span', { class: 'rmhint', id: 'calm-hint' });
+  const label = h('label', { class: 'cb calmbox', style: { marginTop: '10px' } }, inp, h('span', { class: 'calmtx' }, words, hint));
+  const sync = () => {
+    const rm = reduceMotion();
+    inp.checked = rm || localStorage.getItem('calm') === '1';
+    inp.disabled = rm;
+    label.classList.toggle('locked', rm);
+    hint.textContent = rm ? REDUCE_MOTION_LINE : '';
+    hint.hidden = !rm;
+  };
+  inp.addEventListener('change', () => {
+    if (reduceMotion()) return sync();
+    localStorage.setItem('calm', inp.checked ? '1' : '0');
+    applyLook();
+  });
+  const q = reduceMotionQuery();
+  if (q) {
+    const follow = () => {
+      if (!label.isConnected) return q.removeEventListener('change', follow);
+      sync();
+    };
+    q.addEventListener('change', follow);
+  }
+  sync();
+  return label;
+}
+document.addEventListener('DOMContentLoaded', () => {
+  applyLook();
+  // Windows' setting can change while Komanda is open; the look follows at once.
+  const q = reduceMotionQuery();
+  if (q) q.addEventListener('change', applyLook);
+});
 // ---- undo the last archive (Ctrl+Z) ----
 const _toast = toast; // Only a toast that offers Undo makes Ctrl+Z do something. A "Redo", "Back up" or "Show" button is not an undo.
 window.toast = function (msg, ms, action) {
@@ -588,7 +638,13 @@ if (window.komanda && window.komanda.on)
     else if (ch === 'donate') donateBox();
     else if (ch === 'open-backup') restoreFlow(typeof a === 'string' ? a : undefined);
     else if (ch === 'update-ready') updateBanner(a);
-    else if (ch === 'wake') {
+    else if (ch === 'look') {
+      // Another EF app changed the shared look: Komanda follows at once, with no message.
+      if (['eyal', 'light', 'dark', 'windows'].includes(a)) {
+        K.theme = a;
+        applyTheme();
+      }
+    } else if (ch === 'wake') {
       if (['people', 'projects', 'places'].includes(K.page) && !(K.guard && K.guard.dirty()) && !$('.shade')) go(K.page);
     }
   });

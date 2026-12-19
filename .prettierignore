@@ -3,6 +3,8 @@ node_modules
 build/appx
 renderer/fonts
 docs/site
+# the dated copy of the EF Tools brand values, kept byte for byte as the master (DEC-006)
+docs/brand
 # kept letter for letter the same as the copy inside worker/worker.js
 server/public/map.html
 # the script behind the Microsoft Store package: left byte for byte as it is

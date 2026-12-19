@@ -119,7 +119,7 @@ screen('U02 ticking a row does not move the rows', async (show) => {
   assert.equal(await topOf(s, '.r'), before, 'the first row is where it was');
   // five quick ticks, one under the other, leave five rows ticked
   for (let i = 2; i <= 5; i++) await s.page.click(`.r >> nth=${i} >> .tk`, { delay: 0 });
-  assert.match(await s.page.$eval('.bulkbar b', (e) => e.textContent), /^5 ticked$/);
+  assert.match(await s.page.$eval('.bulkbar b', (e) => e.textContent), /^5 selected$/);
   // and the box for adding people to a project
   await s.go('project', t.projectId);
   await s.page.click('.tabs >> text=People');

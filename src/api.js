@@ -47,7 +47,14 @@ function build(ui) {
   };
   const api = {
     // lock
-    status: () => core.status(),
+    status: () => {
+      const s = core.status();
+      if (ui.look) {
+        s.theme = ui.look.current();
+        s.lookFailed = ui.look.failed();
+      }
+      return s;
+    },
     strength: (pw) => core.strength(pw),
     setupPassword: async (pw) => {
       const r = await core.setupPassword(pw);
@@ -66,10 +73,17 @@ function build(ui) {
       return core.skipPassword();
     },
     tryRemember: () => ({ ok: core.tryRemember() }),
+    // The look is shared by every EF app (src/look.js). Without the shared file (the tests, and
+    // the scheduled backup, which has no window) it is kept in the book, as before 1.8.0.
+    // A save that fails still changes the look here: saved: false says the other apps won't follow.
     setTheme: (t) => {
-      if (!['eyal', 'light', 'dark'].includes(t)) return { ok: false, error: 'No such look.' };
+      if (!['eyal', 'light', 'dark', 'windows'].includes(t)) return { ok: false, error: 'No such look.' };
+      if (ui.look) {
+        const r = ui.look.set(t);
+        return { ok: true, saved: r.ok };
+      }
       DB.setMeta(state.db, 'theme', t);
-      return { ok: true };
+      return { ok: true, saved: true };
     },
     // people
     peopleAll: (o) => D.peopleAll(o),

@@ -1,7 +1,17 @@
 // Starts the app and moves between screens.
+// Match Windows has no colors of its own: it shows Light or Dark, as Windows is set right now, and
+// Light when Windows gives no answer (look-picker.md, section 7).
+const windowsDark = () => !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+const shownLook = () => (K.theme === 'windows' ? (windowsDark() ? 'dark' : 'light') : K.theme);
 function applyTheme() {
-  document.body.classList.toggle('light', K.theme === 'light');
-  document.body.classList.toggle('dark', K.theme === 'dark');
+  const t = shownLook();
+  document.body.classList.toggle('light', t === 'light');
+  document.body.classList.toggle('dark', t === 'dark');
+  if (K.lookRefresh) K.lookRefresh(); // the Look card in Settings, when it is on screen
+}
+if (window.matchMedia) {
+  const q = window.matchMedia('(prefers-color-scheme: dark)');
+  if (q.addEventListener) q.addEventListener('change', () => K.theme === 'windows' && applyTheme());
 }
 const PAGES = {
   home: pageHome,
@@ -171,6 +181,7 @@ async function shell() {
 async function start() {
   K.status = await api('status');
   K.theme = K.status.theme;
+  K.lookFailed = !!K.status.lookFailed;
   applyTheme();
   if (!K.status.setupDone && !K.status.hasPassword) return showSetup(0);
   if (K.status.hasPassword && !K.status.unlocked && !K.status.skipped) {

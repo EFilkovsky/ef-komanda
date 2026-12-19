@@ -3,7 +3,31 @@
 Versions people can install. The same notes appear in the app under Help,
 What is new.
 
-## 1.7.4 — unreleased
+## 1.8.0 — unreleased
+
+- **One look for every EF app.** Pick Eyal's Theme, Light, Dark or Match
+  Windows in Settings, and every EF app on this PC changes with it. Match
+  Windows follows Windows' own light or dark setting.
+- **Sort by more than one column.** Press a heading to sort A to Z, again for
+  Z to A, and again to go back. Hold Shift and press another heading to sort by
+  up to three. Dates start newest first. The headings work from the keyboard
+  too.
+- **The menu bar stays out of the way.** Press Alt to show it. Every shortcut
+  works as before.
+- **A click beside a box no longer closes it**, so nothing you typed in it is
+  lost. Esc, Cancel or Close closes it.
+- **Calm animations starts off.** If Windows is set to reduce motion, Komanda
+  follows it and says so in Settings.
+- **The installer picks Everyone on this PC first.** An update keeps the way
+  Komanda was first installed. Uninstalling asks whether to also delete your
+  book and settings, and No keeps them. Uninstalling for everyone now leaves no
+  empty folder behind.
+- **One word for check boxes:** "selected", the same in every EF app.
+- **Text links are no longer red.**
+- **Clearer words about your book and your privacy.** Only EF Komanda changes
+  your book. The app collects no usage data and runs no analytics.
+
+## 1.7.4 — December 14, 2026
 
 - **Uninstalling no longer deletes other EF apps' files.** Answering No to
   "Keep your EF Komanda book?" now removes only the files Komanda made: the

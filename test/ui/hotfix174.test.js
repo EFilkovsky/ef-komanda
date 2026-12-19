@@ -150,7 +150,9 @@ screen('C: the text cuts in About and on the Donate page, in every look', async 
     assert.equal(await s.page.evaluate(() => document.body.className.match(/\b(light|dark)\b/)?.[1] || 'eyal'), look);
     await s.go('settings', 'about');
     const about = await s.page.$eval('.page', (e) => e.textContent.replace(/\s+/g, ' '));
-    assert.match(about, /Everything lives on your own computer\. There is no account and no subscription\./, look);
+    // 1.8.0: "and no subscription" went, since the brand check fails any "subscription" (DEC-036).
+    assert.match(about, /Everything lives on your own computer\. There is no account\./, look);
+    assert.doesNotMatch(about, /subscription/i, look);
     assert.doesNotMatch(about, /no server, no account|never will be/, look);
     assert.doesNotMatch(about, /In the works|EF Wrangler|pro option|phone app/i, look);
     assert.doesNotMatch(about, /Where this is going|middle of a set of tools|Suggestions are welcome/, look);

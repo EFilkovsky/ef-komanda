@@ -18,6 +18,7 @@ const os = require('os');
 const core = require('./src/core');
 const B = require('./src/backup');
 const { build } = require('./src/api');
+const { createLook } = require('./src/look');
 const { makeDispatch } = require('./src/dispatch');
 
 const headless = process.argv.includes('--backup');
@@ -756,6 +757,9 @@ async function createWindow() {
     backgroundColor: '#09090a',
     title: 'EF Komanda',
     icon: path.join(__dirname, 'assets', 'icon.png'),
+    // The menu bar is hidden and shows when Alt is pressed, as in File Explorer and Edge. Its
+    // shortcuts work either way (window-frame.md, DEC-126 approval 17).
+    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -932,6 +936,15 @@ if (headless) {
       app.quit();
       return;
     }
+    // The look every EF app shares (src/look.js). Read before the window opens, so the first
+    // paint is in the right colors, then followed while Komanda is open.
+    try {
+      ui.look = createLook({ fallback: () => core.status().theme, log: logLine });
+      await ui.look.load();
+      ui.look.watch((t) => send('look', t));
+    } catch (e) {
+      logLine('shared look: ' + e.message);
+    }
     api = build(ui);
     // Dragging a finished file out to the desktop, or into an email. This has to be a
     // one-way send rather than the usual invoke: startDrag must run while the mouse is
@@ -999,5 +1012,8 @@ if (headless) {
     }
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', closeBook);
+  app.on('will-quit', () => {
+    if (ui.look) ui.look.stop();
+    closeBook();
+  });
 }

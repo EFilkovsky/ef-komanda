@@ -1,6 +1,9 @@
 // First-run setup, unlock and forgot-password screens.
+// The backup step picks a folder in Documents. When OneDrive backs up Documents, it sends
+// the backups to the cloud on its own, so the step says so (DEC-125 item 10).
+const BACKUP_ONEDRIVE_LINE = 'If OneDrive backs up your Documents folder, it uploads these backups too.';
 const RK_WORDS =
-  "EF Komanda has no server, so it can't reset a password. If both the password and the key are lost, the backup can't be opened.";
+  "EF Komanda does not store this key, so it can't reset a password. If both the password and the key are lost, the backup can't be opened.";
 function strengthMeter() {
   const bar = h('i', { style: { width: '0%' } });
   const lab = h('div', { class: 'hint' }, ' ');
@@ -73,7 +76,7 @@ function showSetup(step = 0, ctx = {}) {
       m.el,
       h('div', { class: 'f' }, h('label', {}, 'Password again'), pwField(p2)),
       e,
-      h('div', { class: 'note' }, 'There is no server, so nobody can reset this for you. The next step gives you a recovery key.'),
+      h('div', { class: 'note' }, 'Nobody can reset this for you. No one else holds a key. The next step gives you a recovery key.'),
       h(
         'div',
         { class: 'btns' },
@@ -154,6 +157,7 @@ function showSetup(step = 0, ctx = {}) {
         { class: 'sub' },
         'Backups are locked files. We picked a folder in your Documents. You can change it, remove it, or add more, like a USB stick or a cloud folder such as OneDrive.'
       ),
+      h('div', { class: 'hint', style: { marginBottom: '8px' } }, BACKUP_ONEDRIVE_LINE),
       list,
       h(
         'button',

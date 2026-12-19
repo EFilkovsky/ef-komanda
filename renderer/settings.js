@@ -1,34 +1,55 @@
 // Settings and About.
 // The look-and-layout settings kept in this browser's storage. One list, used by save, load and reset.
-const SETTING_KEY = /^(cols2_[a-z]+|density|calm|always_save|side_slim|time_fmt|cs_opts|split_[a-z0-9_]+)$/;
+const SETTING_KEY = /^(cols2_[a-z]+|sort_[a-z]+|density|calm|always_save|side_slim|time_fmt|cs_opts|split_[a-z0-9_]+)$/;
 async function pageSettings(tab0) {
   // tab0 lets the File menu's About item land on the right tab
   const st = K.status;
   const about = await api('about');
   const apps = await api('otherApps');
-  const look = h(
-    'div',
-    { class: 'chips' },
-    [
-      ['eye', 'eyal', "Eyal's Theme"],
-      ['l', 'light', 'Light'],
-      ['d', 'dark', 'Dark'],
-    ].map(([, k, t]) =>
-      h(
-        'button',
-        {
-          class: 'c' + (K.theme === k ? ' on' : ''),
-          onClick: async () => {
-            K.theme = k;
-            await api('setTheme', k);
-            applyTheme();
-            look.querySelectorAll('.c').forEach((c) => c.classList.toggle('on', c.textContent === t));
+  // The Look picker (look-picker.md, Piece 2): one pick for every EF app on this PC, kept in the
+  // shared look file by the main process (src/look.js).
+  const LOOK_CHIPS = [
+    ['eyal', "Eyal's Theme"],
+    ['light', 'Light'],
+    ['dark', 'Dark'],
+    ['windows', 'Match Windows'],
+  ];
+  const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Look' });
+  const winLine = h('div', { class: 'hint lookwin' });
+  const lookErr = h('div', { class: 'lookerr', role: 'status' });
+  const drawLook = () => {
+    chips.replaceChildren(
+      ...LOOK_CHIPS.map(([k, t]) =>
+        h(
+          'button',
+          {
+            class: 'c' + (K.theme === k ? ' on' : ''),
+            'aria-pressed': K.theme === k ? 'true' : 'false',
+            onClick: async () => {
+              K.theme = k;
+              applyTheme();
+              const r = await api('setTheme', k);
+              K.lookFailed = !!(r && r.saved === false);
+              drawLook();
+              const b = chips.querySelector(`[data-k="${k}"]`);
+              if (b) b.focus();
+            },
+            'data-k': k,
           },
-        },
-        t
+          t
+        )
       )
-    )
-  );
+    );
+    winLine.textContent = K.theme === 'windows' ? `Following Windows, which is set to ${windowsDark() ? 'Dark' : 'Light'} right now.` : '';
+    winLine.hidden = K.theme !== 'windows';
+    lookErr.textContent = K.lookFailed
+      ? 'Komanda could not save the look, so the other EF apps keep theirs. It shows here until you close Komanda.'
+      : '';
+    lookErr.hidden = !K.lookFailed;
+  };
+  drawLook();
+  K.lookRefresh = () => (chips.isConnected ? drawLook() : (K.lookRefresh = null));
+  const look = h('div', {}, chips, winLine, lookErr);
   const pwBox = h('div', {});
   if (!st.hasPassword) {
     const p1 = h('input', { type: 'password', placeholder: 'New password', autocomplete: 'new-password' }),
@@ -186,7 +207,7 @@ async function pageSettings(tab0) {
   }
   function mergeTags(k) {
     const chosen = [...picked.get(k)];
-    if (chosen.length < 2) return toast('Tick two or more first.');
+    if (chosen.length < 2) return toast('Select two or more first.');
     let close;
     let keep = chosen[0];
     const go = h('button', { class: 'go' }, 'Merge');
@@ -509,7 +530,7 @@ async function pageSettings(tab0) {
           ].map(([n, t]) => h('div', { class: 'box' }, h('b', {}, Number(n).toLocaleString('en-US')), t))
         )
       ),
-      sec('Look', 'Pick the colors for the app.', look),
+      sec('Look', 'Pick the colors for every EF app on this computer. It changes right away.', look),
       sec(
         'Time',
         'How times look on call sheets. It changes right away.',
@@ -538,19 +559,7 @@ async function pageSettings(tab0) {
           'comfortable',
           applyLook
         ),
-        h(
-          'label',
-          { class: 'cb', style: { marginTop: '10px' } },
-          h('input', {
-            type: 'checkbox',
-            checked: localStorage.getItem('calm') !== '0' ? true : null,
-            onChange: (e) => {
-              localStorage.setItem('calm', e.target.checked ? '1' : '0');
-              applyLook();
-            },
-          }),
-          'Calm animations (turn off movement)'
-        )
+        calmBox()
       ),
       sec(
         'Saving',
@@ -606,7 +615,7 @@ async function pageSettings(tab0) {
                   if (SETTING_KEY.test(k) && typeof v === 'string' && v.length < 4000) localStorage.setItem(k, v);
                 // The look and the text size: as the file says; the start when it says nothing. A
                 // value that is not one Komanda writes is passed over, as before.
-                if (b.theme == null || ['eyal', 'light', 'dark'].includes(b.theme)) {
+                if (b.theme == null || ['eyal', 'light', 'dark', 'windows'].includes(b.theme)) {
                   K.theme = b.theme || 'eyal';
                   await api('setTheme', K.theme);
                   applyTheme();
@@ -627,7 +636,7 @@ async function pageSettings(tab0) {
       sec('Start over', 'Puts the look, saving choices and table columns back to the start. Your data is not touched.', reset),
       sec(
         'Erase everything',
-        'Removes every person, project and location from this book. Because the other EF apps share this book, they lose them too. Komanda keeps a copy first, so you can press Undo right after.',
+        'Removes every person, project and location from this book. Any other EF app that uses your book loses them too. Komanda keeps a copy first, so you can press Undo right after.',
         h('button', { class: 'ob2 sm danger', onClick: eraseAll }, 'Erase everything...')
       ),
     ],
@@ -651,7 +660,7 @@ async function pageSettings(tab0) {
       ),
       sec(
         'Where your data lives',
-        'One file. All EF apps share it.',
+        'One file. Only EF Komanda changes it.',
         h('div', { class: 'rk', style: { fontSize: '12.5px', textAlign: 'left', userSelect: 'text', margin: '4px 0' } }, about.file),
         h(
           'div',
@@ -734,14 +743,14 @@ async function pageSettings(tab0) {
     lists: () => [
       sec(
         'My lists',
-        'Kinds, tags, jobs and departments you have added. Click a word to rename it everywhere it is used, tick two or more to merge them, or remove one you typed by mistake. Drag the edge of a column to widen it.',
+        'Kinds, tags, jobs and departments you have added. Click a word to rename it everywhere it is used, select two or more to merge them, or remove one you typed by mistake. Drag the edge of a column to widen it.',
         listBox
       ),
     ],
     apps: () => [
       sec(
         'Your other apps',
-        'All EF apps share one people book, so a person you add in one shows up in the others.',
+        'Only EF Komanda changes your book. EF Image Tool never opens it.',
         ...apps.map((a) =>
           h(
             'div',
@@ -1017,7 +1026,7 @@ async function pageSettings(tab0) {
           h(
             'p',
             { class: 'sub' },
-            'A free crew, cast and locations book for people who make films. Everything lives on your own computer. There is no account and no subscription.'
+            'A free crew, cast and locations book for people who make films. Everything lives on your own computer. There is no account.'
           ),
           h(
             'div',
@@ -1057,7 +1066,7 @@ async function pageSettings(tab0) {
           grp('Credits', [
             'End credits built from the people who actually worked on the production, in billing order, with their real titles.',
             'A cast and crew list in the order and wording IMDb expects, ready to paste into a submission.',
-            'Design the roll on screen: your own fonts, colours, card order and shape, from 16:9 to 9:16 to square.',
+            'Design the roll on screen: your own fonts, colors, card order and shape, from 16:9 to 9:16 to square.',
             'Send the roll to your editor as a file they can still edit on the timeline - Final Cut Pro XML or OpenTimelineIO - or export plain text or a picture.',
           ]),
           grp('Locations', [
@@ -1071,8 +1080,8 @@ async function pageSettings(tab0) {
           'Safety and privacy',
           'What keeps a book full of other people\u2019s phone numbers out of trouble.',
           grp('Your data stays yours', [
-            'Everything is in one file on your computer. Your book is never uploaded: there is no account, and no server that holds it.',
-            'No sign-in, no telemetry, no adverts, nothing tracking what you do.',
+            'Your book stays on your computer, and EF Komanda never uploads it. There is no account.',
+            'No account and no ads. The app collects no usage data and runs no analytics.',
             'A few things are looked up on the internet for you, without a button: an address you type (to suggest it and to put it on the map), the map pictures, and, on a call sheet, sunrise, weather and the nearest hospital for the shoot location.',
             'What goes out for a lookup is the address (or the location’s name when it has no address) and the shoot date, with a random install number that lets the map service limit heavy use. People’s names, phone numbers, pay and notes are never sent.',
             'Komanda also checks for a new version in the background (This computer has the switch), and sends an email only when you press Send.',
@@ -1180,7 +1189,9 @@ function showKey(rk, text) {
         h('button', { class: 'ob2', onClick: () => copyText(rk) }, 'Copy'),
         h('button', { class: 'ob2', onClick: () => printKey(rk) }, 'Print')
       ),
-      h('div', { class: 'note', style: { marginTop: '10px' } }, RK_WORDS)
+      h('div', { class: 'note', style: { marginTop: '10px' } }, RK_WORDS),
+      // A click beside the box no longer closes it, so it needs a way out of its own.
+      h('div', { class: 'btns' }, h('a', { class: 'lnk', onClick: () => closeTopModal() }, 'Close'))
     )
   );
 }

@@ -784,7 +784,7 @@ async function pageMakeCredits() {
           'div',
           { class: 'empty big' },
           h('h3', {}, 'No credits yet'),
-          h('p', {}, 'Add people to this project and tick them for the credits. They show up here.')
+          h('p', {}, 'Add people to this project and select them for the credits. They show up here.')
         )
       : stage,
     bar

@@ -7,7 +7,7 @@ const LCOLS = {
   zip: { t: 'ZIP', w: 70, get: (l) => l.zip },
   type: { t: 'Kind', w: 100, get: (l) => l.type },
   contact: { t: 'Contacts', w: 180, get: (l) => l.contactText },
-  lastUsed: { t: 'Last used', w: 110, get: (l) => fdate(l.lastUsed), key: (l) => l.lastUsed },
+  lastUsed: { t: 'Last used', w: 110, get: (l) => fdate(l.lastUsed), key: (l) => l.lastUsed, date: 1 },
   projects: { t: 'Projects', w: 200, get: (l) => l.projects.join(', ') },
   tags: { t: 'Tags', w: 120, get: (l) => l.tags },
 };

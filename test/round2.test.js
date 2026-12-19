@@ -521,7 +521,9 @@ test("D08 a safety copy is named by this PC's clock", async () => {
 
 // ---- I01: the uninstaller ----
 
-test('I01 "No" in the uninstaller deletes from the user\'s own folders, also for an install for everyone', () => {
+// 1.8.0: Piece 8's question turned the answers round. Yes now deletes ("Also delete your EF Komanda
+// book and settings?") and No keeps the book, so the deletes run on Yes.
+test("I01 the delete answer in the uninstaller deletes from the user's own folders, also for an install for everyone", () => {
   const nsh = fs.readFileSync(path.join(__dirname, '..', 'build', 'installer.nsh'), 'utf8');
   const no = nsh.slice(nsh.indexOf('MessageBox MB_YESNO'), nsh.indexOf('keepbook:'));
   const at = (s) => no.indexOf(s);
@@ -532,5 +534,5 @@ test('I01 "No" in the uninstaller deletes from the user\'s own folders, also for
   assert.ok(at('!insertmacro komandaDeleteOwnFiles "$APPDATA\\EF Tools"') > 0);
   assert.ok(at('RMDir /r "$APPDATA\\ef-komanda"') > 0, "Komanda's own settings go too");
   assert.ok(at('SetShellVarContext all') > at('RMDir /r "$APPDATA\\ef-komanda"'), 'and the setting is put back afterwards');
-  assert.match(nsh, /\/SD IDYES IDYES keepbook/, 'a silent uninstall still keeps the book');
+  assert.match(nsh, /\/SD IDNO IDNO keepbook/, 'a silent uninstall still keeps the book');
 });

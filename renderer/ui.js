@@ -371,9 +371,9 @@ function modal(title, body, { wide, onClose, enterCancels } = {}) {
   };
   document.addEventListener('keydown', key, true);
   MODALS.push(close);
-  shade.addEventListener('mousedown', (e) => {
-    if (e.target === shade && top()) dismiss();
-  });
+  // A click on the shade does nothing, in every box (DEC-126 approvals 23 and 24): a stray click
+  // beside a box used to throw away what was typed in it. Esc, Cancel, Close or the box's own
+  // buttons close it. Menus and drop-downs still close on a click outside them.
   setTimeout(() => {
     if (!box.contains(document.activeElement)) {
       const f = box.querySelector('input,textarea,select,button');
@@ -1488,7 +1488,7 @@ function ioButton(kind, after, getSelected) {
         if (kind === 'people') fm.push(['vcard', 'Contact cards (one .vcf file)'], ['contacts', 'EF Komanda contacts file']);
         fm.push(['print', 'Print']);
         if (sel.length)
-          for (const [f, t] of fm) items.push({ label: `Export the ${sel.length} ticked as ${t}`, run: () => exportAs(kind, f, sel) });
+          for (const [f, t] of fm) items.push({ label: `Export the ${sel.length} selected as ${t}`, run: () => exportAs(kind, f, sel) });
         for (const [f, t] of fm) items.push({ label: `Export all as ${t}`, run: () => exportAs(kind, f) });
         menu(e.currentTarget, items);
       },

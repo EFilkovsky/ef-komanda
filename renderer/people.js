@@ -7,7 +7,7 @@ const COLS = {
   city: { t: 'City', w: 110, get: (p) => p.city },
   state: { t: 'State', w: 60, get: (p) => p.state },
   lastProject: { t: 'Last project', w: 150, get: (p) => p.lastProject },
-  lastDate: { t: 'Last worked', w: 110, get: (p) => fdate(p.lastDate), key: (p) => p.lastDate },
+  lastDate: { t: 'Last worked', w: 110, get: (p) => fdate(p.lastDate), key: (p) => p.lastDate, date: 1 },
   days: { t: 'Days', w: 60, get: (p) => p.days, num: 1 },
   projects: { t: 'Projects', w: 190, get: (p) => p.projects.join(', ') },
   zip: { t: 'ZIP', w: 70, get: (p) => p.zip },
@@ -17,21 +17,31 @@ const COLS = {
   tags: { t: 'Tags', w: 130, get: (p) => (p.tags || []).join(', '), priv: 1 },
 };
 const DEFAULT_COLS = ['name', 'phone', 'email', 'jobs', 'city', 'state'];
-function colPrefs(id, defs) {
+function colPrefs(id, defs, cols) {
   // A saved layout is only used if it has the shape this file writes; anything else is the default.
+  // `sorts` is the sort mark's list of up to three columns (renderer/sortmark.js). A layout saved by
+  // 1.7.4 or older has one `sort` instead, which is read as a list of one. The star column's old
+  // sort ran the other way, so it is left out and the list starts in its own order.
   try {
     const v = JSON.parse(localStorage.getItem('cols2_' + id));
-    if (v && Array.isArray(v.order) && v.sort && typeof v.sort.k === 'string')
+    if (v && Array.isArray(v.order)) {
+      let sorts = [];
+      if (Array.isArray(v.sorts)) sorts = SortMark.read(v.sorts, cols || {}) || [];
+      else if (v.sort && typeof v.sort.k === 'string' && v.sort.k !== '__star' && (!cols || cols[v.sort.k]))
+        sorts = [{ k: v.sort.k, d: v.sort.d < 0 ? -1 : 1 }];
       return {
         order: v.order.filter((x) => typeof x === 'string'),
         widths: v.widths && typeof v.widths === 'object' ? v.widths : {},
-        sort: { k: v.sort.k, d: v.sort.d < 0 ? -1 : 1 },
+        sorts,
       };
+    }
   } catch {
     /* default */
   }
-  return { order: [...defs], widths: {}, sort: { k: 'name', d: 1 } };
+  return { order: [...defs], widths: {}, sorts: [] };
 }
+// What kind of column each one is, for the sort mark's words and its first press.
+const colKind = (c) => (c.kind ? c.kind : c.date ? 'date' : c.num ? 'num' : 'words');
 const saveCols = (id, p) => localStorage.setItem('cols2_' + id, JSON.stringify(p));
 const PAGE_ROWS = 300;
 
@@ -43,7 +53,13 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
   let shown = PAGE_ROWS;
   const sel = new Set();
   let list = [];
-  const P = colPrefs(id, defs);
+  // The sort mark's view of the columns: the real ones, plus the star as a column of its own.
+  const scols = Object.assign({}, cols, star ? { __star: { t: 'Starred', kind: 'star', rank: (r) => (star.has(r.id) ? 0 : 1) } } : {});
+  const kinds = Object.fromEntries(Object.entries(scols).map(([k, c]) => [k, colKind(c)]));
+  // Each of these lists keeps itself A to Z by its first column, so that is its own order, and the
+  // mark shows on that column from the start (sort-mark.md, section 2).
+  const own = cols.name ? { k: 'name', d: 1 } : null;
+  const P = colPrefs(id, defs, scols);
   const unlocked = K.status.unlocked;
   const avail = Object.keys(cols).filter((k) => unlocked || !cols[k].priv);
   P.order = P.order.filter((k) => avail.includes(k));
@@ -64,7 +80,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
     if (!n || !bulk) return bar.replaceChildren();
     bar.replaceChildren(
       ...[
-        h('b', {}, `${n} ticked`),
+        h('b', {}, `${n} selected`),
         n < list.length
           ? h(
               'a',
@@ -74,7 +90,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
                   sync();
                 },
               },
-              `Tick all ${list.length.toLocaleString('en-US')}`
+              `Select all ${list.length.toLocaleString('en-US')}`
             )
           : null,
         h('span', { style: { flex: 1 } }),
@@ -132,6 +148,21 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
     }
     drawBar();
   }
+  // One press on a heading, by mouse or keyboard. Shift adds the column (up to three).
+  function pressSort(k, shift) {
+    const had = hd.contains(document.activeElement);
+    P.sorts = SortMark.press(P.sorts, own, k, kinds, !!shift);
+    saveCols(id, P);
+    draw();
+    // The keyboard stays on the heading it pressed, and the first selected row stays in view.
+    const el = hd.querySelector(`[data-sort="${k}"]`);
+    if (had && el) {
+      hd.querySelectorAll('[data-sort]').forEach((x) => (x.tabIndex = x === el ? 0 : -1));
+      el.focus();
+    }
+    const first = body.querySelector('.r.ticked');
+    if (first) first.scrollIntoView({ block: 'nearest' });
+  }
   function draw() {
     const live = new Set();
     const all = rows();
@@ -146,7 +177,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
           h('input', {
             type: 'checkbox',
             class: 'tkall',
-            title: 'Tick everyone in this list',
+            title: 'Select everyone in this list',
             onClick: (e) => {
               e.stopPropagation();
               if (e.target.checked) list.forEach((r) => sel.add(r.id));
@@ -156,27 +187,23 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
           })
         )
       );
-    // The star is its own column, so it sorts like one: click the header to bring the
-    // starred rows to the top, click again to send them to the bottom.
-    if (star)
-      cells.push(
-        h(
-          'div',
-          {
-            style: { width: '28px', flex: 'none' },
-            title: 'Sort by starred',
-            onClick: () => {
-              P.sort = { k: '__star', d: P.sort.k === '__star' ? -P.sort.d : -1 };
-              saveCols(id, P);
-              draw();
-            },
-          },
-          '★',
-          P.sort.k === '__star'
-            ? h('span', { style: { color: 'var(--red)', marginLeft: '1px', fontSize: '9px' } }, P.sort.d > 0 ? '▲' : '▼')
-            : null
-        )
-      );
+    // A sort on a column that has since been hidden is dropped, so the mark is never out of sight.
+    P.sorts = P.sorts.filter((s) => (s.k === '__star' ? !!star : P.order.includes(s.k)));
+    // The row's one Tab stop: the first sorted heading, or the first heading (sort-mark.md, section 6).
+    const eff = SortMark.effective(P.sorts, own);
+    const tabKey = eff.length && (eff[0].k === '__star' || P.order.includes(eff[0].k)) ? eff[0].k : star ? '__star' : P.order[0];
+    const mark = (el, k, heading) => {
+      el.dataset.sort = k;
+      sortHeading(el, heading, kinds[k], SortMark.where(P.sorts, own, k), k === tabKey);
+    };
+    // The star is its own column, so it sorts like one: starred first, then starred last, then off.
+    if (star) {
+      const sd = h('div', { class: 'sth', style: { width: '28px', flex: 'none' } });
+      mark(sd, '__star', 'Starred');
+      sd.querySelector('.shw').textContent = '★';
+      sd.addEventListener('click', (e) => pressSort('__star', e.shiftKey));
+      cells.push(sd);
+    }
     hd.replaceChildren(
       ...cells,
       ...P.order.map((k) => {
@@ -184,16 +211,13 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
         const rs = h('span', { class: 'rs' });
         const d = h(
           'div',
-          { draggable: 'true', 'data-c': k, style: { width: w(k) + 'px', flex: 'none' } },
-          c.t,
-          P.sort.k === k ? h('span', { style: { color: 'var(--red)', marginLeft: 'auto' } }, P.sort.d > 0 ? '▲' : '▼') : null,
+          { draggable: 'true', 'data-c': k, class: kinds[k] === 'num' ? 'num' : null, style: { width: w(k) + 'px', flex: 'none' } },
           rs
         );
+        mark(d, k, c.t);
         d.addEventListener('click', (e) => {
           if (e.target === rs) return;
-          P.sort = { k, d: P.sort.k === k ? -P.sort.d : 1 };
-          saveCols(id, P);
-          draw();
+          pressSort(k, e.shiftKey);
         });
         d.addEventListener('dragstart', (e) => e.dataTransfer.setData('col', k));
         d.addEventListener('dragover', (e) => {
@@ -235,26 +259,8 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
       }),
       ...(RA ? [h('div', { class: 'act', style: { width: actW() + 'px', flex: 'none', cursor: 'default' } }, '')] : [])
     );
-    if (P.sort.k === '__star' && star) {
-      list = all
-        .slice()
-        .sort(
-          (a, b) =>
-            ((star.has(a.id) ? 1 : 0) - (star.has(b.id) ? 1 : 0)) * P.sort.d ||
-            String(cols[P.order[0]].get(a) || '').localeCompare(String(cols[P.order[0]].get(b) || ''))
-        );
-    } else {
-      const sc = cols[P.sort.k] || cols[P.order[0]];
-      const kf = sc.key || sc.get;
-      list = all.slice().sort((a, b) => {
-        const x = kf(a),
-          y = kf(b);
-        const r = sc.num
-          ? (Number(x) || 0) - (Number(y) || 0)
-          : String(x || '').localeCompare(String(y || ''), undefined, { numeric: true, sensitivity: 'base' });
-        return r * P.sort.d;
-      });
-    }
+    sortKeys(hd, pressSort);
+    list = all.slice().sort(SortMark.compare(P.sorts, own, scols));
     const part = list.slice(0, shown);
     const rowEl = (p) => {
       const r = h(
@@ -294,7 +300,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
               h('input', {
                 type: 'checkbox',
                 class: 'tk',
-                'aria-label': 'Tick ' + (p.name || p.title || 'this row'),
+                'aria-label': 'Select ' + (p.name || p.title || 'this row'),
                 checked: sel.has(p.id) ? true : null,
                 onClick: (e) => {
                   if (e.shiftKey && anchorId) {
@@ -328,7 +334,11 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
           : null,
         ...P.order.map((k) => {
           const v = cols[k].get(p);
-          return h('div', { 'data-c': k, style: { width: w(k) + 'px', flex: 'none' }, title: String(v) }, cols[k].b ? h('b', {}, v) : v);
+          return h(
+            'div',
+            { 'data-c': k, class: kinds[k] === 'num' ? 'num' : null, style: { width: w(k) + 'px', flex: 'none' }, title: String(v) },
+            cols[k].b ? h('b', {}, v) : v
+          );
         }),
         RA
           ? h(
@@ -364,6 +374,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
           menu(
             { getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY, top: e.clientY, width: 0 }) },
             rowMenu(p, {
+              selected: sel.has(p.id),
               tick: () => {
                 sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id);
                 sync();
@@ -454,7 +465,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
     { class: 'lvwrap' },
     bar,
     wrap,
-    h('div', { class: 'tip' }, 'Tip: double-click a row to open its details. Tick the boxes to change many at once.')
+    h('div', { class: 'tip' }, 'Tip: double-click a row to open its details. Select the boxes to change many at once.')
   );
   return {
     el: outer,
@@ -662,7 +673,7 @@ async function addToProjectsDialog(personIds, jobsOfOne, done) {
             upd();
           },
         }),
-        h('b', {}, 'Tick all shown')
+        h('b', {}, 'Select all shown')
       ),
       ...f.map((x) =>
         h(
@@ -811,7 +822,7 @@ function bulkFor(kind, call, isArch, reload) {
             ['xlsx', 'Excel sheet'],
             ['pdf', 'PDF'],
             ['print', 'Print'],
-          ].map(([f, t]) => ({ label: `Export ticked as ${t}`, run: () => exportAs(kind, f, ids) }));
+          ].map(([f, t]) => ({ label: `Export the ${ids.length} selected as ${t}`, run: () => exportAs(kind, f, ids) }));
           menu(btn || document.querySelector('.bulkbar'), it);
         },
       },
@@ -860,7 +871,7 @@ function bulkFor(kind, call, isArch, reload) {
   };
   self.menuFor = (id, x) => [
     { label: 'Open', run: () => go(kind === 'locations' ? 'place' : 'project', id) },
-    { label: 'Tick this row', run: x.tick },
+    { label: x.selected ? 'Clear' : 'Select', run: x.tick },
     ...self.actions.slice(1).map((a) => ({ label: typeof a.label === 'function' ? a.label() : a.label, run: () => a.run([id], () => {}) })),
   ];
   return self;
@@ -1004,7 +1015,7 @@ async function pagePeople(listArg) {
             ['pdf', 'PDF'],
             ['vcard', 'Contact cards (.vcf)'],
             ['print', 'Print'],
-          ].map(([f, t]) => ({ label: `Export ticked as ${t}`, run: () => exportAs('people', f, ids) }));
+          ].map(([f, t]) => ({ label: `Export the ${ids.length} selected as ${t}`, run: () => exportAs('people', f, ids) }));
           menu(btn || document.querySelector('.bulkbar'), it);
         },
       },
@@ -1106,7 +1117,7 @@ async function pagePeople(listArg) {
           pubStats();
         },
       },
-      { label: 'Tick this row', run: x.tick },
+      { label: x.selected ? 'Clear' : 'Select', run: x.tick },
       { label: 'Add to a project...', run: () => addToProjectsDialog([p.id], p.jobs, () => reload()) },
       { label: 'Copy email', run: () => p.email && copyText(p.email) },
       { label: 'Copy phone', run: () => p.phone && copyText(p.phone) },
@@ -1302,7 +1313,7 @@ async function pagePeople(listArg) {
               'div',
               { class: 'note' },
               all.length
-                ? 'These people are hidden from your book. Tick them and press Restore, or use the Restore button on a row. Nothing here is lost.'
+                ? 'These people are hidden from your book. Select them and press Restore, or use the Restore button on a row. Nothing here is lost.'
                 : 'Nobody is archived. When you archive a person, they wait here until you restore them.'
             ),
           ]
@@ -1946,7 +1957,7 @@ async function pagePerson(id) {
     const all = p.history.map((x) => x.id);
     const tickAll = h('input', {
       type: 'checkbox',
-      title: 'Tick all',
+      title: 'Select all',
       onClick: (e) => {
         all.forEach((i) => (e.target.checked ? ticked.add(i) : ticked.delete(i)));
         draw();
@@ -1974,9 +1985,9 @@ async function pagePerson(id) {
       h(
         'div',
         { class: 'btns', style: { marginTop: 0, marginBottom: '8px' } },
-        p.history.length ? h('label', { class: 'cb' }, tickAll, 'Tick all') : null,
+        p.history.length ? h('label', { class: 'cb' }, tickAll, 'Select all') : null,
         h('button', { class: 'ob2', onClick: addToProject }, '+ Add to projects'),
-        ticked.size ? h('button', { class: 'ob2 danger', onClick: () => rm([...ticked]) }, `Remove ${ticked.size} ticked`) : null
+        ticked.size ? h('button', { class: 'ob2 danger', onClick: () => rm([...ticked]) }, `Remove ${ticked.size} selected`) : null
       ),
       p.history.length
         ? p.history.map((x) =>
@@ -2452,7 +2463,7 @@ async function pageDupes() {
     setKids(
       bar,
       ...[
-        d.length ? h('label', { class: 'cb' }, tickAll, 'Tick all') : null,
+        d.length ? h('label', { class: 'cb' }, tickAll, 'Select all') : null,
         sel.size
           ? h(
               'button',
@@ -2475,7 +2486,7 @@ async function pageDupes() {
                   go('dupes');
                 },
               },
-              `Merge ${sel.size} ticked`
+              `Merge ${sel.size} selected`
             )
           : null,
         sel.size

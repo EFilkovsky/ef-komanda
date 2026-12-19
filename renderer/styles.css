@@ -41,6 +41,9 @@ body.light {
   --glass: rgba(255, 255, 255, 0.9);
   --side: rgba(255, 255, 255, 0.8);
   --red: #b3321e;
+  /* Light's own ok and warn (DEC-104, Q1) */
+  --ok: #4a8a5d;
+  --amber: #a8731a;
   --bg: linear-gradient(180deg, #f8f6f2, #ece8e1);
 }
 body.dark {
@@ -2629,7 +2632,8 @@ body.resizing {
     sans-serif;
 }
 .rt-area a {
-  color: #ee6a52;
+  color: var(--soft);
+  text-decoration: underline;
 }
 .sd-sig {
   background: var(--deep);
@@ -3108,11 +3112,13 @@ ul.ab li {
   color: var(--mute);
   margin-bottom: 10px;
 }
+/* A text link is text-soft and underlined, never red (DEC-126 approval 16). */
 .home .hcard .ch .more {
   margin-left: auto;
   letter-spacing: 0;
   font-size: 11.5px;
-  color: var(--red);
+  color: var(--soft);
+  text-decoration: underline;
   cursor: pointer;
 }
 .home .next {
@@ -3683,7 +3689,8 @@ ul.ab li {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--red);
+  color: var(--soft);
+  text-decoration: underline;
   cursor: pointer;
 }
 .cpb {
@@ -4136,4 +4143,101 @@ label {
 }
 .dragout:active {
   cursor: grabbing;
+}
+
+/* 1.8.0: the Look picker's two lines (look-picker.md, Piece 2). */
+.lookwin {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.lookerr {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--txt);
+}
+.lookwin[hidden],
+.lookerr[hidden] {
+  display: none;
+}
+
+/* 1.8.0: the Calm animations box, locked while Windows reduces motion (reduce-motion-hint.md).
+   The box is at 45%; the line under it, lined up with the box's words and 5 below, is not. */
+.calmbox {
+  align-items: flex-start;
+}
+.calmbox input {
+  margin-top: 3px;
+}
+.calmbox .calmtx {
+  display: flex;
+  flex-direction: column;
+}
+.calmbox.locked {
+  cursor: default;
+}
+.calmbox.locked input,
+.calmbox.locked .calmw {
+  opacity: 0.45;
+}
+.calmbox .rmhint {
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.calmbox .rmhint[hidden] {
+  display: none;
+}
+
+/* 1.8.0: the sort mark (design-specs\sort-mark.md with section 5b; DEC-126, DEC-136). The sorted
+   heading turns text, with a 15 px chevron 2 px after its words, in text, never red. Headings
+   brighten under the pointer. The keyboard ring sits 2 px inside the heading, the one place it
+   does. Number columns are right-aligned, heading included, with figures that line up. */
+.hd > div.sortable {
+  color: var(--mute);
+  transition: color 0.12s;
+}
+.hd > div.sortable:hover,
+.hd > div.sorted {
+  color: var(--txt);
+}
+.hd > div.sortable:focus {
+  outline: none;
+}
+.hd > div.sortable:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: -2px;
+}
+.hd .sh {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.hd .shw {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd .smark {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hd .splace {
+  color: var(--mute);
+  font-size: 10.5px;
+}
+.hd > div.num {
+  justify-content: flex-end;
+}
+.r > div.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }

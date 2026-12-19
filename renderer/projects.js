@@ -2,7 +2,7 @@
 const PCOLS = {
   name: { t: 'Project', w: 220, get: (p) => p.name, b: 1 },
   type: { t: 'Kind', w: 110, get: (p) => p.type },
-  year: { t: 'Year', w: 70, get: (p) => p.year },
+  year: { t: 'Year', w: 70, get: (p) => p.year, date: 1 },
   days: { t: 'Days', w: 60, get: (p) => p.days, num: 1 },
   people: { t: 'People', w: 70, get: (p) => p.people, num: 1 },
   places: { t: 'Locations', w: 220, get: (p) => p.places.join(', ') },
@@ -376,7 +376,7 @@ async function pageProject(id, tab0) {
         h(
           'div',
           { class: 'dlist' },
-          h('h3', { class: 'l', style: { margin: '0 0 8px' } }, `${P.dayRows.length} day${P.dayRows.length === 1 ? '' : 's'} picked`),
+          h('h3', { class: 'l', style: { margin: '0 0 8px' } }, `${P.dayRows.length} day${P.dayRows.length === 1 ? '' : 's'} selected`),
           P.dayRows.length ? list : h('div', { class: 'hint' }, 'No days yet. Pick them on the calendar, or type them.')
         )
       )
@@ -432,7 +432,6 @@ async function pageProject(id, tab0) {
   // This used to be a stack of cards two lines tall, which on a 40-person crew was a very long
   // scroll for very little information.
   function peopleTable() {
-    K.plsort ||= { k: 'name', dir: 1 };
     const COLS = [
       ['name', 'Name', '26%'],
       ['position', 'Job', '24%'],
@@ -441,33 +440,51 @@ async function pageProject(id, tab0) {
       ['phone', 'Phone', '16%'],
       ['', '', '8%'],
     ];
+    // The sort mark's view of the columns. The crew list keeps itself A to Z by name, so that is its
+    // own order, and the sort is remembered for the next project (sort-mark.md, sections 2 and 6).
+    const SC = {
+      name: { get: (l) => l.name },
+      position: { get: (l) => l.position },
+      dept: { get: (l) => l.dept },
+      days: { get: (l) => l.days, num: 1 },
+      phone: { get: (l) => l.phone },
+    };
+    const kinds = { name: 'words', position: 'words', dept: 'words', days: 'num', phone: 'words' };
+    const own = { k: 'name', d: 1 };
+    let sorts = [];
+    try {
+      sorts = SortMark.read(JSON.parse(localStorage.getItem('sort_crew')), SC) || [];
+    } catch {
+      sorts = [];
+    }
     const box = h('div', { class: 'tbl' });
+    const press = (k, shift) => {
+      const had = box.contains(document.activeElement);
+      sorts = SortMark.press(sorts, own, k, kinds, !!shift);
+      localStorage.setItem('sort_crew', JSON.stringify(sorts));
+      draw();
+      const el = box.querySelector(`[data-sort="${k}"]`);
+      if (had && el) {
+        box.querySelectorAll('[data-sort]').forEach((x) => (x.tabIndex = x === el ? 0 : -1));
+        el.focus();
+      }
+    };
     const draw = () => {
-      const { k, dir } = K.plsort;
-      const rows = [...P.lines].sort((a, b) => {
-        const av = k === 'days' ? a.days : String(a[k] || '').toLowerCase();
-        const bv = k === 'days' ? b.days : String(b[k] || '').toLowerCase();
-        return (av > bv ? 1 : av < bv ? -1 : 0) * dir;
-      });
+      const rows = [...P.lines].sort(SortMark.compare(sorts, own, SC));
+      const eff = SortMark.effective(sorts, own);
       const head = h(
         'div',
         { class: 'hd' },
-        COLS.map(([key, label, w]) =>
-          h(
-            'div',
-            {
-              style: { width: w, cursor: key ? 'pointer' : 'default' },
-              onClick: key
-                ? () => {
-                    K.plsort = { k: key, dir: K.plsort.k === key ? -K.plsort.dir : 1 };
-                    draw();
-                  }
-                : null,
-            },
-            label + (key && K.plsort.k === key ? (K.plsort.dir > 0 ? ' \u25b2' : ' \u25bc') : '')
-          )
-        )
+        COLS.map(([key, label, w]) => {
+          const d = h('div', { class: kinds[key] === 'num' ? 'num' : null, style: { width: w, cursor: key ? 'pointer' : 'default' } });
+          if (!key) return d;
+          d.dataset.sort = key;
+          sortHeading(d, label, kinds[key], SortMark.where(sorts, own, key), eff[0].k === key);
+          d.addEventListener('click', (e) => press(key, e.shiftKey));
+          return d;
+        })
       );
+      sortKeys(head, press);
       const cell = (l, key, w, list) =>
         h(
           'div',
@@ -495,7 +512,7 @@ async function pageProject(id, tab0) {
             cell(l, 'dept', '18%', 'dldept2'),
             h(
               'div',
-              { style: { width: '8%' } },
+              { class: 'num', style: { width: '8%' } },
               h('a', { onClick: () => daysModal(l), title: 'Shoot days on this project' }, String(l.days))
             ),
             h('div', { style: { width: '16%' } }, l.phone || ''),
@@ -597,7 +614,7 @@ async function pageProject(id, tab0) {
       return locs.filter((l) => !t || (l.name + ' ' + (l.city || '') + ' ' + (l.address || '')).toLowerCase().includes(t));
     };
     const sync = () => {
-      count.textContent = picked.size ? plural(picked.size, 'location') + ' ticked' : 'Nothing ticked yet';
+      count.textContent = picked.size ? plural(picked.size, 'location') + ' selected' : 'Nothing selected yet';
       add.textContent = picked.size > 1 ? `Add ${picked.size} locations` : 'Add';
     };
     const dr = () => {
@@ -656,7 +673,7 @@ async function pageProject(id, tab0) {
             return toast(`Added ${plural(picked.size, 'location')}.`);
           }
           if (!nm.value.trim()) {
-            err.textContent = 'Tick a location, or type a name for a new one.';
+            err.textContent = 'Select a location, or type a name for a new one.';
             return;
           }
           const r = await api('locationSave', { name: nm.value.trim(), city: ci.value, state: st.value, zip: zp.value });
@@ -692,7 +709,7 @@ async function pageProject(id, tab0) {
                 dr();
               },
             },
-            'Tick everything shown'
+            'Select everything shown'
           ),
           h(
             'a',
@@ -736,13 +753,13 @@ async function pageProject(id, tab0) {
     const jobNote = h(
       'div',
       { class: 'hint', style: { display: 'none', position: 'absolute', left: 0, right: 0, top: '22px' } },
-      'Each person keeps their own job. Tick just one if you want to set the job here.'
+      'Each person keeps their own job. Select just one if you want to set the job here.'
     );
     let close;
     const shown = () => looseSearch(people, inp.value).rows;
     const sync = () => {
       const n = picked.size;
-      count.textContent = n ? plural(n, 'person', 'people') + ' ticked' : 'Nobody ticked yet';
+      count.textContent = n ? plural(n, 'person', 'people') + ' selected' : 'Nobody selected yet';
       jobRow.style.visibility = n > 1 ? 'hidden' : '';
       jobNote.style.display = n > 1 ? '' : 'none';
       addBtn.textContent = n > 1 ? `Add ${n} people` : 'Add';
@@ -805,7 +822,7 @@ async function pageProject(id, tab0) {
           dr();
         },
       },
-      'Tick everyone shown'
+      'Select everyone shown'
     );
     const noneBtn = h(
       'a',
@@ -837,7 +854,7 @@ async function pageProject(id, tab0) {
             return toast(`Added ${plural(chosen.length, 'person', 'people')} to ${P.name}.`);
           }
           const n = inp.value.trim();
-          if (!n) return toast('Tick somebody, or type a new name.');
+          if (!n) return toast('Select somebody, or type a new name.');
           const r = await api('personSave', { name: n, jobs: [{ dept: jj.dept, position: jj.position }] });
           await api('historyAdd', { personId: r.id, productionId: id, jobId: null, dept: jj.dept, position: jj.position });
           close();

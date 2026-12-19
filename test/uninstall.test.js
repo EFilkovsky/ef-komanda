@@ -118,23 +118,69 @@ test('the uninstaller never deletes an EF Tools folder as a whole, in either pla
   assert.match(un, /RMDir \/r "\$APPDATA\\ef-komanda"/, "Komanda's own settings folder still goes");
 });
 
-test('Yes is the safe answer, a silent uninstall keeps everything, and an update deletes nothing', () => {
+test('1.8.0: Piece 8 question, No is the safe answer, a silent uninstall keeps everything, and an update deletes nothing', () => {
   const un = macro('customUnInstall').join('\n');
-  // The question and its wording are as in 1.7.3.
+  // Piece 8's question, word for word (DEC-126, R004 approval 20). No is the default button, and
+  // the silent answer is No too, so Enter and a silent uninstall both keep the book.
   assert.match(
     un,
-    /MessageBox MB_YESNO\|MB_ICONQUESTION "Keep your EF Komanda book\?\$\\r\$\\n\$\\r\$\\nYes keeps your people, projects and locations\. The file is shared with other EF apps\.\$\\r\$\\nNo deletes it for good\." \/SD IDYES IDYES keepbook/
+    /MessageBox MB_YESNO\|MB_ICONQUESTION\|MB_DEFBUTTON2 "Also delete your EF Komanda book and settings\?\$\\r\$\\n\$\\r\$\\nYour book holds your people, projects and locations\. Any other EF app that uses your book loses it too\.\$\\r\$\\n\$\\r\$\\nChoose No to keep it\." \/SD IDNO IDNO keepbook/
   );
-  // Everything is inside ${ifNot} ${isUpdated}, so an update from 1.7.3 to 1.7.4 touches no data.
+  // Everything is inside ${ifNot} ${isUpdated}, so an update touches no data and asks nothing.
   assert.match(un, /^\$\{ifNot\} \$\{isUpdated\}/);
   assert.match(un, /\$\{endIf\}$/);
-  // The deletes sit between the question and the keepbook label, which Yes jumps to.
+  // The deletes sit between the question and the keepbook label, which No jumps to.
   const q = un.indexOf('MessageBox'),
     keep = un.indexOf('keepbook:');
   for (const d of ['!insertmacro komandaDeleteOwnFiles', 'RMDir /r "$APPDATA\\ef-komanda"']) {
     const at = un.indexOf(d);
-    assert.ok(at > q && at < keep, d + ' runs only on No');
+    assert.ok(at > q && at < keep, d + ' runs only on Yes');
   }
+});
+
+test('1.8.0: an Everyone uninstall works from the temp folder, so the program folder can go (R003 Finding 1)', () => {
+  // The copy that waits for Windows' approval used to hold the program folder as its working
+  // folder, which left an empty C:\Program Files\EF Komanda behind.
+  assert.deepEqual(macro('customUnInit'), ['SetOutPath $TEMP']);
+});
+
+test('1.8.0: the install-for page (Piece 8, as far as the installer allows)', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.equal(pkg.build.nsis.selectPerMachineByDefault, true, 'Everyone on this PC is picked when the page opens (DEC-106)');
+  assert.equal(pkg.build.nsis.perMachine, false, 'Just me is still offered');
+  const words = (id) => {
+    const m = new RegExp('^LangString ' + id + ' 1033 "([^"]*)"$', 'm').exec(NSH);
+    assert.ok(m, 'installer.nsh sets ' + id);
+    return m[1];
+  };
+  assert.equal(words('forAll'), 'Everyone on this PC');
+  assert.equal(words('onlyForMe'), 'Just me');
+  assert.equal(words('freshInstallForAll'), 'Windows asks for approval now and for each update. Goes in Program Files.');
+  assert.equal(words('freshInstallForCurrent'), 'No approval needed. Goes in your own user folder.');
+  assert.equal(
+    words('komandaUpdateEveryone'),
+    'EF Komanda is already installed for everyone on this PC. To change that, uninstall it first.'
+  );
+  assert.equal(words('komandaUpdateJustMe'), 'EF Komanda is already installed just for you. To change that, uninstall it first.');
+  // The replaced words are inside the one switched-off warning, and nothing else is.
+  const push = NSH.indexOf('!pragma warning push'),
+    pop = NSH.indexOf('!pragma warning pop');
+  assert.ok(push >= 0 && pop > push, 'the warning is switched off and back on');
+  for (const id of ['forAll', 'onlyForMe', 'freshInstallForAll', 'freshInstallForCurrent']) {
+    const at = NSH.indexOf('LangString ' + id + ' ');
+    assert.ok(at > push && at < pop, id + ' is replaced inside the switched-off warning');
+  }
+  // On an update the other way is locked and the hint says why.
+  const head = macro('customHeader').join('\n');
+  assert.match(head, /EnableWindow \$MultiUser\.InstallModePage\.CurrentUser 0[\s\S]*komandaUpdateEveryone/);
+  assert.match(head, /EnableWindow \$MultiUser\.InstallModePage\.AllUsers 0[\s\S]*komandaUpdateJustMe/);
+  assert.match(macro('customWelcomePage').join('\n'), /MUI_PAGE_CUSTOMFUNCTION_SHOW komandaInstallModeShow/);
+  // A silent install that can't ask for approval goes in for Just me (DEC-125 item 2).
+  const init = macro('customInit').join('\n');
+  assert.match(
+    init,
+    /\$\{If\} \$\{Silent\}[\s\S]*\$hasPerMachineInstallation == "0"[\s\S]*\$\{AndIfNot\} \$\{UAC_IsAdmin\}[\s\S]*setInstallModePerUser/
+  );
 });
 
 test('the uninstaller knows every file name Komanda writes into the book folder', () => {

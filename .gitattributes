@@ -1,0 +1,3 @@
+# The dated copy of the EF Tools brand values stays byte for byte the same as the master, line
+# endings included, on every PC (DEC-006, the brand check's Check 1).
+docs/brand/*.json -text

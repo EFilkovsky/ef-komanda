@@ -911,7 +911,12 @@ async function sendDialog({ proj, date, data, opts, dayLabel }) {
               'Your email app cannot take this many addresses in one go. Copy them here and paste them into the Bcc box.'
             ),
             ta,
-            h('div', { class: 'btns' }, h('button', { class: 'go', onClick: () => copyText(all) }, 'Copy the addresses'))
+            h(
+              'div',
+              { class: 'btns' },
+              h('button', { class: 'go', onClick: () => copyText(all) }, 'Copy the addresses'),
+              h('a', { class: 'lnk', onClick: () => closeTopModal() }, 'Close')
+            )
           )
         );
       }
