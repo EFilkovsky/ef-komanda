@@ -49,10 +49,6 @@ npx electron-builder --win
 starts the whole app on Electron and goes through every page. Both need
 Playwright; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Released installers are built only by GitHub Actions from a tag on this
-repository, never on anyone's own machine. See
-[`.github/workflows/release.yml`](.github/workflows/release.yml).
-
 ## Code signing
 
 From version 1.7.4, the direct-download installer is signed by Eyal Filkovsky
