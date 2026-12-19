@@ -3,7 +3,7 @@
 Thank you for looking. If you have found a security problem in EF Komanda,
 please report it privately rather than opening a public issue.
 
-**Email:** eyal@eyalfilkovsky.com
+**Email:** eftoolssupport@eyalfilkovsky.com
 
 Please include what you found, the steps to reproduce it, and the version of
 Komanda you were using (Help, About). If you have a proof of concept, that
@@ -20,8 +20,8 @@ that ships with it.
 
 ## What EF Komanda does with your data
 
-Everything lives in one file on your own computer, shared with the other EF
-tools. There is no account, and no server holds your book. Pay and private notes are encrypted
+Everything lives in one file on your own computer, in your EF Tools book. There
+is no account, and your book is never sent to a server. Pay and private notes are encrypted
 with your password; the key is wrapped with that password and with a recovery
 key, and neither is stored anywhere.
 

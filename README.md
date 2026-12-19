@@ -2,12 +2,13 @@
 
 A free crew book for film and video crews. Keep your people, projects and
 locations in one place, build a call sheet for any shoot day, send it out, and
-make an end credits roll. Part of the EF tools line at [eyalf.com](https://www.eyalf.com).
+make an end credits roll. Part of EF Tools, free Windows apps for film crews and
+photographers, at [eyalf.com](https://www.eyalf.com).
 
-Windows. Your data stays on your computer in one file, which the other EF apps
-share. There is no account, and no server holds your book. Addresses, maps and
-call sheet weather are looked up on the internet; [PRIVACY.md](PRIVACY.md) says
-exactly what is sent.
+Windows. Your book is kept on your computer, in one file in your EF Tools
+folder. There is no account. The app collects no usage data and runs no
+analytics. Addresses, maps and call sheet weather are looked up on the
+internet; [PRIVACY.md](PRIVACY.md) says exactly what is sent.
 
 ## Getting it
 
@@ -49,24 +50,27 @@ npx electron-builder --win
 starts the whole app on Electron and goes through every page. Both need
 Playwright; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Released installers are built only by GitHub Actions from a tag on this
-repository, never on anyone's own machine. See
-[`.github/workflows/release.yml`](.github/workflows/release.yml).
+Each release is built from a tagged commit of this repository. The automatic
+checks must pass first. The Windows installer is signed with Microsoft Artifact
+Signing, and Windows' own signature check is run on every signed file before a
+release is published.
 
 ## Code signing
 
-EF Komanda has applied to the SignPath Foundation open-source programme. Once
-approved, the Windows installer will carry:
-
-> Free code signing provided by [SignPath.io](https://about.signpath.io/),
-> certificate by [SignPath Foundation](https://signpath.org/).
-
-See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+From version 1.7.4, the direct-download installer is signed by Eyal Filkovsky
+with Microsoft Artifact Signing. Earlier versions are not signed. The Microsoft
+Store version is checked by Microsoft. See
+[CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
 ## Privacy
 
 Your work stays on your computer. See [PRIVACY.md](PRIVACY.md).
 
-## Licence
+## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Credit
+
+If you share this app or build on its code, please give visible credit to Eyal
+Filkovsky and EF Tools. This is a request, not a condition of the license.

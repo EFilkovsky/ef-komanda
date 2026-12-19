@@ -127,6 +127,13 @@ async function lockNow(forget) {
   K.skipRemember = true;
   start();
 }
+// The mask mark with Komanda's badge on it, for the name block. The badge files are Design's, cut
+// from the final icon: 21 px at 100% screen scale, 42 at 200%, 63 at 300% (design-specs\app-badges.md).
+function markWithBadge() {
+  const badge = h('img', { class: 'bdg', src: 'img/komanda-badge-21.png', alt: '' });
+  badge.srcset = 'img/komanda-badge-21.png 1x, img/komanda-badge-42.png 2x, img/komanda-badge-63.png 3x';
+  return h('span', { class: 'mk' }, h('img', { class: 'mark', src: 'logo.png', alt: '' }), badge);
+}
 async function shell() {
   const navBtn = ([k, t, sub]) =>
     h(
@@ -140,7 +147,7 @@ async function shell() {
   const side = h(
     'div',
     { class: 'side' },
-    h('div', { class: 'brand' }, h('img', { src: 'logo.png' }), h('div', {}, h('b', {}, 'EF Komanda'), h('small', {}, 'Your crew book'))),
+    h('div', { class: 'brand' }, markWithBadge(), h('div', {}, h('b', {}, 'EF Komanda'), h('small', {}, 'Your crew book'))),
     h('div', { class: 'nav' }, NAVS.map(navBtn)),
     h('div', { class: 'create' }, h('h4', {}, 'Create'), h('div', { class: 'nav' }, CREATES.map(navBtn))),
     h('div', { class: 'open' }, ...(await sideBits())),

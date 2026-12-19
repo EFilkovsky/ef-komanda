@@ -1,14 +1,15 @@
 # Privacy
 
 Short version: EF Komanda keeps your work on your own computer. There is no
-account, no sign-up, no telemetry and no tracking.
+account, and the app collects no usage data and runs no analytics.
 
 ## What stays on your computer
 
 Everything you put into Komanda — people, projects, locations, call sheets,
 credits, pay, notes and photos — is stored in a single file on your own
-machine, shared with the other EF tools. Nothing is uploaded. Pay and private
-notes are encrypted with your password.
+computer, in your EF Tools book. Your book is never uploaded. Only the lookups
+listed below leave your computer. Pay and private notes are encrypted with your
+password.
 
 ## What leaves your computer, and when
 
@@ -57,9 +58,9 @@ The Microsoft Store version is updated by the Store, not by Komanda.
 ## What is never collected
 
 No analytics, no crash reporting, no usage statistics, no advertising
-identifiers, no contact list uploads, and no profile of you anywhere. No
-server holds your book. The only server EF Komanda runs is the map service
-described above.
+identifiers, no contact list uploads, and no profile of you anywhere. Your
+book is never sent to a server. The only server EF Komanda runs is the map
+service described above.
 
 ## Children
 

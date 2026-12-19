@@ -14,6 +14,9 @@
   --row: #1b1b1f;
   --deep: #0d0d0f;
   --accent: #c8412b;
+  /* Komanda's own color. It is the same red as the accent, but it is a different thing: it shows
+     only in the top line, the badge on the mask mark and the corner glow. */
+  --app: #c8412b;
   --ring: rgba(200, 65, 43, 0.55);
   --red: #ee6a52;
   --txt: #ece8e1;
@@ -75,9 +78,18 @@ body {
     system-ui,
     sans-serif;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+/* The app's own color, place 2 of 3: a 3 px line across the top of the window, in every look. */
+#topline {
+  flex: none;
+  height: 3px;
+  background: var(--app);
 }
 #app {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   display: flex;
 }
 h1,
@@ -125,11 +137,33 @@ button {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  /* The app name starts 15 px right of the mask mark (window-frame.md). */
+  gap: 15px;
   padding: 0 4px 8px;
 }
-.brand img {
+/* The mask mark with Komanda's badge on its lower right (the app's own color, place 3 of 3).
+   The badge is 21 px across: its right edge 9 px past the mark's right edge, its bottom edge 4 px
+   below the mark's bottom edge. Round it a 2 px gap is cut from the mark: a clear circle 25 px
+   across on the badge's center, so whatever is behind shows through and no ring is painted
+   (DEC-104). The slim sidebar keeps both. */
+.brand .mk {
+  position: relative;
+  display: block;
+  flex: none;
   height: 40px;
+}
+.brand .mk .mark {
+  display: block;
+  height: 40px;
+  -webkit-mask-image: radial-gradient(circle at calc(100% - 1.5px) calc(100% - 6.5px), transparent 12.5px, #000 12.5px);
+  mask-image: radial-gradient(circle at calc(100% - 1.5px) calc(100% - 6.5px), transparent 12.5px, #000 12.5px);
+}
+.brand .mk .bdg {
+  position: absolute;
+  right: -9px;
+  bottom: -4px;
+  width: 21px;
+  height: 21px;
 }
 .brand b {
   font:
@@ -1309,7 +1343,7 @@ input.bad {
 }
 .sset h3 {
   font:
-    500 16px Fraunces,
+    600 16px Fraunces,
     Georgia,
     serif;
   margin: 0 0 4px;

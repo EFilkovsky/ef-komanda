@@ -8,6 +8,8 @@ What is new.
 - **One look for every EF app.** Pick Eyal's Theme, Light, Dark or Match
   Windows in Settings, and the other EF apps that share the look follow it.
   Match Windows follows Windows' own light or dark setting.
+- **A new icon.** A thin line across the top of the window and a badge on the
+  mask mark show which EF app you are in.
 - **The splash stays still.** It shows the app's name and version, in the look
   you picked, and closes the moment the window is ready.
 - **Sort by more than one column.** Press a heading to sort A to Z, again for

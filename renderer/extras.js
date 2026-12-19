@@ -1,6 +1,7 @@
 // Desktop habits and little helpers: side bar, shortcuts, command palette, drag in, updates, what is new, report a problem.
 const VERSION_NOTES = [
   'New in 1.8.0: one look for every EF app. Pick Eyal\u2019s Theme, Light, Dark or Match Windows in Settings, and the other EF apps that share the look follow it.',
+  'New in 1.8.0: a new icon. A thin line across the top of the window and a badge on the mask mark show which EF app you are in.',
   'New in 1.8.0: sort by up to three columns. Press a heading for A to Z, again for Z to A, again to go back. Hold Shift to add a column. Dates start newest first.',
   'New in 1.8.0: the menu bar shows when you press Alt. Every shortcut works as before.',
   'New in 1.8.0: a click beside a box no longer closes it, so nothing you typed is lost. Esc, Cancel or Close closes it.',

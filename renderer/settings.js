@@ -516,6 +516,8 @@ async function pageSettings(tab0) {
   const T = {
     me: () => [h('div', { class: 'hint' }, 'Loading...')],
     look: () => [
+      // The Look picker is the first card on this tab (look-picker.md, section 2).
+      sec('Look', 'Pick the colors for every EF app on this computer. It changes right away.', look),
       sec(
         'Your book',
         'A quick look at what you have built.',
@@ -530,7 +532,6 @@ async function pageSettings(tab0) {
           ].map(([n, t]) => h('div', { class: 'box' }, h('b', {}, Number(n).toLocaleString('en-US')), t))
         )
       ),
-      sec('Look', 'Pick the colors for every EF app on this computer. It changes right away.', look),
       sec(
         'Time',
         'How times look on call sheets. It changes right away.',

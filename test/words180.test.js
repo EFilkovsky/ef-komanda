@@ -188,3 +188,60 @@ test('the version is 1.8.0, and What is new names no unreleased app and makes no
   assert.ok(notes.some((n) => /the other EF apps that share the look follow it\./.test(n.text)));
   assert.match(log, /## 1\.7\.4 — December 14, 2026/);
 });
+
+test('README, SECURITY and PRIVACY carry Public\u2019s words (R006 Job 5; DEC-070, DEC-094, DEC-140 item 12)', () => {
+  const flat = (f) => read(f).replace(/\s+/g, ' ');
+  const readme = flat('README.md'),
+    sec = flat('SECURITY.md'),
+    priv = flat('PRIVACY.md');
+  // What may not be said in any of the three.
+  for (const [name, t] of [
+    ['README.md', readme],
+    ['SECURITY.md', sec],
+    ['PRIVACY.md', priv],
+  ]) {
+    assert.doesNotMatch(t, /no server|nothing is uploaded|works offline|zero data|telemetry/i, name);
+    assert.doesNotMatch(t, /other EF (apps|tools)/i, name + ' hints at no other app');
+    assert.doesNotMatch(t, /SignPath|Licence|programme/i, name);
+    assert.doesNotMatch(t, /eyal@eyalfilkovsky\.com/, name + ' shows the support address only');
+    assert.doesNotMatch(t, /\b(Dubldit|Opys|Wrangler|Kartka)\b/, name + ' names no unreleased app');
+  }
+  // README (words file A1).
+  assert.match(readme, /Part of EF Tools, free Windows apps for film crews and photographers, at \[eyalf\.com\]/);
+  assert.match(
+    readme,
+    /Your book is kept on your computer, in one file in your EF Tools folder\. There is no account\. The app collects no usage data and runs no analytics\./
+  );
+  assert.match(
+    readme,
+    /Each release is built from a tagged commit of this repository\. The automatic checks must pass first\. The Windows installer is signed with Microsoft Artifact Signing, and Windows' own signature check is run on every signed file before a release is published\./
+  );
+  assert.match(
+    readme,
+    /From version 1\.7\.4, the direct-download installer is signed by Eyal Filkovsky with Microsoft Artifact Signing\. Earlier versions are not signed\. The Microsoft Store version is checked by Microsoft\./
+  );
+  assert.match(readme, /## License MIT\./);
+  assert.match(
+    readme,
+    /## Credit If you share this app or build on its code, please give visible credit to Eyal Filkovsky and EF Tools\. This is a request, not a condition of the license\./
+  );
+  assert.doesNotMatch(readme, /release\.yml|never on anyone's own machine/);
+  // SECURITY (A3).
+  assert.match(sec, /\*\*Email:\*\* eftoolssupport@eyalfilkovsky\.com/);
+  assert.match(
+    sec,
+    /Everything lives in one file on your own computer, in your EF Tools book\. There is no account, and your book is never sent to a server\./
+  );
+  // PRIVACY (A4, and the short version from the 1.8.0 words).
+  assert.match(
+    priv,
+    /Short version: EF Komanda keeps your work on your own computer\. There is no account, and the app collects no usage data and runs no analytics\./
+  );
+  assert.match(
+    priv,
+    /stored in a single file on your own computer, in your EF Tools book\. Your book is never uploaded\. Only the lookups listed below leave your computer\./
+  );
+  assert.match(priv, /Your book is never sent to a server\. The only server EF Komanda runs is the map service described above\./);
+  assert.match(priv, /not linked to your name or to your book/, 'kept as it was');
+  assert.match(priv, /No analytics, no crash reporting, no usage statistics/, 'kept as it was');
+});

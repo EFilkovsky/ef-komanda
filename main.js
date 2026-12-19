@@ -763,7 +763,9 @@ async function createWindow() {
     minHeight: 640,
     backgroundColor: '#09090a',
     title: 'EF Komanda',
-    icon: path.join(__dirname, 'assets', 'icon.png'),
+    // On Windows the title bar, taskbar and Alt+Tab take the icon file's own sizes, each made from
+    // the 512 px master, in place of one picture shrunk by Windows (window-frame.md, section 4).
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     // The menu bar is hidden and shows when Alt is pressed, as in File Explorer and Edge. Its
     // shortcuts work either way (window-frame.md, DEC-126 approval 17).
     autoHideMenuBar: true,
