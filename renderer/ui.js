@@ -253,6 +253,44 @@ function mount(node) {
 }
 // Messages stack in one column, the newest lowest. Each used to be drawn in the same spot, so
 // a second one covered the first: an import's result was hidden a second later by the Undo offer.
+// Messages (brand sheet, the two Messages rows; DEC-152 item 4): one column at the bottom
+// center, newest lowest, at most three at once, no close button, and never over a button or a
+// link.
+const TOAST_MAX = 3;
+const TOAST_FROM_BOTTOM = 18;
+const TOAST_CLEAR = 8;
+// Puts the column in the lowest place where it covers no button and no link. With a box open,
+// the box's own buttons are the ones that count: the ones behind the shade can't be pressed.
+// Called when a message comes or goes, and when the page, a box or the window's size changes.
+function placeToasts() {
+  const box = document.querySelector('.toasts');
+  if (!box) return;
+  box.style.bottom = '';
+  if (!box.children.length) return;
+  const scope = [...document.querySelectorAll('.shade')].pop() || document.body;
+  const things = [...scope.querySelectorAll('button, a, [role="button"], [role="link"]')]
+    .filter((e) => !box.contains(e) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden')
+    .map((e) => e.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0);
+  let bottom = TOAST_FROM_BOTTOM;
+  for (let i = 0; i < 60; i++) {
+    box.style.bottom = bottom + 'px';
+    const b = box.getBoundingClientRect();
+    if (b.top < 0) {
+      // No clear place at all (a very small window): the usual place is the least bad.
+      box.style.bottom = '';
+      return;
+    }
+    const under = things.filter((r) => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top);
+    if (!under.length) return;
+    bottom = Math.ceil(window.innerHeight - Math.min(...under.map((r) => r.top)) + TOAST_CLEAR);
+  }
+}
+function dropToast(t) {
+  if (!t.isConnected) return;
+  t.remove();
+  placeToasts();
+}
 function toast(msg, ms = 2600, action) {
   let box = document.querySelector('.toasts');
   if (!box) {
@@ -262,7 +300,7 @@ function toast(msg, ms = 2600, action) {
   for (const old of [...box.children]) if (old.dataset.msg === String(msg)) old.remove(); // the same words are not shown twice
   const t = h(
     'div',
-    { class: 'toast', 'data-msg': String(msg) },
+    { class: 'toast', 'data-msg': String(msg), 'data-act': action ? '1' : null },
     msg,
     action
       ? h(
@@ -270,7 +308,7 @@ function toast(msg, ms = 2600, action) {
           {
             style: { marginLeft: '12px', fontWeight: 600 },
             onClick: () => {
-              t.remove();
+              dropToast(t);
               action.run();
             },
           },
@@ -278,9 +316,17 @@ function toast(msg, ms = 2600, action) {
         )
       : null
   );
+  // At most three show. When a fourth comes, the oldest one that offers nothing to press goes
+  // first, so an Undo is not lost to a "Saved."; if all three offer something, the oldest goes.
+  while (box.children.length >= TOAST_MAX) {
+    const old = [...box.children];
+    (old.find((x) => !x.dataset.act) || old[0]).remove();
+  }
   box.append(t);
-  setTimeout(() => t.remove(), ms);
+  placeToasts();
+  setTimeout(() => dropToast(t), ms);
 }
+window.addEventListener('resize', () => placeToasts());
 const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');
 const fdate = (d) => {
   if (!d) return '';
@@ -305,6 +351,7 @@ function modal(title, body, { wide, onClose, enterCancels } = {}) {
   );
   shade.append(box);
   document.body.append(shade);
+  placeToasts(); // a message still showing moves clear of the box's buttons
   let done = false;
   const close = () => {
     if (done) return;
@@ -312,6 +359,7 @@ function modal(title, body, { wide, onClose, enterCancels } = {}) {
     const at = MODALS.indexOf(close);
     if (at >= 0) MODALS.splice(at, 1);
     shade.remove();
+    placeToasts();
     document.removeEventListener('keydown', key, true);
     if (prev && prev.isConnected)
       try {

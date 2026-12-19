@@ -304,3 +304,50 @@ test('the screens carry Public\u2019s corrections (R007 Job 5, R008 check sectio
   // The Store sentence is true: the Store copy does not run Komanda's own update check.
   assert.match(read('main.js'), /process\.windowsStore/);
 });
+
+test('the delete boxes\u2019 buttons read as the "Which boxes count" board has them (R008 Job 4; delete-box picture 09)', () => {
+  const calls = (f) => read(f).replace(/\s+/g, ' ');
+  // Delete people, projects or locations for good: "Delete for good", from a list and from a page.
+  const people = calls('renderer/people.js');
+  assert.match(
+    people,
+    /for good\?`, 'They are taken off every project and location\.[^`]*?', 'Delete for good', 'Cancel', \{ danger: true \}/
+  );
+  assert.match(people, /for good\?`, 'Everything inside goes too\.[^`]*?', 'Delete for good', 'Cancel', \{ danger: true \}/);
+  assert.match(calls('renderer/places.js'), /'Delete this location\?', `[^`]*`, 'Delete for good', 'Cancel', \{ danger: true \}/);
+  assert.match(calls('renderer/projects.js'), /'Delete this project\?', `[^`]*`, 'Delete for good', .{0,90}?'Cancel', \{ danger: true \}/);
+  // Replace the book with a backup: "Replace".
+  assert.match(calls('renderer/backups.js'), /'Replace what you have\?', `[^`]*`, 'Replace', 'Cancel', \{ danger: true \}/);
+  // Reset all settings: "Reset settings".
+  assert.match(calls('renderer/settings.js'), /'Reset all settings\?', '[^']*', 'Reset settings', 'Cancel', \{ danger: true \}/);
+  // Every box that deletes a person, a project or a location says "for good" on its button:
+  // a bare 'Delete' is left only on the My lists box, which removes suggestions.
+  const bare = renderer.flatMap((f) =>
+    [...calls(f).matchAll(/confirmBox\(.{0,400}?, 'Delete', 'Cancel', \{ danger: true \}/g)].map(() => f)
+  );
+  assert.deepEqual(bare, ['renderer/settings.js']);
+  // Erase the whole book is not a Cancel-first box in Komanda: nothing is erased until the word
+  // ERASE is typed, so Enter on an empty box erases nothing.
+  const s = read('renderer/settings.js');
+  assert.match(s, /askBox\('Erase everything', 'Type ERASE to remove every person, project and location', '', 'Erase everything'\)/);
+  assert.match(s, /if \(w !== 'ERASE'\) return/);
+  // The uninstall question is Windows' own Yes and No, and No is the default.
+  assert.match(read('build/installer.nsh'), /MB_YESNO\|MB_ICONQUESTION\|MB_DEFBUTTON2/);
+});
+
+test('US spelling in every word a person can read (R008 Job 2; DEC-152 item 6)', () => {
+  // British forms of words the app could use. "Customise columns" was the one found. "Dialogue"
+  // and "theatre" are not on the list: "Dialogue editor" is the job's US name, and a theatre can
+  // be a place's own name.
+  const BRITISH =
+    /\b(customis\w*|organis\w*|recognis\w*|colour\w*|favourite\w*|centre[ds]?|licence|cancelled|cancelling|labelled|travell\w*|grey\w*|catalogue|behaviour|analys(e|ed|ing)|whilst|programme|minimis\w*|maximis\w*|capitalis\w*|summaris\w*|authoris\w*|neighbour\w*|fulfil|learnt|spelt|emphasis(e|ed|ing)|finalis\w*|personalis\w*|prioritis\w*|synchronis\w*|normalis\w*|optimis\w*|realis(e|ed|ing)|specialis\w*|standardis\w*|categoris\w*)\b/i;
+  // Not words on the screen: a field of an answer, an HTML attribute, and the words the settings
+  // search also answers to, where "colour" helps someone who types it that way.
+  const NOT_SHOWN = /^(cancelled|aria-labelledby)$|^theme colour dark light eyal$/;
+  for (const f of SHIPPED)
+    for (const s of readable(f)) {
+      if (NOT_SHOWN.test(s.text.trim())) continue;
+      assert.doesNotMatch(s.text, BRITISH, `${f}:${s.line} "${s.text.slice(0, 80)}"`);
+    }
+  assert.ok(read('renderer/people.js').includes("'Customize columns'"));
+});

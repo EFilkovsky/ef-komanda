@@ -1373,7 +1373,7 @@ async function pageProject(id, tab0) {
               await confirmBox(
                 'Delete this project?',
                 `${P.name} will be removed with its days, roles, pay, call sheets and credits. The people stay in your book. Right after, you can press Undo.`,
-                'Delete',
+                'Delete for good', // the family's word for this button (delete-box picture 09)
                 'Cancel',
                 { danger: true }
               )

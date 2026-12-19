@@ -151,7 +151,11 @@ screen('C: the text cuts in About and on the Donate page, in every look', async 
     await s.go('settings', 'about');
     const about = await s.page.$eval('.page', (e) => e.textContent.replace(/\s+/g, ' '));
     // 1.8.0: "and no subscription" went, since the brand check fails any "subscription" (DEC-036).
-    assert.match(about, /Everything lives on your own computer\. There is no account\./, look);
+    // R008 (DEC-152 item 6): "Your book lives", and "There is no account." is said once on the page.
+    assert.match(about, /Your book lives on your own computer\. There is no account\./, look);
+    assert.doesNotMatch(about, /Everything lives on your own computer/, look);
+    assert.equal(about.split('There is no account.').length - 1, 1, look + ': "There is no account." once');
+    assert.match(about, /Your book stays on your computer, and EF Komanda never uploads it\./, look);
     assert.doesNotMatch(about, /subscription/i, look);
     assert.doesNotMatch(about, /no server, no account|never will be/, look);
     assert.doesNotMatch(about, /In the works|EF Wrangler|pro option|phone app/i, look);

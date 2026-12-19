@@ -418,7 +418,7 @@ screen('U08 a menu opens under its button, closes with Escape, and stays on scre
   assert.equal(await s.page.locator('.menu').count(), 0, 'Escape closes the menu');
   assert.equal(await s.page.$eval('.bulkbar', (e) => getComputedStyle(e).display), 'flex', 'and nothing else: the row is still ticked');
   // the list of columns
-  await s.page.click('button:has-text("Customise columns")');
+  await s.page.click('button:has-text("Customize columns")');
   await s.page.waitForSelector('.menu');
   await s.page.keyboard.press('Escape');
   assert.equal(await s.page.locator('.menu').count(), 0, 'Escape closes the list of columns');

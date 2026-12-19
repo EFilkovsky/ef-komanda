@@ -65,6 +65,7 @@ async function go(page, param) {
   }
   if (tok !== navToken) return;
   host.replaceChildren(node);
+  placeToasts(); // a message still showing must not sit on the new page's buttons
   refreshNavCounts();
   document
     .querySelectorAll('.n')

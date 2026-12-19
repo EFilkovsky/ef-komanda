@@ -45,7 +45,7 @@ const colKind = (c) => (c.kind ? c.kind : c.date ? 'date' : c.num ? 'num' : 'wor
 const saveCols = (id, p) => localStorage.setItem('cols2_' + id, JSON.stringify(p));
 const PAGE_ROWS = 300;
 
-// Reusable list: sortable, draggable and resizable columns, tick boxes with a bulk bar, and Customise columns.
+// Reusable list: sortable, draggable and resizable columns, tick boxes with a bulk bar, and Customize columns.
 // bulk: { word, actions: [{ label, cls, run(ids, done) }] }. star: { has(id), toggle(id) }. rowMenu(row) returns menu items.
 function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, star, rowMenu, onSelect, onRow }) {
   let curId = null; // the row the pointer last landed on, for anything showing it alongside
@@ -455,7 +455,7 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
           },
         ]),
     },
-    'Customise columns'
+    'Customize columns'
   );
   inner.append(hd, body);
   wrap.append(inner);
@@ -1639,7 +1639,7 @@ async function pagePerson(id) {
     if (!(await need(r))) return;
     p.archive = p.archive.filter((x) => x.id !== a.id);
     draw();
-    toast('Taken out of the archive.', 6000, { label: 'Undo', run: doUndo });
+    toast('Taken out of the archive.', 9000, { label: 'Undo', run: doUndo }); // 9 seconds with Undo (brand sheet)
   }
   const archiveBox = () =>
     !isNew && (p.archive || []).length

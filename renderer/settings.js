@@ -1027,7 +1027,7 @@ async function pageSettings(tab0) {
           h(
             'p',
             { class: 'sub' },
-            'A free crew, cast and locations book for people who make films. Everything lives on your own computer. There is no account.'
+            'A free crew, cast and locations book for people who make films. Your book lives on your own computer. There is no account.'
           ),
           h(
             'div',
@@ -1081,7 +1081,7 @@ async function pageSettings(tab0) {
           'Safety and privacy',
           'What keeps a book full of other people\u2019s phone numbers out of trouble.',
           grp('Your data stays yours', [
-            'Your book stays on your computer, and EF Komanda never uploads it. There is no account.',
+            'Your book stays on your computer, and EF Komanda never uploads it.',
             'No account and no ads. The app collects no usage data and runs no analytics.',
             'A few things are looked up on the internet for you, without a button: an address you type (to suggest it and to put it on the map), the map pictures, and, on a call sheet, sunrise, weather and the nearest hospital for the shoot location.',
             'What goes out for a lookup is the address (or the location’s name when it has no address) and the shoot date, with a random install number that lets the map service limit heavy use. People’s names, phone numbers, pay and notes are never sent.',
