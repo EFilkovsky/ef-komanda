@@ -840,12 +840,15 @@ async function createWindow() {
     },
   });
   buildMenu();
-  if (st.max) win.maximize();
   openSplash(pl);
+  // Maximized only once the page is ready (R011). On Windows, maximize() shows a hidden window at
+  // once, so a window that was left maximized came up empty and dark before its page, and the
+  // splash, seeing a window already on screen, never showed (items 41 to 45).
   win.once('ready-to-show', () => {
     closeSplash();
+    if (st.max) win.maximize();
     if (!process.argv.includes('--hidden-start')) win.show();
-    else win.showInactive();
+    else if (!st.max) win.showInactive();
   });
   // Whatever goes wrong, the splash does not outlive the thing it was waiting for.
   win.once('closed', closeSplash);

@@ -169,7 +169,11 @@ test('main.js: the splash is 300 by 190, on the main window\u2019s screen, unfoc
   assert.match(open, /query: \{ look, v: app\.getVersion\(\) \}/);
   // Up at once, down the moment the window is ready: the only timer is the 30-second safety net.
   assert.deepEqual(open.match(/setTimeout\([^)]*\)/g), ['setTimeout(closeSplash, 30000)']);
-  assert.match(m, /openSplash\(pl\);\s*win\.once\('ready-to-show', \(\) => \{\s*closeSplash\(\);/);
+  assert.match(m, /openSplash\(pl\);\s*(\/\/[^\n]*\n\s*)*win\.once\('ready-to-show', \(\) => \{\s*closeSplash\(\);\s*if \(st\.max\) win\.maximize\(\);/);
+  // Nothing shows the main window before the splash has had its chance: on Windows, maximize()
+  // shows a hidden window, and openSplash steps aside for a window already on screen (R011).
+  const make = m.slice(m.indexOf('async function createWindow()'), m.indexOf('openSplash(pl);'));
+  assert.doesNotMatch(make, /\.maximize\(\)|\.show\(\)|\.showInactive\(\)/);
   assert.match(m, /win\.once\('closed', closeSplash\);/);
   assert.match(m, /win\.webContents\.once\('did-fail-load', closeSplash\);/);
 });
