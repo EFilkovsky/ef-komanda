@@ -33,6 +33,7 @@ const LABELS = {
   close_failed: 'the book could not be closed cleanly',
   backup_made: 'a backup was made',
   backup_failed: 'a backup could not be made',
+  backup_no_place: 'No backup: no location is set.',
   backup_before_update_failed: 'the backup before an update could not be made',
   update_failed: 'the check for a new version failed',
   update_ready: 'a new version was downloaded',
@@ -85,7 +86,8 @@ function activity(name, args, r) {
   const a = Array.isArray(args) ? args : [];
   if (r && r.thrown) return { label: 'action_failed', err: r.code || 'unknown' };
   if (!r || r.ok === false) {
-    if (name === 'backupNow' || name === 'backupAuto') return { label: 'backup_failed' };
+    // No location set is not a failure: the log says what happened instead (R015).
+    if (name === 'backupNow' || name === 'backupAuto') return { label: r && r.noPlace ? 'backup_no_place' : 'backup_failed' };
     return null;
   }
   if (BULK[name]) {

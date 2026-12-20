@@ -211,7 +211,19 @@ async function shell() {
           { class: 'ob2 sm', title: 'Lock now. Your sign in stays remembered for next time.', onClick: () => lockNow(false) },
           'Lock'
         )
-      : h('button', { class: 'ob2 sm', onClick: () => go('settings') }, 'Make a password'),
+      : h(
+          'button',
+          {
+            class: 'ob2 sm',
+            // Straight to Settings, Password, from every page, Settings itself too (R015). It used to
+            // open Settings on whatever tab was last open, so from Settings it seemed to do nothing.
+            onClick: () => {
+              K.stab = 'pass';
+              go('settings');
+            },
+          },
+          'Make a password'
+        ),
     hasPw ? h('button', { class: 'ob2 sm', title: 'Lock and forget my saved sign in', onClick: () => lockNow(true) }, 'Log out') : null,
     h('button', { class: 'ob2 sm acc', title: 'Ways to give', onClick: () => donateBox() }, 'Donate')
   );

@@ -35,13 +35,15 @@ test('Installed apps gets the install folder, for one person and for everyone, a
   assert.match(read(TPL + 'uninstaller.nsh'), /DeleteRegKey SHELL_CONTEXT "\$\{UNINSTALL_REGISTRY_KEY\}"/);
 });
 
-const CACHES = ['Cache', 'Code Cache', 'GPUCache', 'GrShaderCache', 'ShaderCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GPUPersistentCache', 'blob_storage', 'Shared Dictionary'];
+// The R015 list: the same names as EF Dubldit's, less what Komanda keeps (Local Storage, Local State).
+const CACHE_DIRS = ['Cache', 'Code Cache', 'GPUCache', 'GrShaderCache', 'ShaderCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GPUPersistentCache', 'blob_storage', 'Network', 'Shared Dictionary', 'SharedStorage', 'Session Storage', 'IndexedDB', 'Service Worker', 'WebStorage', 'Extension State', 'Crashpad'];
+const CACHE_FILES = ['DIPS', 'DIPS-wal', 'DIPS-journal', 'SharedStorage-wal', 'declarative_performance_observer.db', 'declarative_performance_observer.db-journal', 'Preferences', 'lockfile', '.updaterId'];
 
-test("an uninstall answered No, or /S, removes Electron's caches by name, and nothing else", () => {
-  assert.deepEqual(
-    macro('komandaDeleteCaches'),
-    CACHES.map((c) => `RMDir /r "\${DIR}\\${c}"`)
-  );
+test("an uninstall answered No, or /S, removes Electron's own folders and files by name, and nothing else", () => {
+  assert.deepEqual(macro('komandaDeleteCaches'), [
+    ...CACHE_DIRS.map((c) => `RMDir /r "\${DIR}\\${c}"`),
+    ...CACHE_FILES.map((c) => `Delete "\${DIR}\\${c}"`),
+  ]);
   const un = macro('customUnInstall');
   const keep = un.indexOf('keepbook:');
   const at = un.indexOf('!insertmacro komandaDeleteCaches "$APPDATA\\ef-komanda"');
@@ -56,14 +58,13 @@ test("an uninstall answered No, or /S, removes Electron's caches by name, and no
   assert.ok(upd >= 0 && !un.slice(upd, at).includes('${endIf}'), 'inside ${ifNot} ${isUpdated}');
 });
 
-test("the person's own files are never in the cache list, and EF Tools is not touched by it", () => {
-  const body = macro('komandaDeleteCaches').join('\n');
-  for (const mine of ['window-state.json', 'maps.json', 'komanda-report.log', 'komanda.log', 'Local Storage', 'Preferences', 'EF Tools', 'ef-tools.db', 'Delete ']) {
-    assert.ok(!body.includes(mine), mine + ' is not in the cache list');
+test("the person's own files are never in the list, and EF Tools is not touched by it", () => {
+  const names = macro('komandaDeleteCaches').map((l) => l.replace(/^(RMDir \/r|Delete) "\$\{DIR\}\\/, '').replace(/"$/, ''));
+  for (const mine of ['window-state.json', 'maps.json', 'komanda-report.log', 'komanda.log', 'Local Storage', 'Local State', 'EF Tools', 'ef-tools.db']) {
+    assert.ok(!names.includes(mine), mine + ' stays');
   }
-  // Every folder named is one Electron itself makes again at the next start, all ending in Cache, or
-  // blob_storage and Shared Dictionary (Chromium's file store and its compression dictionaries).
-  for (const c of CACHES) assert.ok(/Cache$/.test(c) || ['blob_storage', 'Shared Dictionary'].includes(c));
+  // No wildcard: every line names one folder or one file.
+  for (const n of names) assert.doesNotMatch(n, /[*?]/);
   // The app's own files that are kept, as main.js names them.
   const m = read('main.js');
   assert.match(m, /'window-state\.json'/);

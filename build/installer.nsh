@@ -215,9 +215,8 @@
       ${endif}
     keepbook:
     ; Answered No, or /S (R014, golden rules 3.4): only the person's own files stay. Electron's
-    ; caches in AppData\Roaming\ef-komanda go, by name, one folder at a time; the settings, the
-    ; saved window, the look-up keys, the app's log and the views kept in Local Storage stay, and so
-    ; does the book in EF Tools. Anything not named here stays (listed in the R014 report). After
+    ; own folders and files in AppData\Roaming\ef-komanda go, by name (komandaDeleteCaches, which
+    ; says what stays and why), and so does nothing in EF Tools: the book stays. After
     ; Yes the whole folder is already gone, and these find nothing. Never in an update: this is
     ; inside "not an update", and /KEEP_APP_DATA, which the new installer always gives, skips it too.
     Push $R0
@@ -240,7 +239,14 @@
   ${endIf}
 !macroend
 
-; Electron's own cache folders, which it makes again at the next start. Nothing the person made.
+; Electron's own folders and files, which it makes again at the next start (R014, R015: the same
+; names as EF Dubldit's). Nothing the person made, by name only, never by wildcard.
+; Kept, the person's: window-state.json (the window and its text size), maps.json (the map key),
+; komanda-report.log (the app's own log, counts only), Local Storage (views, columns, drafts).
+; Kept, Local State: it holds the Windows-locked key that opens the saved email password (Send
+; from my own email) and the remembered sign in. Without it both are lost.
+; Gone, Preferences: it holds only what the app sets at every start (spelling in en-US) and an
+; empty zoom list; the person's text size lives in window-state.json.
 !macro komandaDeleteCaches DIR
   RMDir /r "${DIR}\Cache"
   RMDir /r "${DIR}\Code Cache"
@@ -251,7 +257,24 @@
   RMDir /r "${DIR}\DawnWebGPUCache"
   RMDir /r "${DIR}\GPUPersistentCache"
   RMDir /r "${DIR}\blob_storage"
+  RMDir /r "${DIR}\Network"
   RMDir /r "${DIR}\Shared Dictionary"
+  RMDir /r "${DIR}\SharedStorage"
+  RMDir /r "${DIR}\Session Storage"
+  RMDir /r "${DIR}\IndexedDB"
+  RMDir /r "${DIR}\Service Worker"
+  RMDir /r "${DIR}\WebStorage"
+  RMDir /r "${DIR}\Extension State"
+  RMDir /r "${DIR}\Crashpad"
+  Delete "${DIR}\DIPS"
+  Delete "${DIR}\DIPS-wal"
+  Delete "${DIR}\DIPS-journal"
+  Delete "${DIR}\SharedStorage-wal"
+  Delete "${DIR}\declarative_performance_observer.db"
+  Delete "${DIR}\declarative_performance_observer.db-journal"
+  Delete "${DIR}\Preferences"
+  Delete "${DIR}\lockfile"
+  Delete "${DIR}\.updaterId"
 !macroend
 
 ; Installed apps shows the install folder (R014, the tester's K6). electron-builder writes the

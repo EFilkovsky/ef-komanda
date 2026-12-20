@@ -79,7 +79,8 @@ test('a line is a time, a fixed label and at most a count and a kind; nothing el
     assert.ok(R.cleanLine(s), label + ' reads back as a clean line');
   }
   // No label names a person, a file or a project.
-  for (const w of Object.values(R.LABELS)) assert.match(w, /^[A-Za-z][A-Za-z -]+$/);
+  // One label is a sentence of its own (R015): it may also have a colon and a full stop.
+  for (const w of Object.values(R.LABELS)) assert.match(w, /^[A-Za-z][A-Za-z :.-]+$/);
 });
 
 test('main.js writes the report log only through fixed labels, with an error, a count or a version', () => {

@@ -265,7 +265,8 @@ const busy = () => !!running;
 async function doRun({ force = true, reason = 'now' } = {}) {
   const pl = places();
   const st = statusMap();
-  if (!pl.length) return { ok: false, error: 'Add a backup location first.' };
+  // noPlace: nothing went wrong; there is nowhere to put a backup yet (R015, for the log's words).
+  if (!pl.length) return { ok: false, noPlace: true, error: 'Add a backup location first.' };
   const fp = fingerprint();
   if (!force && D.getMeta(state.db, 'last_backup_fp') === fp && pl.every((p) => (st[p.id] || {}).ok))
     return { ok: true, skipped: true, message: 'Nothing changed.' };
