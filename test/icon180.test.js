@@ -59,7 +59,10 @@ test('every place that shows the app icon uses those two files', () => {
   // The window: the icon file's own sizes on Windows (title bar, taskbar, Alt+Tab).
   assert.match(m, /icon: path\.join\(__dirname, 'assets', process\.platform === 'win32' \? 'icon\.ico' : 'icon\.png'\),/);
   assert.match(m, /new Notification\(\{ title, body, icon: path\.join\(__dirname, 'assets', 'icon\.png'\) \}\)/);
-  assert.match(read('renderer/splash.html'), /<img src="\.\.\/assets\/icon\.png" alt="" \/>/, 'the splash');
+  // The splash: the 256 px file the build copies in on the PC from the icons zip (splash.md 3b,
+  // R013), and this 512 px file when it is not there.
+  assert.match(read('renderer/splash.html'), /<img src="img\/splash-icon-256\.png" alt="" \/>/, 'the splash');
+  assert.match(read('renderer/splash.html'), /var FALLBACK = '\.\.\/assets\/icon\.png';/, 'the splash, without the 256 px file');
   assert.match(read('.github/workflows/store-msix.yml'), /Make Store tile images from assets\/icon\.png/, 'the Store tiles');
   // No other app icon file hides in the code.
   const others = [];

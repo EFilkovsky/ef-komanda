@@ -157,7 +157,31 @@
   ${if} $installMode == "all"
     SetShellVarContext all
   ${endif}
+  ; The update folder, AppData\Local\ef-komanda-updater (R013, golden rules 3.4). The installer
+  ; copies itself there as installer.exe at every install, and the app's updater keeps its
+  ; downloads there, so a real uninstall left a full installer behind. It goes on a real uninstall,
+  ; whatever the answer about the book, with clicks or /S. It stays in an update: the new installer
+  ; runs this uninstaller with /KEEP_APP_DATA and --updated, and may be running from that folder.
+  ; Installed for everyone, it is the folder of the person the uninstaller runs as; other people's
+  ; profiles are not touched.
   ${ifNot} ${isUpdated}
+    Push $R0
+    Push $R1
+    ClearErrors
+    ${GetParameters} $R0
+    ${GetOptions} $R0 "/KEEP_APP_DATA" $R1
+    ${if} ${Errors}
+      ${if} $installMode == "all"
+        SetShellVarContext current
+      ${endif}
+      RMDir /r "$LOCALAPPDATA\ef-komanda-updater"
+      ${if} $installMode == "all"
+        SetShellVarContext all
+      ${endif}
+    ${endif}
+    ClearErrors
+    Pop $R1
+    Pop $R0
     ; What the app set up outside its own folder: the nightly backup task and the "start with
     ; Windows" entry. Deleting the program does not remove either. Removing one that is not
     ; there is harmless.

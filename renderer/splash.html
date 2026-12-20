@@ -113,7 +113,9 @@
     </script>
     <div class="w">
       <div class="top"></div>
-      <img src="../assets/icon.png" alt="" />
+      <!-- The 256 px final icon at 56 px (splash.md 3b). The build copies it in on the PC from the
+           icons zip; it is never in the code. Without it, the same icon's 512 px file. -->
+      <img src="img/splash-icon-256.png" alt="" />
       <div class="nb">
         <div class="n">EF Komanda</div>
         <div class="s" id="v">Version</div>
@@ -126,6 +128,26 @@
       // The window stays hidden until this says "drawn": both fonts loaded, the icon decoded, and
       // one frame painted with them. Then the first thing on screen is the whole splash (R012).
       var img = document.querySelector('img');
+      var FALLBACK = '../assets/icon.png';
+      // Resolves once an icon is decoded: the 256 px file, or the 512 px one when it is missing.
+      function iconReady() {
+        return new Promise(function (done) {
+          function look() {
+            if (!img.complete) return;
+            if (img.naturalWidth > 0) {
+              (img.decode ? img.decode() : Promise.resolve()).then(done, done);
+            } else if (img.getAttribute('src') !== FALLBACK) {
+              img.setAttribute('src', FALLBACK);
+            } else {
+              done();
+            }
+          }
+          img.addEventListener('load', look);
+          img.addEventListener('error', look);
+          look();
+          setTimeout(done, 1500);
+        });
+      }
       var said = false;
       function drawn() {
         if (said) return;
@@ -135,7 +157,7 @@
       Promise.all([
         document.fonts.load('600 17px Fraunces'),
         document.fonts.load('400 12px Inter'),
-        img.decode ? img.decode() : Promise.resolve(),
+        iconReady(),
       ])
         .catch(function () {})
         .then(function () {

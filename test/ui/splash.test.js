@@ -167,3 +167,39 @@ test('the splash page says "drawn" only once its fonts and icon are in', { timeo
   assert.deepEqual(at.words, ['EF Komanda', 'Version 1.8.0']);
   await ctx.close();
 });
+
+// R013: the splash shows the 256 px final icon, which the build copies in on the PC from the icons
+// zip. Without it (the code alone, as here and on GitHub), it shows the 512 px file of the same icon.
+test('the splash takes the 256 px icon when the build put it there, and the 512 px file when not', { timeout: 60000 }, async (tc) => {
+  if (!browser) {
+    tc.skip(why);
+    return;
+  }
+  const fs = require('fs');
+  const copy = path.join(__dirname, '..', '..', 'renderer', 'img', 'splash-icon-256.png');
+  assert.ok(!fs.existsSync(copy), 'the 256 px file is never in the code');
+  const shown = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 300, height: 190 } });
+    const page = await ctx.newPage();
+    await page.goto(PAGE + '?look=eyal&v=1.8.0');
+    await page.waitForFunction(() => document.title === 'drawn', null, { timeout: 5000 });
+    const r = await page.evaluate(() => {
+      const i = document.querySelector('img');
+      return { src: i.currentSrc.split('/').slice(-2).join('/'), w: i.naturalWidth, box: [i.width, i.height] };
+    });
+    await ctx.close();
+    return r;
+  };
+  const without = await shown();
+  assert.equal(without.src, 'assets/icon.png');
+  assert.ok(without.w > 0);
+  assert.deepEqual(without.box, [56, 56]);
+  fs.copyFileSync(path.join(__dirname, '..', '..', 'assets', 'icon.png'), copy);
+  try {
+    const withIt = await shown();
+    assert.equal(withIt.src, 'img/splash-icon-256.png');
+    assert.deepEqual(withIt.box, [56, 56]);
+  } finally {
+    fs.rmSync(copy, { force: true });
+  }
+});

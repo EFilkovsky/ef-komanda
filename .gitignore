@@ -34,3 +34,7 @@ desktop.ini
 !.env.example
 *.pfx
 *.p12
+
+# pictures the build copies in on the PC, byte for byte, and that are never in the code (DEC-133)
+build/installer-sidebar.bmp
+renderer/img/splash-icon-256.png
