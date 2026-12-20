@@ -45,6 +45,7 @@ async function go(page, param) {
   }
   K.page = page;
   K.param = param;
+  closeSuggestLists(); // nothing of the last page's fields stays over the new one (R016)
   topStats([]);
   if (PAGES[page]) localStorage.setItem('last_page', page);
   const tok = ++navToken;
@@ -65,6 +66,13 @@ async function go(page, param) {
   }
   if (tok !== navToken) return;
   host.replaceChildren(node);
+  if (K.focusMain) {
+    // Asked for once, after setup: the keyboard goes to the new page, not left on nothing.
+    K.focusMain = false;
+    if (!host.hasAttribute('tabindex')) host.setAttribute('tabindex', '-1');
+    const first = host.querySelector('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    (first || host).focus({ preventScroll: true });
+  }
   placeToasts(); // a message still showing must not sit on the new page's buttons
   refreshNavCounts();
   document

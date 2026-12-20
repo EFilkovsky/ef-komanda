@@ -138,25 +138,26 @@ function showSetup(step = 0, ctx = {}) {
       h('div', { class: 'btns' }, go)
     );
   } else if (step === 2) {
+    // What the page says follows what it did (R016). On the PC the folder took a moment to appear,
+    // and meanwhile the page already said it had picked one, over an empty list.
+    const MORE = 'You can change it, remove it, or add more, like a USB stick or a cloud folder such as OneDrive.';
+    const say = h('span', {}, 'Picking a folder in your Documents…');
     const list = h('div', {});
     const draw = async () => {
-      const o = await api('backupOverview');
+      const o = await api('backupOverview', true);
       list.replaceChildren(
         ...(o.places.length
           ? o.places.map((p) => placeRow(p, draw, { compact: true }))
           : [h('div', { class: 'hint' }, 'No backup location yet.')])
       );
+      return o;
     };
     pane = h(
       'div',
       { class: 'pane' },
       h('div', { class: 'eye' }, 'Step 3 of 4'),
       h('h2', {}, 'Pick a backup location'),
-      h(
-        'p',
-        { class: 'sub' },
-        'Backups are locked files. We picked a folder in your Documents. You can change it, remove it, or add more, like a USB stick or a cloud folder such as OneDrive.'
-      ),
+      h('p', { class: 'sub' }, 'Backups are locked files. ', say),
       h('div', { class: 'hint', style: { marginBottom: '8px' } }, BACKUP_ONEDRIVE_LINE),
       list,
       h(
@@ -165,7 +166,8 @@ function showSetup(step = 0, ctx = {}) {
           class: 'ob2',
           onClick: async () => {
             await need(await api('backupPlaceAdd'));
-            draw();
+            const o = await draw();
+            if (o.places.length && !say.textContent.startsWith('We picked')) say.textContent = 'Your backups go to the folder below. ' + MORE;
           },
         },
         '+ Add a backup location'
@@ -178,9 +180,18 @@ function showSetup(step = 0, ctx = {}) {
       )
     );
     (async () => {
-      const o = await api('backupOverview');
-      if (!o.places.length && !ctx.noDefault) await api('backupPlaceDefault');
-      draw();
+      const o0 = await api('backupOverview', true);
+      let made = null;
+      if (!o0.places.length && !ctx.noDefault) made = await api('backupPlaceDefault');
+      const o = await draw();
+      const ours = made && made.ok && !made.existed;
+      say.textContent = !o.places.length
+        ? made && !made.ok
+          ? 'Komanda could not make a folder in your Documents. Add a backup location, or do this later.'
+          : 'Add a backup location, like a folder, a USB stick or a cloud folder such as OneDrive.'
+        : ours
+          ? 'We picked a folder in your Documents. ' + MORE
+          : 'Your backups go to the folder below. ' + MORE;
     })();
   } else {
     pane = h(
@@ -213,20 +224,24 @@ function showSetup(step = 0, ctx = {}) {
         { class: 'btns' },
         h(
           'button',
-          {
-            class: 'go',
-            onClick: async () => {
-              await api('skipPassword').catch(() => {});
-              start();
-            },
-          },
+          { class: 'go', onClick: () => finishSetup() },
           'Finish'
         ),
-        h('a', { class: 'lnk', onClick: start }, 'Start with an empty book')
+        h('a', { class: 'lnk', onClick: () => finishSetup() }, 'Start with an empty book')
       )
     );
   }
   mount(setupFrame(step, SETUP_STEPS, pane));
+}
+// The end of setup (R016): the person lands on Home, drawn, with the keyboard in it, not on an
+// empty main area or back on the page setup was started from. A book that has a password is never
+// marked "skipped": that let Lock now show the shell without asking for the password.
+async function finishSetup() {
+  const st = await api('status').catch(() => ({}));
+  if (!st.hasPassword) await api('skipPassword').catch(() => {});
+  K.page = 'home';
+  K.focusMain = true;
+  await start();
 }
 function printKey(rk) {
   api(

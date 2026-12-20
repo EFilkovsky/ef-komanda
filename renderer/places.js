@@ -394,7 +394,8 @@ function suggestBox(inp, onPick) {
   const label = (it) =>
     it.google && it.line ? it.line : [it.name, it.street, it.city, it.state, it.zip].filter(Boolean).join(', ');
   const show = (list, msg) => {
-    if (!dd) {
+    // A list closed by a change of page (closeSuggestLists) is no longer on the page: make a new one.
+    if (!dd || !dd.isConnected) {
       dd = h('div', { class: 'dd', role: 'listbox' });
       document.body.append(dd);
     }

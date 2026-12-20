@@ -1200,6 +1200,12 @@ function bindKind(inp, kind, opt = {}) {
 }
 
 // ---------- pick-from-a-list box that also lets you add ----------
+// Every suggestion list under a field (jobs, departments, addresses) sits on the page itself, not
+// in the field. A field taken away with its page gets no blur, so its list stayed on screen over
+// the next page (R015: "Key grip, Grip" over Settings). go() closes them all (R016).
+function closeSuggestLists() {
+  document.querySelectorAll('body > .dd').forEach((d) => d.remove());
+}
 function combo({ value = '', options, placeholder = '', onPick, onType, allowAdd = true, addWord = 'Add', cls = '', kind, onAddNew }) {
   const inp = h('input', { value, placeholder, autocomplete: 'off', class: cls });
   const wrap = h('div', { class: 'combo' }, inp);
@@ -1244,7 +1250,8 @@ function combo({ value = '', options, placeholder = '', onPick, onType, allowAdd
       .slice(0, 60);
     if (allowAdd && t && !list.some((o) => o.text.toLowerCase() === t)) items.push({ add: true, text: inp.value.trim() });
     if (!items.length) return close();
-    if (!dd) {
+    // A list closed by a change of page (closeSuggestLists) is no longer on the page: make a new one.
+    if (!dd || !dd.isConnected) {
       dd = h('div', { class: 'dd' });
       document.body.append(dd);
     }

@@ -204,17 +204,22 @@ function newRecoveryKeyFor(pw) {
   return { ok: true, recoveryKey: rk };
 }
 
+// Locking ends any "skipped": the next start must ask for the password (R016).
 function lock() {
   state.dk = null;
+  state.skipped = false;
   state.cache.clear();
   clearRemember();
   return { ok: true };
 }
 function lockKeepRemember() {
   state.dk = null;
+  state.skipped = false;
   state.cache.clear();
   return { ok: true };
 }
+// "Skip for now" at setup, and "Open without it" at the lock screen: names, phones and emails, no
+// private fields. Setup's Finish no longer calls this once a password is made (R016).
 function skipPassword() {
   state.skipped = true;
   return { ok: true };
