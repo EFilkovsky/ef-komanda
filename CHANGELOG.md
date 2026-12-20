@@ -3,7 +3,7 @@
 Versions people can install. The same notes appear in the app under Help,
 What is new.
 
-## 1.8.0 — unreleased
+## 1.8.0 — December 20, 2026
 
 - **One look for every EF app.** Pick Eyal's Theme, Light, Dark or Match
   Windows in Settings. Match Windows follows Windows' own light or dark
@@ -38,6 +38,31 @@ What is new.
 - **Text links are no longer red.**
 - **Clearer words about your book and your privacy.** Only EF Komanda changes
   your book. The app collects no usage data and runs no analytics.
+- **Windows lists the app as "EF Komanda"**, without the version in the name,
+  and Installed apps shows the folder it is in. An update over 1.7.4 replaces
+  the old entry.
+- **Uninstalling leaves no copy of the installer behind.** Version 1.7.4 left
+  one of about 226 MB in your AppData folder. An update keeps it, as it should.
+- **Answering No when uninstalling keeps only what is yours:** your book, your
+  settings, the window's size and your saved views. The files the app made for
+  itself go.
+- **Lock now asks for your password**, also right after you make one in setup.
+  Before, it could open the book again without it.
+- **The splash shows only once it is drawn**, so there is no empty box at the
+  start.
+- **Setup says which backup folder it picked** in your Documents, once it has
+  picked it, or that it could not.
+- **One message for each delete or archive**, with Undo. Taking someone out of
+  the archive has Undo too.
+- **After Report a problem saves its file**, it shows the support address each
+  time, with Copy the address. Its log now counts backups, and people,
+  projects and locations added, deleted and archived, with no names.
+- **Make a password opens Settings, Password from every page.** Suggestions
+  under a field close when you change page.
+- **Dates show the weekday, month and day**, and the year only when it is not
+  this year. Address suggestions show the city. Scroll bars follow the Light
+  look.
+- **The example in Quick add** uses a made-up person at a real public address.
 
 ## 1.7.4 — December 14, 2026
 
