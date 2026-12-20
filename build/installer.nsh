@@ -214,5 +214,49 @@
         SetShellVarContext all
       ${endif}
     keepbook:
+    ; Answered No, or /S (R014, golden rules 3.4): only the person's own files stay. Electron's
+    ; caches in AppData\Roaming\ef-komanda go, by name, one folder at a time; the settings, the
+    ; saved window, the look-up keys, the app's log and the views kept in Local Storage stay, and so
+    ; does the book in EF Tools. Anything not named here stays (listed in the R014 report). After
+    ; Yes the whole folder is already gone, and these find nothing. Never in an update: this is
+    ; inside "not an update", and /KEEP_APP_DATA, which the new installer always gives, skips it too.
+    Push $R0
+    Push $R1
+    ClearErrors
+    ${GetParameters} $R0
+    ${GetOptions} $R0 "/KEEP_APP_DATA" $R1
+    ${if} ${Errors}
+      ${if} $installMode == "all"
+        SetShellVarContext current
+      ${endif}
+      !insertmacro komandaDeleteCaches "$APPDATA\ef-komanda"
+      ${if} $installMode == "all"
+        SetShellVarContext all
+      ${endif}
+    ${endif}
+    ClearErrors
+    Pop $R1
+    Pop $R0
   ${endIf}
+!macroend
+
+; Electron's own cache folders, which it makes again at the next start. Nothing the person made.
+!macro komandaDeleteCaches DIR
+  RMDir /r "${DIR}\Cache"
+  RMDir /r "${DIR}\Code Cache"
+  RMDir /r "${DIR}\GPUCache"
+  RMDir /r "${DIR}\GrShaderCache"
+  RMDir /r "${DIR}\ShaderCache"
+  RMDir /r "${DIR}\DawnGraphiteCache"
+  RMDir /r "${DIR}\DawnWebGPUCache"
+  RMDir /r "${DIR}\GPUPersistentCache"
+  RMDir /r "${DIR}\blob_storage"
+  RMDir /r "${DIR}\Shared Dictionary"
+!macroend
+
+; Installed apps shows the install folder (R014, the tester's K6). electron-builder writes the
+; folder only under its own key, not under the Uninstall key that Installed apps reads. The
+; uninstaller deletes that whole key, so nothing is left behind.
+!macro customInstall
+  WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"
 !macroend
