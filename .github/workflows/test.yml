@@ -38,8 +38,14 @@ jobs:
       - run: npm run lint
         continue-on-error: true # advisory until the first clean pass
 
-  # The app as electron-builder packages it, without making an installer: is everything the
-  # app needs inside the package, and does the packaged app start?
+  # The whole build, as Eyal's PC runs it, but unsigned: the packaged app for 64-bit and ARM, the
+  # uninstaller and the installer. Is everything the app needs inside the package, does the
+  # packaged app start, and does the installer get made?
+  #
+  # This job used to stop at the packaged folder ("--dir") and never made the installer. So the
+  # installer script, build/installer.nsh, was never compiled on GitHub, and a line in it that
+  # stops the installer compiler got through every check: the first 1.8.0 build on the PC stopped
+  # there (R010). The job now runs the same command as the PC, so that kind of stop shows here.
   package:
     runs-on: windows-latest
     steps:
@@ -49,10 +55,22 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Package the app into a folder
-        run: npx electron-builder --win --x64 --dir --publish never
+      - name: Build the installer, unsigned
+        run: npx electron-builder --win --publish never
         env:
-          EF_SIGN: '0' # a test package, never published; signing needs Eyal's PC
+          EF_SIGN: '0' # a test build, never published and never kept; signing needs Eyal's PC
+      - name: The installer was made
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $installer = "dist/EF-Komanda-Setup-$version.exe"
+          if (-not (Test-Path $installer)) { throw "No installer was made: $installer" }
+          $size = (Get-Item $installer).Length
+          "Installer: $installer, $size bytes"
+          if ($size -lt 50MB) { throw "The installer is too small to hold the app: $size bytes" }
+          foreach ($f in 'dist/win-unpacked/EF Komanda.exe', 'dist/win-arm64-unpacked/EF Komanda.exe', 'dist/latest.yml') {
+            if (-not (Test-Path $f)) { throw "Missing from the build: $f" }
+          }
       - name: Start the packaged app
         run: npm run test:app
         env:

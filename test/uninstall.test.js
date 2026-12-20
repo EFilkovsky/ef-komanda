@@ -235,6 +235,20 @@ test('1.8.0: GitHub never tries to sign: the build run is by hand only, unsigned
   assert.match(rel, /electron-builder --win --publish never/);
 });
 
+test('1.8.0: GitHub makes the installer on every push, the way the PC does, so a stop in the installer compiler shows there (R010 Job 0)', () => {
+  const y = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'test.yml'), 'utf8').replace(/\r\n/g, '\n');
+  const job = y.slice(y.indexOf('\n  package:'));
+  const code = job.replace(/^\s*#.*$/gm, '');
+  // The same command as tools\build-1.8.0.ps1 on the PC, unsigned.
+  assert.match(code, /run: npx electron-builder --win --publish never\n\s+env:\n\s+EF_SIGN: '0'/);
+  // Not the packaged folder alone: "--dir" makes no installer, so installer.nsh is never compiled.
+  assert.doesNotMatch(code, /--dir\b/);
+  // And the job looks for the installer it made.
+  assert.match(code, /EF-Komanda-Setup-\$version\.exe/);
+  assert.match(code, /No installer was made/);
+  assert.match(y, /^on:\n  push:\n  pull_request:/m, 'on every push');
+});
+
 test('1.8.0: an Everyone uninstall works from the temp folder, so the program folder can go (R003 Finding 1)', () => {
   // The copy that waits for Windows' approval used to hold the program folder as its working
   // folder, which left an empty C:\Program Files\EF Komanda behind.
@@ -245,33 +259,59 @@ test('1.8.0: the install-for page (Piece 8, as far as the installer allows)', ()
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
   assert.equal(pkg.build.nsis.selectPerMachineByDefault, true, 'Everyone on this PC is picked when the page opens (DEC-106)');
   assert.equal(pkg.build.nsis.perMachine, false, 'Just me is still offered');
+  const head = macro('customHeader').join('\n');
   const words = (id) => {
-    const m = new RegExp('^LangString ' + id + ' 1033 "([^"]*)"$', 'm').exec(NSH);
-    assert.ok(m, 'installer.nsh sets ' + id);
+    const m = new RegExp('^!define ' + id + ' "([^"]*)"$', 'm').exec(head);
+    assert.ok(m, 'installer.nsh has the words ' + id);
     return m[1];
   };
-  assert.equal(words('forAll'), 'Everyone on this PC');
-  assert.equal(words('onlyForMe'), 'Just me');
-  assert.equal(words('freshInstallForAll'), 'Windows asks for approval now and for each update. Goes in Program Files.');
-  assert.equal(words('freshInstallForCurrent'), 'No approval needed. Goes in your own user folder.');
+  // Piece 8's words, word for word.
+  assert.equal(words('KOMANDA_FOR_ALL'), 'Everyone on this PC');
+  assert.equal(words('KOMANDA_JUST_ME'), 'Just me');
+  assert.equal(words('KOMANDA_FRESH_EVERYONE'), 'Windows asks for approval now and for each update. Goes in Program Files.');
+  assert.equal(words('KOMANDA_FRESH_JUST_ME'), 'No approval needed. Goes in your own user folder.');
   assert.equal(
-    words('komandaUpdateEveryone'),
+    words('KOMANDA_UPDATE_EVERYONE'),
     'EF Komanda is already installed for everyone on this PC. To change that, uninstall it first.'
   );
-  assert.equal(words('komandaUpdateJustMe'), 'EF Komanda is already installed just for you. To change that, uninstall it first.');
-  // The replaced words are inside the one switched-off warning, and nothing else is.
-  const push = NSH.indexOf('!pragma warning push'),
-    pop = NSH.indexOf('!pragma warning pop');
-  assert.ok(push >= 0 && pop > push, 'the warning is switched off and back on');
-  for (const id of ['forAll', 'onlyForMe', 'freshInstallForAll', 'freshInstallForCurrent']) {
-    const at = NSH.indexOf('LangString ' + id + ' ');
-    assert.ok(at > push && at < pop, id + ' is replaced inside the switched-off warning');
-  }
-  // On an update the other way is locked and the hint says why.
-  const head = macro('customHeader').join('\n');
-  assert.match(head, /EnableWindow \$MultiUser\.InstallModePage\.CurrentUser 0[\s\S]*komandaUpdateEveryone/);
-  assert.match(head, /EnableWindow \$MultiUser\.InstallModePage\.AllUsers 0[\s\S]*komandaUpdateJustMe/);
+  assert.equal(words('KOMANDA_UPDATE_JUST_ME'), 'EF Komanda is already installed just for you. To change that, uninstall it first.');
+
+  // R010: the first 1.8.0 build on the PC stopped in the installer compiler. Two things stop it,
+  // and neither may come back.
+  const code = NSH.split('\n')
+    .map((l) => l.replace(/^\s*;.*$/, ''))
+    .join('\n');
+  // 1. A text of electron-builder's own set here: it sets the same name later (warning 6030).
+  // 2. Any language text at all: the installer carries every language, and one set for English
+  //    alone is warning 6040 for each of the others.
+  assert.doesNotMatch(code, /^\s*LangString\b/m, 'installer.nsh sets no language text');
+  assert.doesNotMatch(code, /\$\((forAll|onlyForMe|freshInstallForAll|freshInstallForCurrent|komanda\w*)\)/, 'and uses none of its own');
+  // Nor is a warning switched off to get a line through.
+  assert.doesNotMatch(code, /!pragma\s+warning/, 'no warning is switched off');
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).build.nsis.warningsAsErrors,
+    undefined,
+    'warnings still stop the build'
+  );
+
+  // The words are written onto the page's own controls when the page shows.
   assert.match(macro('customWelcomePage').join('\n'), /MUI_PAGE_CUSTOMFUNCTION_SHOW komandaInstallModeShow/);
+  assert.match(head, /SendMessage \$MultiUser\.InstallModePage\.AllUsers \$\{WM_SETTEXT\} 0 "STR:\$\{KOMANDA_FOR_ALL\}"/);
+  assert.match(head, /SendMessage \$MultiUser\.InstallModePage\.CurrentUser \$\{WM_SETTEXT\} 0 "STR:\$\{KOMANDA_JUST_ME\} \(\$0\)"/);
+  // A fresh install: the line follows the choice, and the shield shows when Windows will ask.
+  const fresh = head.slice(head.indexOf('Function komandaFreshChange'));
+  assert.match(
+    fresh,
+    /"\$1" == "0"[\s\S]*KOMANDA_FRESH_JUST_ME[\s\S]*BCM_SETSHIELD\} 0 0[\s\S]*KOMANDA_FRESH_EVERYONE[\s\S]*\$\{ifNot\} \$\{UAC_IsAdmin\}[\s\S]*BCM_SETSHIELD\} 0 1/
+  );
+  assert.match(head, /NSD_OnClick\} \$MultiUser\.InstallModePage\.AllUsers komandaFreshChange/);
+  assert.match(head, /NSD_OnClick\} \$MultiUser\.InstallModePage\.CurrentUser komandaFreshChange/);
+  // On an update the other way is locked and the hint says why.
+  assert.match(head, /EnableWindow \$MultiUser\.InstallModePage\.CurrentUser 0[\s\S]*KOMANDA_UPDATE_EVERYONE/);
+  assert.match(head, /EnableWindow \$MultiUser\.InstallModePage\.AllUsers 0[\s\S]*KOMANDA_UPDATE_JUST_ME/);
+  // Every function is the installer's alone: the uninstaller's pass must not see one it never calls.
+  assert.match(head, /^!ifndef BUILD_UNINSTALLER/);
+  assert.match(head, /!endif$/);
   // A silent install that can't ask for approval goes in for Just me (DEC-125 item 2).
   const init = macro('customInit').join('\n');
   assert.match(

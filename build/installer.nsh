@@ -7,18 +7,13 @@
 ;   - on an update, the other way is unavailable, with Piece 8's hint (R004 approval 19, DEC-135);
 ;   - a silent install that can't ask Windows for approval installs for Just me (DEC-125 item 2).
 ;
-; electron-builder's own words for the page are replaced with Piece 8's. Replacing a word NSIS has
-; already been given is warning 6030, which the build treats as an error, so that one warning is
-; switched off for these lines only.
-!pragma warning push
-!pragma warning disable 6030
-LangString forAll 1033 "Everyone on this PC"
-LangString onlyForMe 1033 "Just me"
-LangString freshInstallForAll 1033 "Windows asks for approval now and for each update. Goes in Program Files."
-LangString freshInstallForCurrent 1033 "No approval needed. Goes in your own user folder."
-!pragma warning pop
-LangString komandaUpdateEveryone 1033 "EF Komanda is already installed for everyone on this PC. To change that, uninstall it first."
-LangString komandaUpdateJustMe 1033 "EF Komanda is already installed just for you. To change that, uninstall it first."
+; How the words get there. electron-builder gives its own words for this page as texts named
+; forAll, onlyForMe, freshInstallForAll and freshInstallForCurrent, and it sets them after this
+; file is read. Setting a text of the same name here is NSIS warning 6030, which stops the build
+; (the first 1.8.0 build on Eyal's PC stopped on it, R010), and electron-builder's words would win
+; anyway. So this file sets no text of electron-builder's. It has texts of its own, and writes them
+; onto the page's controls when the page shows, the way electron-builder provides for: a function
+; named in MUI_PAGE_CUSTOMFUNCTION_SHOW, set from the customWelcomePage macro.
 
 ; Inserted just before electron-builder's install-for page: it names the function that runs when
 ; that page is on screen, once its controls exist.
@@ -26,26 +21,76 @@ LangString komandaUpdateJustMe 1033 "EF Komanda is already installed just for yo
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW komandaInstallModeShow
 !macroend
 
+; Inserted after electron-builder has loaded the installer's language.
 !macro customHeader
   !ifndef BUILD_UNINSTALLER
-    ; On an update the installer keeps the way the app was first installed, so nobody ends up with
-    ; two copies. The other way is made unavailable, and the line under the choices says why.
+    ; Plain words, not language texts. The installer carries every language electron-builder has,
+    ; and a language text set for English alone is NSIS warning 6040 for each of the others, which
+    ; stops the build too. EF Komanda is in English, and so are these lines, whatever the
+    ; language of the rest of the installer.
+    !define KOMANDA_FOR_ALL "Everyone on this PC"
+    !define KOMANDA_JUST_ME "Just me"
+    !define KOMANDA_FRESH_EVERYONE "Windows asks for approval now and for each update. Goes in Program Files."
+    !define KOMANDA_FRESH_JUST_ME "No approval needed. Goes in your own user folder."
+    !define KOMANDA_UPDATE_EVERYONE "EF Komanda is already installed for everyone on this PC. To change that, uninstall it first."
+    !define KOMANDA_UPDATE_JUST_ME "EF Komanda is already installed just for you. To change that, uninstall it first."
+
     Function komandaInstallModeShow
+      ; The two choices, in Piece 8's words. electron-builder adds the Windows user's name after
+      ; "only for me"; that is kept.
+      System::Call "advapi32::GetUserName(t.r0,*i${NSIS_MAX_STRLEN})i"
+      SendMessage $MultiUser.InstallModePage.AllUsers ${WM_SETTEXT} 0 "STR:${KOMANDA_FOR_ALL}"
+      SendMessage $MultiUser.InstallModePage.CurrentUser ${WM_SETTEXT} 0 "STR:${KOMANDA_JUST_ME} ($0)"
+      ; On an update the installer keeps the way the app was first installed, so nobody ends up
+      ; with two copies. The other way is made unavailable, and the line under the choices says why.
       ${if} $hasPerMachineInstallation == "1"
       ${andif} $hasPerUserInstallation == "0"
         EnableWindow $MultiUser.InstallModePage.CurrentUser 0
         ${NSD_OnClick} $MultiUser.InstallModePage.AllUsers komandaKeepLine
-        SendMessage $RadioButtonLabel1 ${WM_SETTEXT} 0 "STR:$(komandaUpdateEveryone)"
+        SendMessage $RadioButtonLabel1 ${WM_SETTEXT} 0 "STR:${KOMANDA_UPDATE_EVERYONE}"
       ${elseif} $hasPerUserInstallation == "1"
       ${andif} $hasPerMachineInstallation == "0"
         EnableWindow $MultiUser.InstallModePage.AllUsers 0
         ${NSD_OnClick} $MultiUser.InstallModePage.CurrentUser komandaKeepLine
-        SendMessage $RadioButtonLabel1 ${WM_SETTEXT} 0 "STR:$(komandaUpdateJustMe)"
+        SendMessage $RadioButtonLabel1 ${WM_SETTEXT} 0 "STR:${KOMANDA_UPDATE_JUST_ME}"
+      ${elseif} $hasPerMachineInstallation == "0"
+      ${andif} $hasPerUserInstallation == "0"
+        ; A fresh install: the line under the choices is Piece 8's, for the way that is picked,
+        ; now and after each change of choice.
+        ${NSD_OnClick} $MultiUser.InstallModePage.AllUsers komandaFreshChange
+        ${NSD_OnClick} $MultiUser.InstallModePage.CurrentUser komandaFreshChange
+        SendMessage $MultiUser.InstallModePage.AllUsers ${BM_GETCHECK} 0 0 $1
+        ${if} $1 = ${BST_CHECKED}
+          SendMessage $RadioButtonLabel1 ${WM_SETTEXT} 0 "STR:${KOMANDA_FRESH_EVERYONE}"
+        ${else}
+          SendMessage $RadioButtonLabel1 ${WM_SETTEXT} 0 "STR:${KOMANDA_FRESH_JUST_ME}"
+        ${endif}
       ${endif}
+      ; With a copy installed both ways, electron-builder's own lines stay: each names the folder
+      ; of the copy that choice would update.
     FunctionEnd
     ; A click on the one way left keeps the hint where it is.
     Function komandaKeepLine
       Pop $0
+    FunctionEnd
+    ; A change of choice on a fresh install. It does what electron-builder's own handler did, with
+    ; Piece 8's line: the shield on the Next button shows when Windows will ask for approval.
+    Function komandaFreshChange
+      Pop $1
+      nsDialogs::GetUserData $1
+      Pop $1
+      GetDlgItem $0 $hwndParent 1
+      ${if} "$1" == "0"
+        SendMessage $RadioButtonLabel1 ${WM_SETTEXT} 0 "STR:${KOMANDA_FRESH_JUST_ME}"
+        SendMessage $0 ${BCM_SETSHIELD} 0 0
+      ${else}
+        SendMessage $RadioButtonLabel1 ${WM_SETTEXT} 0 "STR:${KOMANDA_FRESH_EVERYONE}"
+        ${ifNot} ${UAC_IsAdmin}
+          SendMessage $0 ${BCM_SETSHIELD} 0 1
+        ${else}
+          SendMessage $0 ${BCM_SETSHIELD} 0 0
+        ${endif}
+      ${endif}
     FunctionEnd
   !endif
 !macroend
