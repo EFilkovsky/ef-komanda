@@ -167,8 +167,9 @@ test('main.js: the splash is 300 by 190, on the main window\u2019s screen, unfoc
   assert.match(open, /zoomFactor: 1/, 'it does not change with the app\u2019s text size');
   assert.match(open, /splashLook\(defaultLookFile\(\), nativeTheme\.shouldUseDarkColors\)/);
   assert.match(open, /query: \{ look, v: app\.getVersion\(\) \}/);
-  // Up at once, down the moment the window is ready: the only timer is the 30-second safety net.
-  assert.deepEqual(open.match(/setTimeout\([^)]*\)/g), ['setTimeout(closeSplash, 30000)']);
+  // Up once drawn, down the moment the window is ready: no minimum time. The timers are the app
+  // page's longest wait for the splash (R012) and the 30-second safety net.
+  assert.deepEqual(open.match(/setTimeout\([^)]*\)/g), ['setTimeout(go, SPLASH_WAIT_MS)', 'setTimeout(closeSplash, 30000)']);
   assert.match(m, /openSplash\(pl\);\s*(\/\/[^\n]*\n\s*)*win\.once\('ready-to-show', \(\) => \{\s*closeSplash\(\);\s*if \(st\.max\) win\.maximize\(\);/);
   // Nothing shows the main window before the splash has had its chance: on Windows, maximize()
   // shows a hidden window, and openSplash steps aside for a window already on screen (R011).

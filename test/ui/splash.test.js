@@ -144,3 +144,26 @@ test('the splash stays still whatever reduce motion says, and falls back to Eyal
   assert.equal((await measure(s.page)).words[1], '', 'only a plain version number is shown');
   await s.close();
 });
+
+// R012: on a clean PC the splash window showed for about 2.4 s as an empty light box, before its
+// page had painted. Now the window stays hidden until the page says "drawn", and the page says it
+// only once both fonts are loaded and the icon is decoded.
+test('the splash page says "drawn" only once its fonts and icon are in', { timeout: 60000 }, async (tc) => {
+  if (!browser) {
+    tc.skip(why);
+    return;
+  }
+  const ctx = await browser.newContext({ viewport: { width: 300, height: 190 } });
+  const page = await ctx.newPage();
+  await page.goto(PAGE + '?look=eyal&v=1.8.0');
+  await page.waitForFunction(() => document.title === 'drawn', null, { timeout: 5000 });
+  const at = await page.evaluate(() => ({
+    fonts: [document.fonts.check('600 17px Fraunces'), document.fonts.check('400 12px Inter')],
+    icon: document.querySelector('img').complete && document.querySelector('img').naturalWidth > 0,
+    words: document.body.innerText.trim().split(/\n+/),
+  }));
+  assert.deepEqual(at.fonts, [true, true], 'both fonts are loaded when it says drawn');
+  assert.equal(at.icon, true, 'the icon is decoded when it says drawn');
+  assert.deepEqual(at.words, ['EF Komanda', 'Version 1.8.0']);
+  await ctx.close();
+});

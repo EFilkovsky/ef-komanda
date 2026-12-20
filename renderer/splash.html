@@ -123,6 +123,27 @@
     <script>
       var v = q.get('v');
       document.getElementById('v').textContent = /^\d+\.\d+\.\d+$/.test(v || '') ? 'Version ' + v : '';
+      // The window stays hidden until this says "drawn": both fonts loaded, the icon decoded, and
+      // one frame painted with them. Then the first thing on screen is the whole splash (R012).
+      var img = document.querySelector('img');
+      var said = false;
+      function drawn() {
+        if (said) return;
+        said = true;
+        document.title = 'drawn';
+      }
+      Promise.all([
+        document.fonts.load('600 17px Fraunces'),
+        document.fonts.load('400 12px Inter'),
+        img.decode ? img.decode() : Promise.resolve(),
+      ])
+        .catch(function () {})
+        .then(function () {
+          requestAnimationFrame(function () {
+            setTimeout(drawn, 0);
+          });
+          setTimeout(drawn, 50);
+        });
     </script>
   </body>
 </html>

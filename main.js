@@ -767,9 +767,27 @@ function argAction(argv) {
 // the shared look file itself, takes no keyboard input and cannot be focused.
 let splash = null,
   splashTimer = null;
+// How long the app window waits for the splash to be drawn before it loads its own page anyway.
+// The splash comes first (R012): on a clean PC its page took about 2.4 s, and a window shown before
+// it painted was an empty light box. Waiting for it costs nothing once it is up, and at most this.
+const SPLASH_WAIT_MS = 600;
+// Resolves once the splash is on screen, or SPLASH_WAIT_MS has passed, or there is no splash.
 function openSplash(place) {
-  if (process.argv.includes('--hidden-start')) return; // started with Windows: stay out of the way
-  if (!win || win.isDestroyed() || win.isVisible()) return;
+  return new Promise((resolve) => {
+    let over = false;
+    const go = () => {
+      if (over) return;
+      over = true;
+      clearTimeout(wait);
+      resolve();
+    };
+    const wait = setTimeout(go, SPLASH_WAIT_MS);
+    if (!makeSplash(place, go)) go();
+  });
+}
+function makeSplash(place, shown) {
+  if (process.argv.includes('--hidden-start')) return false; // started with Windows: stay out of the way
+  if (!win || win.isDestroyed() || win.isVisible()) return false;
   try {
     const look = splashLook(defaultLookFile(), nativeTheme.shouldUseDarkColors);
     const W = 300,
@@ -785,19 +803,35 @@ function openSplash(place) {
       resizable: false,
       movable: false,
       focusable: false,
-      show: true,
+      // Hidden until its page says it is drawn, with its fonts and icon in: the first frame anyone
+      // sees is the whole splash, never an empty box (R012).
+      show: false,
       skipTaskbar: true,
       alwaysOnTop: true,
       backgroundColor: SPLASH_PAGE[look],
       // No preload and no access to anything: its one script reads the look and version below.
       // zoomFactor 1: it does not change with the app's text size.
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, zoomFactor: 1 },
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, zoomFactor: 1, backgroundThrottling: false },
     });
-    splash.loadFile(path.join(__dirname, 'renderer', 'splash.html'), { query: { look, v: app.getVersion() } });
+    const s = splash;
+    // The page has no way to reach the app, so it says "drawn" through its title.
+    s.webContents.on('page-title-updated', (e, title) => {
+      e.preventDefault();
+      if (title !== 'drawn' || s !== splash || s.isDestroyed()) return;
+      // Too late: the app window is already up, so the splash has nothing left to stand in for.
+      if (!win || win.isDestroyed() || win.isVisible()) closeSplash();
+      else {
+        s.showInactive();
+        shown();
+      }
+    });
+    s.loadFile(path.join(__dirname, 'renderer', 'splash.html'), { query: { look, v: app.getVersion() } });
     // If the main window never arrives, this must not be left on screen on its own.
     splashTimer = setTimeout(closeSplash, 30000);
+    return true;
   } catch {
     splash = null;
+    return false;
   }
 }
 function closeSplash() {
@@ -840,7 +874,7 @@ async function createWindow() {
     },
   });
   buildMenu();
-  openSplash(pl);
+  const splashUp = openSplash(pl);
   // Maximized only once the page is ready (R011). On Windows, maximize() shows a hidden window at
   // once, so a window that was left maximized came up empty and dark before its page, and the
   // splash, seeing a window already on screen, never showed (items 41 to 45).
@@ -907,6 +941,8 @@ async function createWindow() {
   const ownPage = (url) => String(url || '').startsWith('file://');
   win.webContents.session.setPermissionRequestHandler((_wc, _permission, done, details) => done(ownPage(details && details.requestingUrl)));
   win.webContents.session.setPermissionCheckHandler((_wc, _permission, origin) => ownPage(origin));
+  // The splash first, then the app's own page (R012).
+  await splashUp;
   await win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   if (st.zoom) win.webContents.setZoomFactor(st.zoom);
   // loadFile has already waited for the page, so there is no later 'did-finish-load' to hook.
