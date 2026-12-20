@@ -68,6 +68,16 @@ body.dark {
 * {
   box-sizing: border-box;
 }
+/* Windows' own scrollbars follow the look (R010 finding 9): dark in Eyal's Theme and Dark, light in
+   Light. The page's root sets the window's own bar; every scrolling part below inherits from body. */
+html,
+body {
+  color-scheme: dark;
+}
+html:has(body.light),
+body.light {
+  color-scheme: light;
+}
 html,
 body {
   height: 100%;

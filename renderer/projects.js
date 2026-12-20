@@ -1378,6 +1378,7 @@ async function pageProject(id, tab0) {
                 { danger: true }
               )
             ) {
+              sayAs(`${P.name} is deleted.`);
               const r = await api('projectDelete', id);
               if (await need(r)) go('projects');
             }

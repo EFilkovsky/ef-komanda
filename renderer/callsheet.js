@@ -21,10 +21,8 @@ const CS_TABS = [
   ['notes', 'Notes'],
 ];
 const isoOf = (d) => isoDate(d); // extras2.js, loaded before this file
-const niceDay = (iso) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-};
+// On screen only (the call sheet itself writes its date with the year, in src/callsheet.js).
+const niceDay = (iso) => fdate(iso);
 const is24 = () => localStorage.getItem('time_fmt') === '24';
 const fmtT = (v) => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(v || '');
@@ -1056,7 +1054,9 @@ async function pageMakeSheet(pidArg) {
               class: 'ob2',
               onClick: async () => {
                 await api('csSave', proj.id, S.date, S.data);
-                sendDialog({ proj, date: S.date, data: S.data, opts: { ...S.opts, time24: is24() }, dayLabel: niceDay(S.date) });
+                // The email is sent and kept, so its date always carries the year (dates.md):
+                // measured against year 1970, every date counts as "another year".
+                sendDialog({ proj, date: S.date, data: S.data, opts: { ...S.opts, time24: is24() }, dayLabel: fdate(S.date, new Date(0)) });
               },
             },
             'Send'

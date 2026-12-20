@@ -87,6 +87,12 @@ test('main.js writes the report log only through fixed labels, with an error, a 
   const calls = [...m.matchAll(/(?<![.\w])note\((.*)\);/g)].map((x) => x[1]);
   assert.ok(calls.length >= 15, 'the notes are there: ' + calls.length);
   for (const a of calls) {
+    // The one note that is not a fixed word: what an api call did, through Report.activity, which
+    // gives only a label from LABELS, a number and an error's kind (tested below, R011).
+    if (a === 'a.label, { count: a.count, err: a.err }') {
+      assert.match(m, /const a = Report\.activity\(name, args, r\);\s*if \(a\) note\(a\.label, \{ count: a\.count, err: a\.err \}\);/);
+      continue;
+    }
     const mm = /^'([a-z_]+)'(?:, \{ (err|count|version): [^{}]+ \})?$/.exec(a);
     assert.ok(mm, 'note(' + a + ') passes a fixed label and at most one plain fact');
     assert.ok(R.LABELS[mm[1]], mm[1] + ' is on the list');
@@ -229,7 +235,7 @@ test('the box\u2019s words are the spec\u2019s, and the old box that copied text
     '`Windows version: ${info.windows}`',
     'Komanda\\u2019s own log of the last 14 days: what it did, and any errors. The log holds counts and kinds of errors only, such as',
     'No file names, paths, people\\u2019s names or project names',
-    "'The file holds none of your book, contacts, footage, file names or project names.'",
+    "'The file holds none of your book, contacts, file names or project names.'",
     "'Next, Komanda shows the file in its folder and opens a new email. Attach the file, say what happened, and send it.'",
     "'Save file and write email'",
     "'Cancel'",

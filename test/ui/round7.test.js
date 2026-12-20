@@ -431,7 +431,7 @@ screen('Report a problem: the box\u2019s words, what is in the file, and the key
     'Windows version: Windows 11 24H2',
     'Komanda\u2019s own log of the last 14 days: what it did, and any errors.',
     'No file names, paths, people\u2019s names or project names',
-    'The file holds none of your book, contacts, footage, file names or project names.',
+    'The file holds none of your book, contacts, file names or project names.',
     'Next, Komanda shows the file in its folder and opens a new email. Attach the file, say what happened, and send it.',
     'Save file and write email',
     'Cancel',
@@ -467,7 +467,9 @@ screen('Report a problem: Save shows Saving..., then the box closes; the old box
     s.page.evaluate(() => [...document.querySelectorAll('.modal button')].some((b) => b.textContent === 'Saving...' && b.disabled))
   );
   let_go();
-  await until('the box closes', async () => !(await boxOpen(s)));
+  // From R011 the report box closes and the box that says where to send the file takes its place.
+  await until('the report box gives way to "Your report is saved"', async () => /Your report is saved/.test(await boxText(s)));
+  assert.equal(await s.page.$$eval('.modal', (m) => m.length), 1, 'one box at a time');
   assert.equal(s.calls.filter((c) => c === 'reportSave').length, 1);
   assert.deepEqual(await s.errors(), []);
 });
@@ -479,9 +481,10 @@ screen('Report a problem: a save that fails says why and what to do, the button 
   const s = await show(t);
   const WORDS = {
     full: 'The file could not be saved, because the Downloads folder is full. Free some space, then try again.',
+    // The approved words for the other causes (report-a-problem.md section 5, DEC-160), from R011.
     locked:
-      'The file could not be saved, because Windows would not let Komanda write in the Downloads folder. Check the folder, then try again.',
-    other: 'The file could not be saved in the Downloads folder. Try again.',
+      'The file could not be saved, because Windows did not let EF Komanda save in the Downloads folder. Check that the folder is not read-only, then try again.',
+    other: 'The file could not be saved in the Downloads folder. Try again in a moment.',
   };
   for (const [l, w] of [
     ['eyal', 'full'],
@@ -533,6 +536,8 @@ screen('Report a problem: a save that fails says why and what to do, the button 
     // Try again works.
     ok = true;
     await s.page.locator('.modal button', { hasText: 'Try again' }).click();
+    await until(l + ': the saved box shows', async () => /Your report is saved/.test(await boxText(s)));
+    await s.page.keyboard.press('Escape');
     await until(l + ': the box closes', async () => !(await boxOpen(s)));
   }
   assert.deepEqual(await s.errors(), []);

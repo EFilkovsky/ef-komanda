@@ -41,7 +41,70 @@ const LABELS = {
   browser_failed: 'the web browser could not be opened',
   lookup_failed: 'a call sheet look-up failed',
   report_saved: 'a problem report was saved',
+  // What the person did, in counts only (R011). Never a name: the label is fixed and the count is a number.
+  person_added: 'a person was added',
+  people_deleted: 'people were deleted',
+  people_archived: 'people were archived',
+  people_restored: 'people were taken out of the archive',
+  project_added: 'a project was added',
+  projects_deleted: 'projects were deleted',
+  projects_archived: 'projects were archived',
+  projects_restored: 'projects were taken out of the archive',
+  location_added: 'a location was added',
+  locations_deleted: 'locations were deleted',
+  locations_archived: 'locations were archived',
+  locations_restored: 'locations were taken out of the archive',
+  people_merged: 'people were joined',
+  imported: 'rows were brought in',
+  undone: 'a change was undone',
+  book_restored: 'the book was put back from a backup',
+  book_erased: 'the book was erased',
+  action_failed: 'an action failed',
 };
+
+// One report-log line for what an api call did, from its name, its arguments and its answer. It
+// returns a label and a count, and never anything from the book: an id or a name never leaves here.
+const BULK = {
+  peopleBulk: { delete: 'people_deleted', archive: 'people_archived', restore: 'people_restored' },
+  projectsBulk: { delete: 'projects_deleted', archive: 'projects_archived', restore: 'projects_restored' },
+  locationsBulk: { delete: 'locations_deleted', archive: 'locations_archived', restore: 'locations_restored' },
+};
+const ONE = {
+  personDelete: 'people_deleted',
+  projectDelete: 'projects_deleted',
+  locationDelete: 'locations_deleted',
+};
+const ARCHIVE_ONE = {
+  personArchive: ['people_archived', 'people_restored'],
+  projectArchive: ['projects_archived', 'projects_restored'],
+  locationArchive: ['locations_archived', 'locations_restored'],
+};
+const ADDED = { personSave: 'person_added', projectSave: 'project_added', locationSave: 'location_added' };
+const num = (n) => (Number.isInteger(n) && n >= 0 ? n : undefined);
+function activity(name, args, r) {
+  const a = Array.isArray(args) ? args : [];
+  if (r && r.thrown) return { label: 'action_failed', err: r.code || 'unknown' };
+  if (!r || r.ok === false) {
+    if (name === 'backupNow' || name === 'backupAuto') return { label: 'backup_failed' };
+    return null;
+  }
+  if (BULK[name]) {
+    const label = BULK[name][a[1]];
+    return label ? { label, count: num(r.count) } : null;
+  }
+  if (ONE[name]) return { label: ONE[name], count: 1 };
+  if (ARCHIVE_ONE[name]) return { label: ARCHIVE_ONE[name][a[1] ? 0 : 1], count: 1 };
+  if (ADDED[name]) return a[0] && !a[0].id ? { label: ADDED[name] } : null;
+  if (name === 'backupNow' || name === 'backupAuto') return r.skipped ? null : { label: 'backup_made' };
+  if (name === 'mergeMany') return { label: 'people_merged', count: num(r.count) };
+  if (name === 'merge') return { label: 'people_merged', count: 1 };
+  if (name === 'importApply') return { label: 'imported', count: num(r.added) };
+  if (name === 'csvApply') return { label: 'imported', count: num(r.count) };
+  if (name === 'undoDo') return { label: 'undone' };
+  if (name === 'restoreApply') return { label: 'book_restored' };
+  if (name === 'eraseEverything') return { label: 'book_erased' };
+  return null;
+}
 
 // The kind of an error, from a closed set of shapes: a Node or SQLite code (ENOENT, EPERM,
 // SQLITE_CONSTRAINT_UNIQUE, ERR_INVALID_ARG_TYPE) or the name of its class (TypeError). Never its
@@ -249,7 +312,7 @@ function save({ folder, logFile, version, now = new Date(), windows = windowsVer
       /* nothing to clear */
     }
     const code = (e && e.code) || '';
-    return { ok: false, why: code === 'ENOSPC' ? 'full' : code === 'EACCES' || code === 'EPERM' || code === 'EROFS' ? 'locked' : 'other' };
+    return { ok: false, why: code === 'ENOSPC' ? 'full' : code === 'EACCES' || code === 'EPERM' || code === 'EROFS' ? 'locked' : code === 'ENOENT' ? 'nofolder' : 'other' };
   }
   return { ok: true, file, name, files: files.map((f) => f.name), mail: email({ version, windows, name }), windows };
 }
@@ -272,4 +335,5 @@ module.exports = {
   zip,
   crc32,
   save,
+  activity,
 };

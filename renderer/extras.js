@@ -188,6 +188,16 @@ function donateBox() {
   // The keyboard starts on $5. Every stop in the box is a button or a link, so Enter presses what
   // it is on and never closes the page.
   chips[1].focus();
+  // Back from the web browser, Windows gives the window the keyboard but nothing in the page has
+  // it, so Tab started again at $3 while $10 was picked (R010 finding 12). The keyboard goes back
+  // to the picked amount.
+  const box = chips[0].closest('.donate');
+  const back = () => {
+    if (!box.isConnected) return removeEventListener('focus', back);
+    if (box.contains(document.activeElement)) return;
+    chips[DONATE_AMOUNTS.indexOf(pick)].focus();
+  };
+  addEventListener('focus', back);
 }
 
 // Restart into the new version, after the usual question about changes that are not saved yet.
@@ -256,8 +266,10 @@ async function reportProblem() {
       why === 'full'
         ? 'The file could not be saved, because the Downloads folder is full. Free some space, then try again.'
         : why === 'locked'
-          ? 'The file could not be saved, because Windows would not let Komanda write in the Downloads folder. Check the folder, then try again.'
-          : 'The file could not be saved in the Downloads folder. Try again.';
+          ? 'The file could not be saved, because Windows did not let EF Komanda save in the Downloads folder. Check that the folder is not read-only, then try again.'
+          : why === 'nofolder'
+            ? 'The file could not be saved, because the Downloads folder could not be found. Check that the folder is there, then try again.'
+            : 'The file could not be saved in the Downloads folder. Try again in a moment.';
     err.replaceChildren(h('span', { class: 'rpdot', 'aria-hidden': 'true' }), h('span', {}, words));
     err.hidden = false;
     next.hidden = true; // the error line takes the place of the "Next" line, as drawn
@@ -272,7 +284,9 @@ async function reportProblem() {
     const r = await api('reportSave');
     if (!r || !r.ok) return fail(r && r.why);
     close();
-    if (!r.mailed) noEmailProgram(r.name);
+    // Where to send it, every time (R011). Windows may answer the email with its own "pick an app"
+    // box, or with nothing at all, and still say it opened; this box is what the person can count on.
+    reportSent(r.name, !r.mailed);
   });
   close = modal(
     'Report a problem',
@@ -296,7 +310,7 @@ async function reportProblem() {
           )
         )
       ),
-      h('p', { class: 'rpline' }, 'The file holds none of your book, contacts, footage, file names or project names.'),
+      h('p', { class: 'rpline' }, 'The file holds none of your book, contacts, file names or project names.'),
       next,
       err,
       h('div', { class: 'btns' }, save, (cancel = h('a', { class: 'lnk', onClick: () => close() }, 'Cancel')))
@@ -304,16 +318,24 @@ async function reportProblem() {
   );
   cancel.focus();
 }
-// No email program opened: the file is saved, so say where it is and who to send it to.
-function noEmailProgram(name) {
+// After the file is saved, always: where it is and who to send it to. With no email program it is the
+// spec's "No email program opened" box. When Windows said an email opened, the same box says so in
+// its title and first words, because Windows may only have shown its own "pick an app" box (R010).
+function reportSent(name, noMail) {
   let copy, close;
   close = modal(
-    'No email program opened',
+    noMail ? 'No email program opened' : 'Your report is saved',
     h(
       'div',
       { class: 'rp' },
       h('p', { class: 'sub' }, `The file is saved in your Downloads folder as ${name}.`),
-      h('p', { class: 'sub' }, `Send it from any email you use, to ${REPORT_TO}. Say what happened in the email.`),
+      h(
+        'p',
+        { class: 'sub' },
+        noMail
+          ? `Send it from any email you use, to ${REPORT_TO}. Say what happened in the email.`
+          : `Attach it to the email that opened. If no email opened, send it from any email you use, to ${REPORT_TO}. Say what happened in the email.`
+      ),
       h(
         'div',
         { class: 'btns' },

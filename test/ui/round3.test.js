@@ -89,7 +89,8 @@ screen('G01 a right-click delete is undone as "the delete", and G05 Backups stil
   await s.page.locator('.r', { hasText: 'Nell Archer' }).click({ button: 'right' });
   await s.page.locator('.menu .cb', { hasText: 'Delete...' }).click();
   await s.page.locator('.modal button.go', { hasText: 'Delete for good' }).click();
-  await toastSaid(s, 'Changed. You can undo the delete.Undo');
+  // One message that says what happened, with the family's second sentence (R011 finding 8).
+  await toastSaid(s, 'Deleted 1 person. You can undo the delete.Undo');
   assert.equal(await t.api.personGet(nell), null);
   const atDelete = t.B.overview({ fresh: true }).lastAny;
   await menuSends(s, 'undo');
@@ -97,7 +98,8 @@ screen('G01 a right-click delete is undone as "the delete", and G05 Backups stil
   assert.ok(await t.api.personGet(nell), 'Nell is back');
   // The Backups tab: the backup Komanda made just before the delete is the last one.
   await s.go('backups');
-  const want = await s.page.evaluate((iso) => 'Last backup: ' + new Date(iso).toLocaleString(), atDelete);
+  // The date in the family's form (dates.md, from R011).
+  const want = await s.page.evaluate((iso) => 'Last backup: ' + fdateTime(iso), atDelete);
   await becomes(() => s.page.$eval('.page p.sub', (e) => e.textContent), want, 'G05');
   assert.deepEqual(await s.errors(), []);
 });

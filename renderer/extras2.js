@@ -278,7 +278,7 @@ function parseDates(text, today = noon(new Date())) {
   }
   return { dates: [...dates].sort(), bad };
 }
-const dayLabel = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+const dayLabel = (iso) => fdate(iso); // dates.md: this year's dates drop the year, others keep it
 
 // ---- who is still needed on a project ----
 const CREW_CORE = [

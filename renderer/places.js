@@ -389,7 +389,10 @@ function suggestBox(inp, onPick) {
     close();
     onPick(it);
   };
-  const label = (it) => [it.name, it.street, it.city, it.state, it.zip].filter(Boolean).join(', ');
+  // Google's suggestion carries its city and state in its second half ("Wilkes-Barre, PA, USA"),
+  // not in the boxes, so five "71 Public Square" lines read the same (R010 finding 13). Show both.
+  const label = (it) =>
+    it.google && it.line ? it.line : [it.name, it.street, it.city, it.state, it.zip].filter(Boolean).join(', ');
   const show = (list, msg) => {
     if (!dd) {
       dd = h('div', { class: 'dd', role: 'listbox' });
@@ -842,6 +845,7 @@ async function pagePlace(id) {
               { danger: true }
             )
           ) {
+            sayAs(`${L.name} is deleted.`);
             await api('locationDelete', id);
             K.guard = null;
             go('places');

@@ -9,7 +9,7 @@ async function pageHome() {
   const bplaces = bo.places || [];
   const backup = {
     ok: bplaces.length > 0 && !!bo.lastAny && !bplaces.some((p) => p.color === 'red'),
-    when: bo.lastAny ? 'Last copy saved ' + new Date(bo.lastAny).toLocaleString() : '',
+    when: bo.lastAny ? 'Last copy saved ' + fdateTime(bo.lastAny) : '',
   };
   const page = h('div', { class: 'page home' });
   // Open Create Call Sheet on this project and this day. The page keeps "the day I was on" per project.
@@ -18,7 +18,7 @@ async function pageHome() {
     go('mkcs', pid);
   };
 
-  const fd = (d) => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const fd = (d) => fdate(d);
   const partOfDay = () => {
     const n = new Date().getHours();
     return n < 12 ? 'Good morning' : n < 18 ? 'Good afternoon' : 'Good evening';

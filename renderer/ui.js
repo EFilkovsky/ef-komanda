@@ -78,9 +78,34 @@ async function doRedo() {
 // Komanda is that work: when it comes back, whether it worked or not, the box is closed, before
 // the screen that asked goes on to show its own message.
 let whenWorkDone = null;
+// One message for a change Undo can take back, not two (R010 finding 8, tour-stops.md section 10).
+// A screen that can say what happened ("Bea Quill is archived.") hands its words to the next call
+// with sayAs(); that call's message then opens with them in place of "Changed.", and the screen
+// shows no message of its own. The second sentence and the Undo link stay the family's.
+// With { alone: true } the words are the whole message, as "Taken out of the archive." is: the
+// family's second sentence would name the undo as "the archive", which reads backwards there.
+let ownWords = null;
+let ownAlone = false;
+const sayAs = (words, { alone = false } = {}) => {
+  ownWords = words;
+  ownAlone = alone;
+};
+// How long a message stays, by its length (tour-stops.md section 4, DEC-160): 2.6 s up to six words,
+// then 0.4 s a word, at most 8 s; with an action 9 s up to fifteen words, then 0.4 s a word, at most 12 s.
+function msgTime(text, action) {
+  const words = String(text || '')
+    .split(/\s+/)
+    .filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  const ms = action ? 9000 + Math.max(0, words - 15) * 400 : 2600 + Math.max(0, words - 6) * 400;
+  return Math.min(ms, action ? 12000 : 8000);
+}
 const api = async (name, ...a) => {
   const after = whenWorkDone;
   whenWorkDone = null;
+  const own = ownWords;
+  const alone = ownAlone;
+  ownWords = null;
+  ownAlone = false;
   let r;
   try {
     r = await window.komanda.call(name, ...a);
@@ -102,13 +127,20 @@ const api = async (name, ...a) => {
     K.redo = null;
     if (u && u.ok) {
       K.undo = { run: doUndo, at: Date.now() };
-      if (UNDO_LOUD.has(name)) setTimeout(() => toast('Changed. You can undo ' + u.label + '.', 9000, { label: 'Undo', run: doUndo }), 200);
-    }
-    // Undo missing because the safety copy failed is worth saying; undo missing because the
-    // book is large and the change was small is the normal, quiet case.
-    else if (u && u.problem && !K.toldCopyProblem) {
-      K.toldCopyProblem = true;
-      setTimeout(() => toast('Komanda could not write a safety copy, so this change cannot be undone. ' + u.problem, 12000), 200);
+      if (UNDO_LOUD.has(name) || own) {
+        const words = own && alone ? own : (own || 'Changed.') + ' You can undo ' + u.label + '.';
+        const act = { label: 'Undo', run: doUndo };
+        setTimeout(() => toast(words, msgTime(words, act), act), 200);
+      }
+    } else {
+      // No Undo this time: the screen's own words still say what happened.
+      if (own) setTimeout(() => toast(own, msgTime(own)), 200);
+      // Undo missing because the safety copy failed is worth saying; undo missing because the
+      // book is large and the change was small is the normal, quiet case.
+      if (u && u.problem && !K.toldCopyProblem) {
+        K.toldCopyProblem = true;
+        setTimeout(() => toast('Komanda could not write a safety copy, so this change cannot be undone. ' + u.problem, 12000), 200);
+      }
     }
   }
   return r;
@@ -391,10 +423,26 @@ function showToast(msg, ms, action) {
 }
 window.addEventListener('resize', () => placeToasts());
 const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');
-const fdate = (d) => {
+// Dates on screen, the family's rule (dates.md, DEC-171 item 5): this year's read "Fri, Dec 11", any
+// other year's "Thu, Dec 11, 2025". "This year" is the PC's clock when the screen is drawn. Anything
+// kept or sent (call sheets, PDFs, CSVs, file names) always carries the year and is written elsewhere.
+const fdate = (d, now = new Date()) => {
   if (!d) return '';
-  const x = new Date(d.length === 10 ? d + 'T12:00:00' : d);
-  return x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const x = d instanceof Date ? d : new Date(String(d).length === 10 ? d + 'T12:00:00' : d);
+  if (isNaN(x)) return '';
+  const o = { weekday: 'short', month: 'short', day: 'numeric' };
+  if (x.getFullYear() !== now.getFullYear()) o.year = 'numeric';
+  return x.toLocaleDateString('en-US', o);
+};
+// A date with its time, in the person's 12- or 24-hour setting: "Fri, Dec 11, 6:30 PM" or
+// "Thu, Dec 11, 2025, 18:30".
+const fdateTime = (d, now = new Date()) => {
+  if (!d) return '';
+  const x = d instanceof Date ? d : new Date(d);
+  if (isNaN(x)) return '';
+  const h24 = localStorage.getItem('time_fmt') === '24';
+  const t = x.toLocaleTimeString('en-US', { hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', hourCycle: h24 ? 'h23' : 'h12' });
+  return fdate(x, now) + ', ' + t;
 };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b || a + 's'}`;
 const MODALS = []; // the close function of every open dialog, oldest first

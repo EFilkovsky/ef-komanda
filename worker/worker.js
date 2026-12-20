@@ -318,7 +318,8 @@ const MAP_HTML = `<!doctype html>
         mapTypeControl: true,
         streetViewControl: true,
         fullscreenControl: false,
-        colorScheme: 'DARK',
+        // The app says which look it is in (?scheme=light or dark). Anything else keeps the dark map.
+        colorScheme: new URLSearchParams(location.search).get('scheme') === 'light' ? 'LIGHT' : 'DARK',
       });
       // Tell the app when the person moves the map themselves, so it stops re-centring it.
       // Only a drag or the mouse wheel counts: zoom_changed and center_changed also fire when

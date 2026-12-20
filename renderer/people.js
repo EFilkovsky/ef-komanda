@@ -801,11 +801,9 @@ async function bulkDeletePeople(ids, done) {
     ))
   )
     return;
+  sayAs(`Deleted ${plural(ids.length, 'person', 'people')}.`);
   const r = await api('peopleBulk', ids, 'delete');
-  if (await need(r)) {
-    toast(`Deleted ${plural(r.count, 'person', 'people')}.`);
-    done();
-  }
+  if (await need(r)) done();
 }
 
 // Bulk bar for Projects and Locations
@@ -830,18 +828,13 @@ function bulkFor(kind, call, isArch, reload) {
         label: () => (isArch() ? 'Restore' : 'Archive'),
         run: async (ids, done) => {
           const on = !isArch();
+          const n = plural(ids.length, word.slice(0, -1), word);
+          if (on) sayAs(`Archived ${n}.`);
+          else sayAs(`${n[0].toUpperCase() + n.slice(1)} taken out of the archive.`, { alone: true });
           const r = await api(call, ids, on ? 'archive' : 'restore');
           if (await need(r)) {
             done();
             await reload();
-            toast(`${on ? 'Archived' : 'Restored'} ${plural(ids.length, word.slice(0, -1), word)}.`, 6000, {
-              label: 'Undo',
-              run: async () => {
-                await api(call, ids, on ? 'restore' : 'archive');
-                await reload();
-                toast('Undone.');
-              },
-            });
           }
         },
       },
@@ -859,11 +852,11 @@ function bulkFor(kind, call, isArch, reload) {
             ))
           )
             return;
+          sayAs(`Deleted ${plural(ids.length, word.slice(0, -1), word)}.`);
           const r = await api(call, ids, 'delete');
           if (await need(r)) {
             done();
             await reload();
-            toast('Deleted.');
           }
         },
       },
@@ -979,14 +972,6 @@ async function pagePeople(listArg) {
     upd();
     pubStats();
   };
-  const undoable = (ids, was) => ({
-    label: 'Undo',
-    run: async () => {
-      await api('peopleBulk', ids, was);
-      await reload();
-      toast('Undone.');
-    },
-  });
   const bulk = {
     word: 'people',
     actions: [
@@ -1032,15 +1017,12 @@ async function pagePeople(listArg) {
       {
         label: chip === 'archived' ? 'Restore' : 'Archive',
         run: async (ids, done) => {
+          if (chip === 'archived') sayAs(`${plural(ids.length, 'person', 'people')} taken out of the archive.`, { alone: true });
+          else sayAs(`Archived ${plural(ids.length, 'person', 'people')}.`);
           const r = await api('peopleBulk', ids, chip === 'archived' ? 'restore' : 'archive');
           if (await need(r)) {
             done();
             await reload();
-            toast(
-              `${chip === 'archived' ? 'Restored' : 'Archived'} ${plural(ids.length, 'person', 'people')}.`,
-              6000,
-              undoable(ids, chip === 'archived' ? 'archive' : 'restore')
-            );
           }
         },
       },
@@ -1124,13 +1106,10 @@ async function pagePeople(listArg) {
       {
         label: chip === 'archived' ? 'Restore' : 'Archive',
         run: async () => {
+          if (chip === 'archived') sayAs('Taken out of the archive.', { alone: true });
+          else sayAs(`${p.name} is archived.`);
           await api('peopleBulk', [p.id], chip === 'archived' ? 'restore' : 'archive');
           await reload();
-          toast(
-            `${p.name} ${chip === 'archived' ? 'is back' : 'is archived'}.`,
-            6000,
-            undoable([p.id], chip === 'archived' ? 'archive' : 'restore')
-          );
         },
       },
       { label: 'Delete...', run: () => bulkDeletePeople([p.id], reload) },
@@ -1324,8 +1303,9 @@ async function pagePeople(listArg) {
         ? {
             label: 'Restore',
             run: async (p) => {
+              // Restore from the archive: "Taken out of the archive." with Undo (R010 finding 3).
+              sayAs('Taken out of the archive.', { alone: true });
               await api('personArchive', p.id, false);
-              toast(p.name + ' is back in your book.');
               await reload();
             },
           }
@@ -1389,7 +1369,7 @@ async function pagePeople(listArg) {
 function quickAdd(after) {
   let close;
   const box = h('textarea', {
-    placeholder: 'Example: Ava Stone, Gaffer, 570-555-0142, ava@site.com, 118 Maggies Road, South Abington Township PA 18411',
+    placeholder: 'Example: Ava Stone, Gaffer, 570-555-0142, ava@site.com, 71 Public Square, Wilkes-Barre PA 18701',
     style: { minHeight: '90px' },
   });
   const out = h('div', { class: 'hint' });
@@ -2245,10 +2225,10 @@ async function pagePerson(id) {
           {
             class: 'go',
             onClick: async () => {
+              sayAs(`${shownName() || 'This person'} is deleted.`);
               await api('peopleBulk', [id], 'delete');
               close();
               K.guard = null;
-              toast('Deleted.');
               go('people');
             },
           },
@@ -2259,10 +2239,10 @@ async function pagePerson(id) {
           {
             class: 'ob2',
             onClick: async () => {
+              sayAs(`${shownName() || 'This person'} is archived. Find them under Archived.`);
               await api('personArchive', id, true);
               close();
               K.guard = null;
-              toast('Archived. Find them under Archived.');
               go('people');
             },
           },
@@ -2294,9 +2274,10 @@ async function pagePerson(id) {
           {
             class: 'ob2',
             onClick: async () => {
+              if (p.archived) sayAs('Taken out of the archive.', { alone: true });
+              else sayAs(`${shownName() || 'This person'} is archived. Find them under Archived.`);
               await api('personArchive', id, !p.archived);
               K.guard = null;
-              toast(p.archived ? 'Brought back.' : 'Archived. Find them under Archived.');
               go('people');
             },
           },
@@ -2379,7 +2360,7 @@ async function pagePerson(id) {
     const bar = h(
       'div',
       { class: 'note draftbar' },
-      `Komanda kept changes you had not saved (${new Date(draft.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}). `,
+      `Komanda kept changes you had not saved (${fdateTime(draft.at)}). `,
       h(
         'button',
         {
@@ -2481,8 +2462,8 @@ async function pageDupes() {
                     ))
                   )
                     return;
-                  const r = await api('mergeMany', pairs);
-                  toast(`Merged ${r.count}.`);
+                  sayAs(`Merged ${pairs.length}.`);
+                  await api('mergeMany', pairs);
                   go('dupes');
                 },
               },
@@ -2545,8 +2526,8 @@ async function pageDupes() {
                       {
                         class: 'go sm',
                         onClick: async () => {
+                          sayAs('Merged.');
                           await api('merge', x.a.id, x.b.id);
-                          toast('Merged.');
                           go('dupes');
                         },
                       },
@@ -2557,8 +2538,8 @@ async function pageDupes() {
                       {
                         class: 'ob2 sm',
                         onClick: async () => {
+                          sayAs('Merged.');
                           await api('merge', x.b.id, x.a.id);
-                          toast('Merged.');
                           go('dupes');
                         },
                       },
@@ -2674,12 +2655,10 @@ async function mergeTwo() {
           {
             class: 'go',
             onClick: async () => {
+              sayAs('Merged.');
               const r = await api('merge', A.id, B.id, choice);
               close();
-              if (await need(r)) {
-                toast('Merged.');
-                go('dupes');
-              }
+              if (await need(r)) go('dupes');
             },
           },
           'Merge them'

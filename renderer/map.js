@@ -320,7 +320,13 @@ async function mapView(opts) {
   } catch {
     /* no usable address: OpenStreetMap below */
   }
-  if (st && st.mapUrl && origin && origin !== 'null' && !st.usingFallback) return googleMap({ ...opts, mapUrl: st.mapUrl, origin });
+  if (st && st.mapUrl && origin && origin !== 'null' && !st.usingFallback) {
+    // The map's own colors follow the look (R010 finding 10): Light gets Google's light map. The
+    // map service reads this when the map is drawn; one that does not know it keeps its dark map.
+    const scheme = document.body.classList.contains('light') ? 'light' : 'dark';
+    const mapUrl = st.mapUrl + (st.mapUrl.includes('?') ? '&' : '?') + 'scheme=' + scheme;
+    return googleMap({ ...opts, mapUrl, origin });
+  }
   const m = slippyMap(opts);
   m.dataset.fallback = '1';
   return m;

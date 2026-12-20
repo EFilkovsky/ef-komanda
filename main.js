@@ -941,6 +941,7 @@ if (headless) {
       // runNow reports a failed place without throwing; that is still a failed backup.
       if (r && r.ok === false && B.places().length)
         throw new Error(r.error || ((r.results || []).find((x) => x.error) || {}).error || 'The backup did not finish.');
+      if (r && r.ok && !r.skipped) note('backup_made');
     } catch (e) {
       failed = e;
       logLine('scheduled backup failed: ' + e.message);
@@ -1060,9 +1061,18 @@ if (headless) {
       if (fromApp(e) && typeof file === 'string' && file.length < 4096) ui.grantPath(file);
     });
     const dispatch = makeDispatch(api, logLine);
-    ipcMain.handle('api', (ev, name, args) =>
-      fromApp(ev) ? dispatch(name, args) : { ok: false, error: 'Not allowed.', code: 'NOT_ALLOWED' }
-    );
+    ipcMain.handle('api', async (ev, name, args) => {
+      if (!fromApp(ev)) return { ok: false, error: 'Not allowed.', code: 'NOT_ALLOWED' };
+      const r = await dispatch(name, args);
+      // The report log hears what was done, in counts and kinds only (report-a-problem.md, R011).
+      try {
+        const a = Report.activity(name, args, r);
+        if (a) note(a.label, { count: a.count, err: a.err });
+      } catch {
+        /* the report log must never break a call */
+      }
+      return r;
+    });
     createWindow().catch((e) => {
       logLine('window: ' + (e.stack || e.message));
       note('window_failed', { err: e });
@@ -1097,7 +1107,7 @@ if (headless) {
           if (r && r.ok === false) {
             logLine('backup on close failed: ' + (r.error || JSON.stringify(r.results || [])));
             note('backup_failed');
-          }
+          } else if (r && r.ok && !r.skipped) note('backup_made');
         })
         .catch((e) => {
           logLine('backup on close failed: ' + e.message);

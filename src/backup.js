@@ -342,7 +342,11 @@ function overview({ fresh = false } = {}) {
       } else if (age != null && age > 30) color = 'red';
       else if (age != null && age > 7) color = 'amber';
       if (s.misses >= 2) text += ' Two or more backups were missed.';
-      return { ...p, color, text, reachable: reach, last: ts, count: files.length };
+      // Only this book's own copies, the ones "the newest 10 and one a month" keeps. A copy of
+      // another book in the same folder is never pruned, so counting it made the line disagree (R010).
+      const mine = D.getMeta(state.db, 'backup_priv');
+      const count = mine ? files.filter((f) => bookOf(f.full) === mine).length : files.length;
+      return { ...p, color, text, reachable: reach, last: ts, count };
     }),
     schedule: schedule(),
     hasKey: !!D.getMeta(state.db, 'backup_pub'),

@@ -377,7 +377,16 @@ function placeRow(p, redraw, { compact } = {}) {
       { class: 't' },
       h('b', {}, p.name),
       h('span', { class: 'p' }, p.path),
-      compact ? null : h('span', { class: 'p' }, p.text + (p.count ? `  ·  ${plural(p.count, 'copy', 'copies')} kept` : ''))
+      compact
+        ? null
+        : h(
+            'span',
+            { class: 'p' },
+            // The date in the family's form (dates.md), in the person's 12- or 24-hour setting.
+            (p.last && /^Saved in the folder /.test(p.text)
+              ? 'Saved in the folder ' + fdateTime(p.last) + (/ Two or more backups were missed\.$/.test(p.text) ? ' Two or more backups were missed.' : '')
+              : p.text) + (p.count ? `  ·  ${plural(p.count, 'copy', 'copies')} kept` : '')
+          )
     ),
     compact
       ? null
@@ -427,7 +436,7 @@ async function backupsSections() {
         'div',
         { style: { flex: 1 } },
         h('h3', {}, 'Keep your book safe'),
-        h('p', { class: 'sub' }, o.lastAny ? 'Last backup: ' + new Date(o.lastAny).toLocaleString() : 'No backup yet.')
+        h('p', { class: 'sub' }, o.lastAny ? 'Last backup: ' + fdateTime(o.lastAny) : 'No backup yet.')
       ),
       btnNow
     ),

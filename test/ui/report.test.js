@@ -947,7 +947,10 @@ screen('U22 on Locations the keys stay with Komanda when the map shows the picke
     });
     parent.postMessage({ source: 'komanda-map', type: 'ready' }, '*');
   </script>`;
-  const s = await show(t, { route: (ctx) => ctx.route(MAP + '/map.html', (r) => r.fulfill({ contentType: 'text/html', body: standIn })) });
+  // From R011 the address carries the look (?scheme=dark), so the stand-in answers for any query.
+  const s = await show(t, {
+    route: (ctx) => ctx.route(/^https:\/\/maps\.komanda\.test\/map\.html(\?.*)?$/, (r) => r.fulfill({ contentType: 'text/html', body: standIn })),
+  });
   await s.go('places');
   await until('the map page is loaded', () => s.page.frames().some((f) => f.url().startsWith(MAP)));
   await s.page.waitForTimeout(900);
