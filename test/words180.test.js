@@ -172,13 +172,22 @@ test('the menu bar is hidden and shows when Alt is pressed (window-frame.md, DEC
   assert.doesNotMatch(m, /setMenuBarVisibility\(true\)|setAutoHideMenuBar\(false\)/);
 });
 
-test('the version is 1.8.0, and What is new names no unreleased app and makes no promise (DEC-020, DEC-037)', () => {
+test('the version is 1.8.1, and What is new names no unreleased app and makes no promise (DEC-020, DEC-037)', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '1.8.0');
-  const notes = readable('renderer/extras.js').filter((s) => /^New in 1\.8\.0/.test(s.text));
-  assert.ok(notes.length >= 4, 'What is new has the 1.8.0 lines');
+  assert.equal(pkg.version, '1.8.1');
+  const notes = readable('renderer/extras.js').filter((s) => /^New in 1\.8\.[01]/.test(s.text));
+  assert.ok(notes.filter((n) => /^New in 1\.8\.1/.test(n.text)).length >= 4, 'What is new has the 1.8.1 lines');
+  assert.ok(notes.filter((n) => /^New in 1\.8\.0/.test(n.text)).length >= 4, 'and keeps the 1.8.0 lines');
   const log = read('CHANGELOG.md');
-  const part = log.slice(log.indexOf('## 1.8.0'), log.indexOf('## 1.7.4'));
+  const part = log.slice(log.indexOf('## 1.8.1'), log.indexOf('## 1.7.4'));
+  assert.ok(log.indexOf('## 1.8.1') >= 0 && log.indexOf('## 1.8.1') < log.indexOf('## 1.8.0'), 'the changelog has 1.8.1 on top');
+  // R019 (DEC-183): nothing says one look for every EF app while EF Image Tool 1.0.4 keeps its own.
+  for (const t of [part, ...notes.map((n) => n.text), read('renderer/settings.js')])
+    assert.doesNotMatch(t.replace(/\s+/g, ' '), /one look for every EF app|colors for every EF app/i);
+  // Public's R014 open items 3 and 4: the header says the app's list is shorter, and Windows' size.
+  assert.match(log.replace(/\s+/g, ' '), /The app has a shorter list of the same changes under Help, What is new\./);
+  for (const t of [part, ...notes.map((n) => n.text)]) assert.doesNotMatch(t, /226 MB/);
+  assert.ok(notes.some((n) => /about 216 MB/.test(n.text)) && /about 216 MB/.test(part));
   for (const t of [part, ...notes.map((n) => n.text)]) {
     assert.doesNotMatch(t, /\b(Dubldit|Opys|Wrangler|Kartka|coming soon|will be|always|never)\b/i);
     // DEC-140 item 10: true whichever EF apps are installed.

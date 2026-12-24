@@ -308,7 +308,7 @@ screen('the Look picker: four chips, one for every EF app; Match Windows follows
   await s.go('settings', 'look');
   const chips = await s.page.$$eval('.chips[aria-label="Look"] .c', (cs) => cs.map((c) => c.textContent));
   assert.deepEqual(chips, ["Eyal's Theme", 'Light', 'Dark', 'Match Windows']);
-  assert.match(await s.page.textContent('.page'), /Pick the colors for every EF app on this computer\. It changes right away\./);
+  assert.match(await s.page.textContent('.page'), /Choose your look\. It changes right away\./);
   await s.page.emulateMedia({ colorScheme: 'dark' });
   await s.page.click('.chips[aria-label="Look"] .c:has-text("Match Windows")');
   await settle(s);

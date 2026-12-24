@@ -843,6 +843,13 @@ label {
   justify-content: center;
   padding: 16px;
 }
+/* The last setup page, kept over the window while Home is drawn behind it (R019). */
+.center.cover {
+  position: fixed;
+  inset: 3px 0 0 0;
+  z-index: 60;
+  background: var(--bg) fixed;
+}
 .setup {
   display: flex;
   width: min(920px, 100%);

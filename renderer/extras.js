@@ -1,6 +1,10 @@
 // Desktop habits and little helpers: side bar, shortcuts, command palette, drag in, updates, what is new, report a problem.
 const VERSION_NOTES = [
-  'New in 1.8.0: one look for every EF app. Pick Eyal\u2019s Theme, Light, Dark or Match Windows in Settings.',
+  'New in 1.8.1: Narrator reads each list as a table: the column headings, how the list is sorted, and each row.',
+  'New in 1.8.1: Narrator reads each message, such as "Deleted.", and its Undo can be reached with the Tab key.',
+  'New in 1.8.1: suggestions under a field close when a box opens, so they no longer cover the box\u2019s buttons.',
+  'New in 1.8.1: setup says "Your backups go to the folder below." once it has picked one. After Finish, Home is on screen at once.',
+  'New in 1.8.0: four looks. Pick Eyal\u2019s Theme, Light, Dark or Match Windows in Settings.',
   'New in 1.8.0: a new icon. A thin line across the top of the window and a badge on the mask mark show which EF app you are in.',
   'New in 1.8.0: sort by up to three columns. Press a heading for A to Z, again for Z to A, again to go back. Hold Shift to add a column. Dates start newest first.',
   'New in 1.8.0: the menu bar shows when you press Alt. Every shortcut works as before.',
@@ -9,7 +13,7 @@ const VERSION_NOTES = [
   'New in 1.8.0: Report a problem saves one file with the app\u2019s version, your Windows version and Komanda\u2019s own log. You attach it to an email yourself.',
   'New in 1.8.0: one word for check boxes, "selected", the same in every EF app. Text links are no longer red.',
   'New in 1.8.0: Windows lists the app as "EF Komanda", and Installed apps shows the folder it is in.',
-  'New in 1.8.0: uninstalling leaves no copy of the installer behind. Version 1.7.4 left one of about 226 MB.',
+  'New in 1.8.0: uninstalling leaves no copy of the installer behind. Version 1.7.4 left one of about 216 MB.',
   'New in 1.8.0: answering No when uninstalling keeps your book and settings, and takes away the files the app made for itself.',
   'New in 1.8.0: Lock now asks for your password, also right after you make one in setup. Before, it could open the book again without it.',
   'New in 1.8.0: the splash shows only once it is drawn, so there is no empty box at the start.',

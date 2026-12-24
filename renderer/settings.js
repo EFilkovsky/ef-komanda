@@ -517,7 +517,9 @@ async function pageSettings(tab0) {
     me: () => [h('div', { class: 'hint' }, 'Loading...')],
     look: () => [
       // The Look picker is the first card on this tab (look-picker.md, section 2).
-      sec('Look', 'Pick the colors for every EF app on this computer. It changes right away.', look),
+      // Not "every EF app" while EF Image Tool 1.0.4 keeps its own look (DEC-183, R019). Back to the
+      // old line once EF Image Tool 1.1.0 is out.
+      sec('Look', 'Choose your look. It changes right away.', look),
       sec(
         'Your book',
         'A quick look at what you have built.',

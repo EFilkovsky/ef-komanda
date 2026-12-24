@@ -241,6 +241,9 @@ async function shell() {
     h('span', {}, 'EF Komanda is free. Made by Eyal Filkovsky.'),
     link('https://www.eyalf.com', 'eyalf.com')
   );
+  // Right after setup, the last setup page stays on top until Home is drawn (R019, DEC-184): the
+  // window showed an empty main area for a moment after Finish. start() takes it away.
+  const cover = K.focusMain ? document.querySelector('#app > .center') : null;
   mount(
     h(
       'div',
@@ -249,6 +252,10 @@ async function shell() {
       h('div', { class: 'col' }, top, h('div', { class: 'main' }), foot)
     )
   );
+  if (cover) {
+    cover.classList.add('cover');
+    $('#app').append(cover);
+  }
 }
 async function start() {
   K.status = await api('status');
@@ -270,7 +277,13 @@ async function start() {
   await loadLists();
   applySide();
   if (!K.page || ['person', 'project', 'place'].includes(K.page)) K.page = localStorage.getItem('last_page') || 'home';
-  go(PAGES[K.page] ? K.page : 'people');
+  if (document.querySelector('#app > .cover')) {
+    try {
+      await go(PAGES[K.page] ? K.page : 'people');
+    } finally {
+      document.querySelectorAll('#app > .cover').forEach((c) => c.remove());
+    }
+  } else go(PAGES[K.page] ? K.page : 'people');
   afterStart();
   api('backupAuto').catch(() => {});
   // The first read of Windows' Start menu list, in the background: the sidebar is already up,

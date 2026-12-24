@@ -204,3 +204,22 @@ function sortKeys(row, onPress) {
     }
   });
 }
+
+// Table roles for a list drawn with divs (R019; Eyal's sheet, DEC-184). Without them a heading's
+// column header role has no row and no table around it, and Narrator read only "No item in view".
+// The list becomes a table, its header and each line a row, each heading a column header and each
+// part of a line a cell. Called after every draw, so new rows get their roles too.
+function tableRoles(table, label) {
+  table.setAttribute('role', 'table');
+  if (label) table.setAttribute('aria-label', label);
+  const own = (el) => !el.getAttribute('role');
+  table.querySelectorAll('.hd').forEach((hd) => {
+    hd.setAttribute('role', 'row');
+    [...hd.children].forEach((c) => own(c) && c.setAttribute('role', 'columnheader'));
+  });
+  table.querySelectorAll('.body').forEach((b) => b.setAttribute('role', 'rowgroup'));
+  table.querySelectorAll('.r').forEach((r) => {
+    r.setAttribute('role', 'row');
+    [...r.children].forEach((c) => own(c) && c.setAttribute('role', 'cell'));
+  });
+}

@@ -1,13 +1,28 @@
 # What has changed
 
-Versions people can install. The same notes appear in the app under Help,
-What is new.
+Versions people can install. The app has a shorter list of the same changes
+under Help, What is new.
+
+## 1.8.1 — unreleased
+
+- **Narrator reads each list as a table:** People, Projects, Locations and a
+  project's crew. It reads each column heading, how the list is sorted, and
+  each row. Before, a heading read only "No item in view".
+- **Narrator reads each message,** such as "Deleted.", and its Undo can be
+  reached with the Tab key. Before, the first message was shown and not read.
+- **Suggestions under a field close when a box opens,** so they no longer
+  cover the box's buttons, such as Save on "Save your changes?".
+- **Setup says "Your backups go to the folder below."** once it has picked a
+  folder.
+- **After Finish on setup, Home is on screen at once,** with no empty moment
+  before it.
+- Settings, Look, and What is new no longer say the look is for every EF app:
+  EF Image Tool 1.0.4 keeps its own.
 
 ## 1.8.0 — December 20, 2026
 
-- **One look for every EF app.** Pick Eyal's Theme, Light, Dark or Match
-  Windows in Settings. Match Windows follows Windows' own light or dark
-  setting.
+- **Four looks.** Pick Eyal's Theme, Light, Dark or Match Windows in
+  Settings. Match Windows follows Windows' own light or dark setting.
 - **A new icon.** A thin line across the top of the window and a badge on the
   mask mark show which EF app you are in.
 - **The splash stays still.** It shows the app's name and version, in the look
@@ -42,7 +57,7 @@ What is new.
   and Installed apps shows the folder it is in. An update over 1.7.4 replaces
   the old entry.
 - **Uninstalling leaves no copy of the installer behind.** Version 1.7.4 left
-  one of about 226 MB in your AppData folder. An update keeps it, as it should.
+  one of about 216 MB in your AppData folder. An update keeps it, as it should.
 - **Answering No when uninstalling keeps only what is yours:** your book, your
   settings, the window's size and your saved views. The files the app made for
   itself go.

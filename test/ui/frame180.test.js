@@ -231,7 +231,8 @@ screen('the Look picker is Piece 2, word for word: first card, heading, line, fo
   });
   assert.equal(p.titles[0], 'Look', 'the first card on the Look and saving tab');
   assert.deepEqual(p.heading, ['Look', 'Fraunces', '16px', '600', '4px']);
-  assert.equal(p.line[0], 'Pick the colors for every EF app on this computer. It changes right away.');
+  // R019 (DEC-183): no "every EF app" while EF Image Tool 1.0.4 keeps its own look.
+  assert.equal(p.line[0], 'Choose your look. It changes right away.');
   assert.deepEqual(p.line.slice(1, 3), ['12px', '8px']);
   assert.equal(p.line[3], 'rgb(138, 133, 125)', 'text-mute');
   assert.deepEqual(p.card, ['1px', '8px', '11px 13px'], 'a card: 1 line, radius 8, pad-card at Comfortable');

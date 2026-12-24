@@ -250,6 +250,7 @@ async function pagePlaces() {
   let lv;
   lv = listView({
     id: 'places',
+    label: 'Locations',
     rowMenu: (p, x) => bf.menuFor(p.id, x),
     cols: LCOLS,
     defs: ['type', 'name', 'address', 'city', 'state', 'contact', 'lastUsed'],
@@ -394,6 +395,7 @@ function suggestBox(inp, onPick) {
   const label = (it) =>
     it.google && it.line ? it.line : [it.name, it.street, it.city, it.state, it.zip].filter(Boolean).join(', ');
   const show = (list, msg) => {
+    if (!mayShowSuggestions(inp)) return close();
     // A list closed by a change of page (closeSuggestLists) is no longer on the page: make a new one.
     if (!dd || !dd.isConnected) {
       dd = h('div', { class: 'dd', role: 'listbox' });

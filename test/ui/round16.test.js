@@ -81,7 +81,7 @@ screen('setup step 3 never says it picked a folder before the folder is on the p
   let sawWaiting = false;
   for (;;) {
     const text = await pane();
-    if (/We picked a folder/.test(text)) {
+    if (/We picked a folder|Your backups go to the folder below/.test(text)) {
       assert.ok(text.includes('EF Tools Backups'), 'it says it picked a folder, and the folder is not there: ' + text);
       break;
     }
@@ -92,7 +92,10 @@ screen('setup step 3 never says it picked a folder before the folder is on the p
   assert.ok(sawWaiting, 'while it works, the page says it is picking a folder');
   const text = await pane();
   assert.doesNotMatch(text, /No backup location yet/);
-  assert.match(text, /We picked a folder in your Documents\. You can change it, remove it, or add more/);
+  // R019 (DEC-179 item 1, DEC-184): the approved line, and no other.
+  assert.match(text, /Backups are locked files\. Your backups go to the folder below\./);
+  assert.equal(await s.page.$eval('.setup .pane p.sub', (e) => e.textContent), 'Backups are locked files. Your backups go to the folder below.');
+  assert.doesNotMatch(text, /We picked a folder|You can change it, remove it/);
   // And what the page says is what the book holds.
   assert.deepEqual(
     t.B.places().map((p) => p.path),

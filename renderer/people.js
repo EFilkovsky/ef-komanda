@@ -47,7 +47,7 @@ const PAGE_ROWS = 300;
 
 // Reusable list: sortable, draggable and resizable columns, tick boxes with a bulk bar, and Customize columns.
 // bulk: { word, actions: [{ label, cls, run(ids, done) }] }. star: { has(id), toggle(id) }. rowMenu(row) returns menu items.
-function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, star, rowMenu, onSelect, onRow }) {
+function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, star, rowMenu, onSelect, onRow, label }) {
   let curId = null; // the row the pointer last landed on, for anything showing it alongside
   let RA = rowAction;
   let shown = PAGE_ROWS;
@@ -269,6 +269,12 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
           class: 'r' + (sel.has(p.id) ? ' ticked' : '') + (curId === p.id ? ' cur' : ''),
           'data-id': p.id,
           title: 'Double-click, or press Enter, to open details',
+          // Narrator names a row by what it shows, not by its tip (R019).
+          'aria-label':
+            P.order
+              .map((k) => cols[k].get(p))
+              .filter((v) => v !== '' && v != null)
+              .join(', ') || null,
           tabindex: '0',
           onDblclick: () => onDetails(p),
           onKeydown: (e) => {
@@ -387,38 +393,49 @@ function listView({ id, cols, defs, rows, onDetails, empty, rowAction, bulk, sta
     body.replaceChildren(
       ...(list.length
         ? part.map(rowEl)
-        : [h('div', { class: 'empty' }, typeof empty === 'function' ? empty() : empty || 'Nothing here yet.')]),
+        : [
+            h(
+              'div',
+              { class: 'empty', role: 'row' },
+              h('span', { role: 'cell' }, typeof empty === 'function' ? empty() : empty || 'Nothing here yet.')
+            ),
+          ]),
       ...(list.length > shown
         ? [
             h(
               'div',
-              { class: 'more' },
-              `Showing ${shown.toLocaleString('en-US')} of ${list.length.toLocaleString('en-US')}. `,
+              { class: 'more', role: 'row' },
               h(
-                'a',
-                {
-                  onClick: () => {
-                    shown += PAGE_ROWS;
-                    draw();
+                'span',
+                { role: 'cell' },
+                `Showing ${shown.toLocaleString('en-US')} of ${list.length.toLocaleString('en-US')}. `,
+                h(
+                  'a',
+                  {
+                    onClick: () => {
+                      shown += PAGE_ROWS;
+                      draw();
+                    },
                   },
-                },
-                'Show more'
-              ),
-              '  ',
-              h(
-                'a',
-                {
-                  onClick: () => {
-                    shown = list.length;
-                    draw();
+                  'Show more'
+                ),
+                '  ',
+                h(
+                  'a',
+                  {
+                    onClick: () => {
+                      shown = list.length;
+                      draw();
+                    },
                   },
-                },
-                'Show all'
+                  'Show all'
+                )
               )
             ),
           ]
         : [])
     );
+    tableRoles(inner, label);
     const hc = hd.querySelector('.tkall');
     if (hc) {
       hc.checked = list.length > 0 && sel.size >= list.length;
@@ -1039,6 +1056,7 @@ async function pagePeople(listArg) {
   };
   const lv = listView({
     id: 'people',
+    label: 'People',
     cols: COLS,
     defs: DEFAULT_COLS,
     rows,

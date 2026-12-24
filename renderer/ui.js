@@ -384,12 +384,21 @@ function toast(msg, ms = 2600, action) {
   }
   showToast(msg, ms, action);
 }
-function showToast(msg, ms, action) {
+// The message area is on the page, empty, from the start (R019; Eyal's sheet, DEC-184). Made at
+// the first message, it arrived with its words already in it, and Narrator does not read words
+// that come in with their live region: "Deleted. Undo" was shown and never read.
+function toastArea() {
   let box = document.querySelector('.toasts');
   if (!box) {
     box = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
     document.body.append(box);
   }
+  return box;
+}
+if (document.body) toastArea();
+else document.addEventListener('DOMContentLoaded', toastArea);
+function showToast(msg, ms, action) {
+  const box = toastArea();
   for (const old of [...box.children]) if (old.dataset.msg === String(msg)) old.remove(); // the same words are not shown twice
   const t = h(
     'div',
@@ -400,6 +409,15 @@ function showToast(msg, ms, action) {
           'a',
           {
             style: { marginLeft: '12px', fontWeight: 600 },
+            // A Tab stop that Enter and Space press, so the Undo can be reached by the keyboard.
+            tabindex: '0',
+            role: 'button',
+            onKeydown: (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.currentTarget.click();
+              }
+            },
             onClick: () => {
               // An Undo is used up by its press. A link such as Copy address can be pressed
               // again, so its message stays for the rest of its time (action.keep).
@@ -453,6 +471,9 @@ function closeTopModal() {
 }
 function modal(title, body, { wide, onClose, enterCancels } = {}) {
   const prev = document.activeElement;
+  // A suggestion list from the page goes when a box opens (R019, DEC-184): it was drawn over
+  // "Save your changes?" and hid its Save button.
+  closeSuggestLists();
   const shade = h('div', { class: 'shade' });
   const box = h(
     'div',
@@ -1206,6 +1227,12 @@ function bindKind(inp, kind, opt = {}) {
 function closeSuggestLists() {
   document.querySelectorAll('body > .dd').forEach((d) => d.remove());
 }
+// A field may show its suggestions only when no box is open above it: suggestions that come in
+// late for a field on the page stay closed while a box is open (R019).
+function mayShowSuggestions(field) {
+  const top = [...document.querySelectorAll('.shade')].pop();
+  return !top || top.contains(field);
+}
 function combo({ value = '', options, placeholder = '', onPick, onType, allowAdd = true, addWord = 'Add', cls = '', kind, onAddNew }) {
   const inp = h('input', { value, placeholder, autocomplete: 'off', class: cls });
   const wrap = h('div', { class: 'combo' }, inp);
@@ -1249,7 +1276,7 @@ function combo({ value = '', options, placeholder = '', onPick, onType, allowAdd
       })
       .slice(0, 60);
     if (allowAdd && t && !list.some((o) => o.text.toLowerCase() === t)) items.push({ add: true, text: inp.value.trim() });
-    if (!items.length) return close();
+    if (!items.length || !mayShowSuggestions(inp)) return close();
     // A list closed by a change of page (closeSuggestLists) is no longer on the page: make a new one.
     if (!dd || !dd.isConnected) {
       dd = h('div', { class: 'dd' });

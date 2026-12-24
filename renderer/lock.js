@@ -140,7 +140,8 @@ function showSetup(step = 0, ctx = {}) {
   } else if (step === 2) {
     // What the page says follows what it did (R016). On the PC the folder took a moment to appear,
     // and meanwhile the page already said it had picked one, over an empty list.
-    const MORE = 'You can change it, remove it, or add more, like a USB stick or a cloud folder such as OneDrive.';
+    // The four lines Eyal approved (DEC-179 item 1), and no others (R019, DEC-184).
+    const PICKED = 'Your backups go to the folder below.';
     const say = h('span', {}, 'Picking a folder in your Documents…');
     const list = h('div', {});
     const draw = async () => {
@@ -167,7 +168,7 @@ function showSetup(step = 0, ctx = {}) {
           onClick: async () => {
             await need(await api('backupPlaceAdd'));
             const o = await draw();
-            if (o.places.length && !say.textContent.startsWith('We picked')) say.textContent = 'Your backups go to the folder below. ' + MORE;
+            if (o.places.length) say.textContent = PICKED;
           },
         },
         '+ Add a backup location'
@@ -184,14 +185,11 @@ function showSetup(step = 0, ctx = {}) {
       let made = null;
       if (!o0.places.length && !ctx.noDefault) made = await api('backupPlaceDefault');
       const o = await draw();
-      const ours = made && made.ok && !made.existed;
       say.textContent = !o.places.length
         ? made && !made.ok
           ? 'Komanda could not make a folder in your Documents. Add a backup location, or do this later.'
           : 'Add a backup location, like a folder, a USB stick or a cloud folder such as OneDrive.'
-        : ours
-          ? 'We picked a folder in your Documents. ' + MORE
-          : 'Your backups go to the folder below. ' + MORE;
+        : PICKED;
     })();
   } else {
     pane = h(

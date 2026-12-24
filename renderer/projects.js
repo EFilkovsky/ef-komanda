@@ -37,6 +37,7 @@ async function pageProjects() {
   );
   const lv = listView({
     id: 'projects',
+    label: 'Projects',
     rowMenu: (p, x) => bf.menuFor(p.id, x),
     cols: PCOLS,
     defs: ['name', 'type', 'year', 'days', 'people', 'places'],
@@ -506,7 +507,8 @@ async function pageProject(id, tab0) {
         ...rows.map((l) =>
           h(
             'div',
-            { class: 'r' },
+            // Narrator names the row by the person and job (R019).
+            { class: 'r', 'aria-label': [l.name, l.position, l.dept].filter(Boolean).join(', ') },
             h('div', { style: { width: '26%' } }, h('a', { onClick: () => go('person', l.person_id), title: 'Open this person' }, l.name)),
             cell(l, 'position', '24%'),
             cell(l, 'dept', '18%', 'dldept2'),
@@ -546,6 +548,7 @@ async function pageProject(id, tab0) {
           )
         )
       );
+      tableRoles(box, 'Crew on this project');
     };
     draw();
     return box;
