@@ -22,7 +22,9 @@ function macro(name) {
 }
 
 test('Installed apps gets the install folder, for one person and for everyone, and it goes with the entry', () => {
-  assert.deepEqual(macro('customInstall'), ['WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"']);
+  // The first line of customInstall; R020 adds the shortcuts and the icon notice after it (round20.test.js).
+  assert.equal(macro('customInstall')[0], 'WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"');
+  assert.equal(macro('customInstall').filter((l) => /InstallLocation/.test(l)).length, 1);
   // SHELL_CONTEXT is HKCU for one person and HKLM for everyone: the same key DisplayName is written to.
   const inst = read(TPL + 'include/installer.nsh');
   assert.match(inst, /WriteRegStr SHELL_CONTEXT "\$\{UNINSTALL_REGISTRY_KEY\}" DisplayName/);

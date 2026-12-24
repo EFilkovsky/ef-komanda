@@ -282,4 +282,20 @@
 ; uninstaller deletes that whole key, so nothing is left behind.
 !macro customInstall
   WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"
+  ; The old icon after an update (R020; Branding R006, finding 2). On the Lilith PC, after an update
+  ; over 1.7.4, the taskbar and the desktop shortcut kept the old icon: an update keeps the shortcuts
+  ; as they were, and Windows kept its picture of them. So the shortcuts that are there are written
+  ; again, pointing at the new program and its icon, and Windows is told the icons changed. A
+  ; shortcut the person deleted is not made again.
+  ${If} ${FileExists} "$newStartMenuLink"
+    CreateShortCut "$newStartMenuLink" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
+    ClearErrors
+    WinShell::SetLnkAUMI "$newStartMenuLink" "${APP_ID}"
+  ${EndIf}
+  ${If} ${FileExists} "$newDesktopLink"
+    CreateShortCut "$newDesktopLink" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
+    ClearErrors
+    WinShell::SetLnkAUMI "$newDesktopLink" "${APP_ID}"
+  ${EndIf}
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend

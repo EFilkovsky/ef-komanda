@@ -32,10 +32,30 @@ foreach ($s in @(@{ n = ''; k = 1.0 }, @{ n = '.scale-200'; k = 2.0 })) {
   Tile "SmallTile$n.png"           ([int](71 * $k))  ([int](71 * $k))  0.75
   Tile "LargeTile$n.png"           ([int](310 * $k)) ([int](310 * $k)) 0.6
 }
-# Taskbar and Start list icons without the tile plate.
+# Taskbar and Start list icons without the tile plate. These are the final icon's own drawings at
+# each size, taken out of assets\icon.ico byte for byte (R020; Branding R006), not the 512 px picture
+# scaled down: the small sizes are drawn by hand and scaling loses their detail.
+$ico = [IO.File]::ReadAllBytes((Resolve-Path 'assets\icon.ico'))
+function IcoPng([int]$size) {
+  $count = [BitConverter]::ToUInt16($ico, 4)
+  for ($i = 0; $i -lt $count; $i++) {
+    $e = 6 + 16 * $i
+    $w = [int]$ico[$e]; if ($w -eq 0) { $w = 256 }
+    $h = [int]$ico[$e + 1]; if ($h -eq 0) { $h = 256 }
+    if ($w -ne $size -or $h -ne $size) { continue }
+    $len = [BitConverter]::ToUInt32($ico, $e + 8)
+    $off = [BitConverter]::ToUInt32($ico, $e + 12)
+    $png = New-Object byte[] $len
+    [Array]::Copy($ico, $off, $png, 0, $len)
+    if ($png[0] -ne 0x89 -or $png[1] -ne 0x50 -or $png[2] -ne 0x4E -or $png[3] -ne 0x47) { throw "The $size px image in assets\icon.ico is not a PNG." }
+    return ,$png
+  }
+  throw "assets\icon.ico has no $size px image."
+}
 foreach ($t in 16, 24, 32, 48, 256) {
-  Tile "Square44x44Logo.targetsize-$t.png" $t $t 1.0
-  Tile "Square44x44Logo.targetsize-${t}_altform-unplated.png" $t $t 1.0
+  $png = IcoPng $t
+  [IO.File]::WriteAllBytes((Join-Path (Resolve-Path $out) "Square44x44Logo.targetsize-$t.png"), $png)
+  [IO.File]::WriteAllBytes((Join-Path (Resolve-Path $out) "Square44x44Logo.targetsize-${t}_altform-unplated.png"), $png)
 }
 $src.Dispose()
 Get-ChildItem $out | ForEach-Object { Write-Host $_.Name }

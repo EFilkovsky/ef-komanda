@@ -24,7 +24,7 @@ under Help, What is new.
 - **Four looks.** Pick Eyal's Theme, Light, Dark or Match Windows in
   Settings. Match Windows follows Windows' own light or dark setting.
 - **A new icon.** A thin line across the top of the window and a badge on the
-  mask mark show which EF app you are in.
+  EF mark show which EF app you are in.
 - **The splash stays still.** It shows the app's name and version, in the look
   you picked, and closes the moment the window is ready.
 - **Sort by more than one column.** Press a heading to sort A to Z, again for
@@ -49,7 +49,7 @@ under Help, What is new.
   Komanda was first installed. Uninstalling asks whether to also delete your
   book and settings, and No keeps them. Uninstalling for everyone now leaves no
   empty folder behind.
-- **One word for check boxes:** "selected", the same in every EF app.
+- **One word for check boxes:** "selected".
 - **Text links are no longer red.**
 - **Clearer words about your book and your privacy.** Only EF Komanda changes
   your book. The app collects no usage data and runs no analytics.
